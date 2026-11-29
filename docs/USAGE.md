@@ -71,7 +71,7 @@ Load a tokenizer once and reuse it; loading takes a fraction of a second, and bu
 
 ## Choosing a model
 
-Three models ship inside the package and load offline:
+Two models ship inside the package and load offline:
 
 `banglatok` is the package, import and command name. The `bn-bpe-*` identifiers
 select bundled models, not separate packages. Both models are also

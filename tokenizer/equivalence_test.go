@@ -133,21 +133,26 @@ func randomWord(rng *rand.Rand, pieces []Piece) string {
 // Words of every length, including runs far beyond the 64-entry stack buffer,
 // must segment exactly as the reference loop does.
 func TestBPEMatchesReference(t *testing.T) {
-	models := []Model{readModel(t, bundledModels[1])}
-	models = append(models, smallBPE(t))
-	for _, m := range models {
-		m.CacheWords, m.SpaceFusion, m.Version = nil, nil, 1
-		tok, err := New(m)
-		if err != nil {
-			t.Fatal(err)
-		}
-		rng := rand.New(rand.NewSource(2))
-		for range 3000 {
-			word := randomWord(rng, m.Pieces)
-			if got, want := tok.appendBPE(nil, word), referenceBPE(m, word); !reflect.DeepEqual(got, want) && len(got)+len(want) > 0 {
-				t.Fatalf("%q: %v, want %v", word, got, want)
+	models := map[string]func(testing.TB) Model{
+		"bundled": func(tb testing.TB) Model { return readModel(tb, bundledModels[1]) },
+		"small":   smallBPE,
+	}
+	for name, load := range models {
+		t.Run(name, func(t *testing.T) {
+			m := load(t)
+			m.CacheWords, m.SpaceFusion, m.Version = nil, nil, 1
+			tok, err := New(m)
+			if err != nil {
+				t.Fatal(err)
 			}
-		}
+			rng := rand.New(rand.NewSource(2))
+			for range 3000 {
+				word := randomWord(rng, m.Pieces)
+				if got, want := tok.appendBPE(nil, word), referenceBPE(m, word); !reflect.DeepEqual(got, want) && len(got)+len(want) > 0 {
+					t.Fatalf("%q: %v, want %v", word, got, want)
+				}
+			}
+		})
 	}
 }
 

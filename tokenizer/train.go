@@ -28,6 +28,9 @@ func Train(counts map[string]float64, c TrainConfig) (Model, error) {
 		return Model{}, fmt.Errorf("invalid training word")
 	}
 	words, chars := input.words, input.characters
+	if len(words) == 0 {
+		return Model{}, fmt.Errorf("empty training corpus")
+	}
 	seeds := map[string]float64{}
 	for _, w := range words {
 		r := []rune(w.text)
@@ -36,9 +39,6 @@ func Train(counts map[string]float64, c TrainConfig) (Model, error) {
 				seeds[string(r[i:i+n])] += w.count
 			}
 		}
-	}
-	if len(words) == 0 {
-		return Model{}, fmt.Errorf("empty training corpus")
 	}
 	if len(seeds) < c.VocabSize-PieceOffset {
 		return Model{}, fmt.Errorf("only %d candidate pieces: insufficient corpus for vocabulary %d", len(seeds), c.VocabSize)

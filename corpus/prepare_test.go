@@ -107,7 +107,7 @@ func TestPrepareErrorTiming(t *testing.T) {
 	})
 }
 
-// Literal bytes captured from Prepare before extracting its decision pipeline.
+// Literal output bytes are a contract.
 func TestPrepareOutputBaseline(t *testing.T) {
 	records := preparationFixture()
 	before := append([]Record(nil), records...)

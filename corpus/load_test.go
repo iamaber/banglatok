@@ -41,7 +41,7 @@ func TestLoadSourcesFixtures(t *testing.T) {
 	for shard := 0; shard < 2; shard++ {
 		text := "একটি বাংলা অনুচ্ছেদ যেখানে আটটির বেশি শব্দ রয়েছে"
 		writeParquet(t, filepath.Join(raw, "wikipedia", fmt.Sprintf("bn-%d.parquet", shard)), []wikiRow{
-			{ID: id, URL: "https://example.org/wiki/" + strconv.Itoa(shard), Title: "fixture", Text: text},
+			{ID: id, URL: "https://example.org/wiki/" + strconv.Itoa(shard), Text: text},
 		})
 	}
 

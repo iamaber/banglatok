@@ -9,7 +9,7 @@ import (
 	"github.com/iamaber/banglatok/corpus"
 )
 
-var commands = []string{"audit", "fetch", "prepare", "prepare-records", "train", "evaluate"}
+var commands = []string{"audit", "fetch", "prepare", "train", "evaluate"}
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -63,30 +63,6 @@ func run(args []string) error {
 			return err
 		}
 		s, err := corpus.Prepare(r, *out)
-		if err != nil {
-			return err
-		}
-		return writeJSON(os.Stdout, s)
-	case "prepare-records":
-		input := f.String("input", "", "provenance-preserving corpus records JSONL")
-		out := f.String("out", "", "new split directory; existing paths are refused")
-		if err := f.Parse(args[1:]); err != nil {
-			return err
-		}
-		if *input == "" || *out == "" {
-			return fmt.Errorf("prepare-records requires -input and -out")
-		}
-		if _, err := os.Stat(*out); !os.IsNotExist(err) {
-			return fmt.Errorf("output exists or cannot be inspected; use a new split directory")
-		}
-		var records []corpus.Record
-		if err := corpus.Read(*input, func(r corpus.Record) error {
-			records = append(records, r)
-			return nil
-		}); err != nil {
-			return err
-		}
-		s, err := corpus.Prepare(records, *out)
 		if err != nil {
 			return err
 		}

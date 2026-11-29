@@ -10,11 +10,11 @@ import (
 	"testing"
 )
 
-func refactorCounts() map[string]float64 {
+func goldenCounts() map[string]float64 {
 	return map[string]float64{"ami": 30.25, "amra": 20.5, "bhalo": 30, "valo": 10.125, "hello": 10, "আমি": 30, "ভালো": 20, "aaaa": 7.75, "abab": 7.75}
 }
 
-func refactorConfig() TrainConfig {
+func goldenConfig() TrainConfig {
 	return TrainConfig{VocabSize: 284, SeedSize: 310, MaxPieceRunes: 6, EMIterations: 3}
 }
 
@@ -24,9 +24,9 @@ func TestTrainingGolden(t *testing.T) {
 			var m Model
 			var err error
 			if algorithm == "unigram" {
-				m, err = Train(refactorCounts(), refactorConfig())
+				m, err = Train(goldenCounts(), goldenConfig())
 			} else {
-				m, err = TrainBPE(refactorCounts(), 284, 6, nil)
+				m, err = TrainBPE(goldenCounts(), 284, 6, nil)
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -86,7 +86,7 @@ func TestTrainingValidationContract(t *testing.T) {
 		{"invalid first", map[string]float64{"abc": 1, "z z": 1}, 261, "invalid training word", "invalid word"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c := refactorConfig()
+			c := goldenConfig()
 			c.VocabSize = tc.vocab
 			_, err := Train(tc.counts, c)
 			if err == nil || err.Error() != tc.unigram {
@@ -102,7 +102,7 @@ func TestTrainingValidationContract(t *testing.T) {
 		{"": 1}, {"a b": 1}, {" a": 1}, {"a\tb": 1}, {"e\u0301": 1}, {"\xff": 1},
 		{"a": 0}, {"a": -1}, {"a": math.NaN()}, {"a": math.Inf(1)}, {"a": math.Inf(-1)},
 	} {
-		if _, err := Train(counts, refactorConfig()); err == nil || err.Error() != "invalid training word" {
+		if _, err := Train(counts, goldenConfig()); err == nil || err.Error() != "invalid training word" {
 			t.Fatal(err)
 		}
 		if _, err := TrainBPE(counts, 284, 6, nil); err == nil || err.Error() != "invalid word" {
@@ -146,9 +146,9 @@ func TestUnigramTrainingExcludesFallback(t *testing.T) {
 	}
 }
 
-func BenchmarkRefactor(b *testing.B) {
+func BenchmarkTraining(b *testing.B) {
 	b.Run("TrainUnigram", func(b *testing.B) {
-		counts, config := refactorCounts(), refactorConfig()
+		counts, config := goldenCounts(), goldenConfig()
 		b.ReportAllocs()
 		b.ResetTimer()
 		for i := 0; i < b.N; i++ {
@@ -158,7 +158,7 @@ func BenchmarkRefactor(b *testing.B) {
 		}
 	})
 	b.Run("TrainBPE", func(b *testing.B) {
-		counts := refactorCounts()
+		counts := goldenCounts()
 		b.ReportAllocs()
 		b.ResetTimer()
 		for i := 0; i < b.N; i++ {

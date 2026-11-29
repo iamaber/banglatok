@@ -96,7 +96,7 @@ func (r *compiledReader) u32() uint32 {
 		r.bad = true
 		return 0
 	}
-	v := uint32(r.data[0]) | uint32(r.data[1])<<8 | uint32(r.data[2])<<16 | uint32(r.data[3])<<24
+	v := load32(r.data)
 	r.data = r.data[4:]
 	return v
 }
@@ -126,8 +126,7 @@ func (r *compiledReader) str() string {
 func (r *compiledReader) u32s() []uint32 {
 	out := make([]uint32, r.count(4))
 	for i := range out {
-		v := r.data[4*i : 4*i+4]
-		out[i] = uint32(v[0]) | uint32(v[1])<<8 | uint32(v[2])<<16 | uint32(v[3])<<24
+		out[i] = load32(r.data[4*i:])
 	}
 	r.data = r.data[4*len(out):]
 	return out

@@ -113,9 +113,6 @@ func (b *Batch) row(i int) int {
 // Size is the number of IDs Write needs, padding included.
 func (b *Batch) Size() int { return b.size }
 
-// Width is the padded row width, or the longest row when unpadded.
-func (b *Batch) Width() int { return b.width }
-
 // Write fills out (len >= Size) with the rows and rows[i] with the unpadded
 // length of row i, then releases the batch.
 func (b *Batch) Write(out []uint32, rows []uint32) {

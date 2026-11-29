@@ -1,10 +1,7 @@
 package corpus
 
 import (
-	"encoding/csv"
 	"fmt"
-	"io"
-	"os"
 	"path/filepath"
 )
 
@@ -14,36 +11,22 @@ import (
 // records that matched one; a nonzero overlap is also an error.
 func AuditOfficial(prepared, raw string) (int, int, error) {
 	heldout := map[string]bool{}
+	acceptHeader := func([]string) error { return nil }
 	for _, split := range []string{"validation", "test"} {
-		f, err := os.Open(filepath.Join(raw, "banglatlit", split+".csv"))
-		if err != nil {
-			return 0, 0, err
-		}
-		r := csv.NewReader(f)
-		if _, err := r.Read(); err != nil {
-			f.Close()
-			return 0, 0, err
-		}
-		for {
-			row, err := r.Read()
-			if err == io.EOF {
-				break
-			}
-			if err != nil {
-				f.Close()
-				return 0, 0, err
-			}
+		err := readBanglaTLit(raw, split, acceptHeader, func(row []string) error {
 			if len(row) != 3 {
-				f.Close()
-				return 0, 0, fmt.Errorf("unexpected holdout schema")
+				return fmt.Errorf("unexpected holdout schema")
 			}
 			for _, s := range row[1:] {
 				if k := Key(s); k != "" {
 					heldout[k] = true
 				}
 			}
+			return nil
+		})
+		if err != nil {
+			return 0, 0, err
 		}
-		f.Close()
 	}
 	overlap := 0
 	err := Read(filepath.Join(prepared, "train.jsonl"), func(r Record) error {

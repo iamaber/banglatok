@@ -19,29 +19,12 @@ import (
 func LoadSources(raw string) ([]Record, error) {
 	var records []Record
 	for _, split := range []string{"train", "validation", "test"} {
-		f, err := os.Open(filepath.Join(raw, "banglatlit", split+".csv"))
-		if err != nil {
-			return nil, err
-		}
-		r := csv.NewReader(f)
-		header, err := r.Read()
-		if err != nil {
-			f.Close()
-			return nil, err
-		}
-		if strings.Join(header, ",") != "id,text_transliterated,text_bengali" {
-			f.Close()
-			return nil, fmt.Errorf("unexpected BanglaTLit schema")
-		}
-		for {
-			row, err := r.Read()
-			if err == io.EOF {
-				break
+		err := readBanglaTLit(raw, split, func(header []string) error {
+			if strings.Join(header, ",") != "id,text_transliterated,text_bengali" {
+				return fmt.Errorf("unexpected BanglaTLit schema")
 			}
-			if err != nil {
-				f.Close()
-				return nil, err
-			}
+			return nil
+		}, func(row []string) error {
 			group := "banglatlit:" + row[0]
 			for j, bucket := range []string{"banglish", "bangla"} {
 				if row[j+1] == "" {
@@ -54,8 +37,11 @@ func LoadSources(raw string) ([]Record, error) {
 				}
 				records = append(records, Record{row[j+1], b, "banglatlit", group, "https://github.com/farhanishmam/BanglaTLit; upstream MIT", split})
 			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
 		}
-		f.Close()
 	}
 	for _, lang := range []string{"ben", "fra"} {
 		z, err := zip.OpenReader(filepath.Join(raw, "tatoeba", lang+"-eng.zip"))
@@ -143,11 +129,40 @@ func LoadSources(raw string) ([]Record, error) {
 	return records, nil
 }
 
+// readBanglaTLit passes the header and then each row of raw/banglatlit/{split}.csv
+// to the callbacks, stopping at the first error.
+func readBanglaTLit(raw, split string, header, row func([]string) error) error {
+	f, err := os.Open(filepath.Join(raw, "banglatlit", split+".csv"))
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	r := csv.NewReader(f)
+	h, err := r.Read()
+	if err != nil {
+		return err
+	}
+	if err := header(h); err != nil {
+		return err
+	}
+	for {
+		fields, err := r.Read()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if err := row(fields); err != nil {
+			return err
+		}
+	}
+}
+
 type wikiRow struct {
-	ID    string `parquet:"id"`
-	URL   string `parquet:"url"`
-	Title string `parquet:"title"`
-	Text  string `parquet:"text"`
+	ID   string `parquet:"id"`
+	URL  string `parquet:"url"`
+	Text string `parquet:"text"`
 }
 
 func mixed(s string) bool {

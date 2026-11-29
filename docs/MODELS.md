@@ -49,6 +49,7 @@ go run ./tools/compile_model src/banglatok/pretrained/*.json
 | Artifact | SHA-256 |
 |---|---|
 | `bn-bpe-58k.json` | `f045ed2c69e8c10d718272ae40291d51ca7453cc6abd26ef58eedddcaaaa13b9` |
+| `bn-bpe-58k.bntok` | `549a870bf345610f263ae865f0aea288042b9c980b83d5134443fa9284174c2a` |
 | `bn-bpe-28k.json` | `6fcb410a3799d0f59d81db8776cc0312e9322b8d509c8fb45377dcff418e6b0d` |
 | `bn-bpe-28k.bntok` | `7d5c2c05709e7673d7ac21d79aac87bf823a28e6090daec193654bda5ed6a4ac` |
 | 58k base `bpe-32000.json` | `b3fcc85abb34e27648fc297dfc8052cf871f7c86482a4d4e91626a72513a0bc3` |

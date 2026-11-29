@@ -14,10 +14,16 @@ import (
 
 var privateText = regexp.MustCompile(`(?i)([a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}|(?:\+?880|\b0)1[3-9][0-9]{8}\b|(?:api[_-]?key|password|secret)\s*[:=]\s*\S+)`)
 
-func acceptable(s string) bool {
+// acceptable reports whether normalized text s, whose Key is key, may be kept.
+func acceptable(s, key string) bool {
 	n := utf8.RuneCountInString(s)
-	return n >= 12 && n <= 2000 && !privateText.MatchString(s) && !strings.ContainsRune(s, '\uFFFD') && len(Key(s)) > 0
+	return n >= 12 && n <= 2000 && !privateText.MatchString(s) && !strings.ContainsRune(s, '\uFFFD') && len(key) > 0
 }
+
+// splitRank orders splits so the strictest one claimed by any group member wins.
+var splitRank = map[string]int{"validation": 1, "test": 2}
+
+var rankSplit = [...]string{1: "validation", 2: "test"}
 
 type groups struct{ parent []int }
 
@@ -47,6 +53,7 @@ func prepareRecords(records []Record, st *Stats) (prepared, error) {
 	for i := range g.parent {
 		g.parent[i] = i
 	}
+	keys := make([]string, len(records))
 	byGroup := map[string]int{}
 	exact := map[string]int{}
 	type signature struct {
@@ -69,6 +76,7 @@ func prepareRecords(records []Record, st *Stats) (prepared, error) {
 			byGroup[r.Group] = i
 		}
 		key := Key(r.Text)
+		keys[i] = key
 		if key == "" {
 			continue
 		}
@@ -98,14 +106,7 @@ func prepareRecords(records []Record, st *Stats) (prepared, error) {
 	groupName := map[int]string{}
 	for i, r := range records {
 		root := g.root(i)
-		p := 0
-		if r.Split == "validation" {
-			p = 1
-		}
-		if r.Split == "test" {
-			p = 2
-		}
-		priority[root] = max(priority[root], p)
+		priority[root] = max(priority[root], splitRank[r.Split])
 		if name, ok := groupName[root]; !ok || r.Group < name {
 			groupName[root] = r.Group
 		}
@@ -113,11 +114,11 @@ func prepareRecords(records []Record, st *Stats) (prepared, error) {
 	out := prepared{records: make([]Record, 0, len(records))}
 	seen := map[string]bool{}
 	for i, r := range records {
-		if !acceptable(r.Text) {
+		key := keys[i]
+		if !acceptable(r.Text, key) {
 			out.rejected++
 			continue
 		}
-		key := Key(r.Text)
 		if seen[key] {
 			out.duplicates++
 			continue
@@ -126,11 +127,8 @@ func prepareRecords(records []Record, st *Stats) (prepared, error) {
 		root := g.root(i)
 		r.Group = groupName[root]
 		r.Split = splitFor(r.Group)
-		if priority[root] == 1 {
-			r.Split = "validation"
-		}
-		if priority[root] == 2 {
-			r.Split = "test"
+		if p := priority[root]; p > 0 {
+			r.Split = rankSplit[p]
 		}
 		out.records = append(out.records, r)
 	}

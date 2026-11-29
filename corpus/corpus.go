@@ -61,6 +61,7 @@ func Prepare(records []Record, out string) (Stats, error) {
 	}
 	files := map[string]*os.File{}
 	writers := map[string]*bufio.Writer{}
+	encoders := map[string]*json.Encoder{}
 	for _, s := range []string{"train", "validation", "test"} {
 		f, err := os.Create(filepath.Join(out, s+".jsonl"))
 		if err != nil {
@@ -69,10 +70,11 @@ func Prepare(records []Record, out string) (Stats, error) {
 		files[s] = f
 		defer f.Close()
 		writers[s] = bufio.NewWriter(f)
+		encoders[s] = json.NewEncoder(writers[s])
 	}
 	st.Rejected, st.Duplicates = prepared.rejected, prepared.duplicates
 	for _, r := range prepared.records {
-		if err := json.NewEncoder(writers[r.Split]).Encode(r); err != nil {
+		if err := encoders[r.Split].Encode(r); err != nil {
 			return st, err
 		}
 		k := r.Split + "/" + r.Bucket

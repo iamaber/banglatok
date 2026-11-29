@@ -7,14 +7,15 @@ Small, reproducible changes are welcome. Discuss API changes in an issue first. 
 Use Python 3.10+ and Go 1.24.9+ with a C compiler. We recommend [uv](https://docs.astral.sh/uv/) for the Python side:
 
 ```sh
-uv venv .venv-dev
-source .venv-dev/bin/activate
+uv venv .venv/dev
+source .venv/dev/bin/activate
 uv pip install build twine ruff mypy tokenizers
 uv pip install .
 python -m unittest discover -s tests -v
 go test -race ./...
 go vet ./...
 ruff check src tests tools examples setup.py benchmarks
+ruff format --check src tests tools examples setup.py benchmarks
 mypy --strict src/banglatok
 ```
 

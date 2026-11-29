@@ -21,18 +21,32 @@ func mixedBatch() []string {
 	return texts
 }
 
-func bundledModel(t *testing.T) *tokenizer.Tokenizer {
-	t.Helper()
-	model, err := tokenizer.Load("../../src/banglatok/pretrained/bn-bpe-28k.json")
+const bundledPath = "../../src/banglatok/pretrained/bn-bpe-28k.json"
+
+func bundledModel(tb testing.TB) *tokenizer.Tokenizer {
+	tb.Helper()
+	model, err := tokenizer.Load(bundledPath)
 	if err != nil {
-		t.Skip(err)
+		tb.Skip(err)
 	}
 	return model
 }
 
-func TestParallelMatchesSerial(t *testing.T) {
+// testModels returns the small BPE test model and, when present, the bundled one.
+func testModels(t *testing.T) map[string]*tokenizer.Tokenizer {
+	t.Helper()
 	_, small := loadTestModel(t, "bpe")
-	for name, model := range map[string]*tokenizer.Tokenizer{"test": small, "bundled": bundledModel(t)} {
+	models := map[string]*tokenizer.Tokenizer{"test": small}
+	if model, err := tokenizer.Load(bundledPath); err == nil {
+		models["bundled"] = model
+	} else {
+		t.Log(err)
+	}
+	return models
+}
+
+func TestParallelMatchesSerial(t *testing.T) {
+	for name, model := range testModels(t) {
 		t.Run(name, func(t *testing.T) {
 			r := Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
 			texts := mixedBatch()

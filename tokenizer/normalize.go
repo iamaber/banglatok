@@ -1,4 +1,4 @@
-// Package tokenizer implements a joint Unicode Unigram tokenizer in pure Go.
+// Package tokenizer implements joint Unicode Unigram and BPE tokenizers in pure Go.
 package tokenizer
 
 import (

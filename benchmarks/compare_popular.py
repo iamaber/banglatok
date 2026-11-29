@@ -22,7 +22,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from time import perf_counter
 
@@ -81,6 +81,16 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def installed_versions(names: list[str]) -> dict[str, str]:
+    found = {}
+    for name in names:
+        try:
+            found[name] = version(name)
+        except PackageNotFoundError:
+            pass
+    return found
+
+
 def candidates(
     cache_dir: Path,
     sentencepiece_models: list[Path],
@@ -111,7 +121,7 @@ def candidates(
                 f"{path.name} sha256 {sha256(path)}",
                 native.vocab_size,
                 native.encode,
-                native.encode_batch,
+                lambda texts, native=native: native.encode_batch(texts, num_threads=1),
                 native.decode,
                 UNK_ID,
                 "candidate JSON model",
@@ -446,16 +456,9 @@ def main() -> None:
         "python": platform.python_version(),
         "platform": platform.platform(),
         "cpu_model": args.cpu_model,
-        "packages": {
-            name: version(name)
-            for name in [
-                "banglatok",
-                "sentencepiece",
-                "tiktoken",
-                "tokenizers",
-                "transformers",
-            ]
-        },
+        "packages": installed_versions(
+            ["banglatok", "sentencepiece", "tiktoken", "tokenizers", "transformers"]
+        ),
         "repeats": args.repeats,
         "batch_size": args.batch_size,
         "parallel_batch_size": args.parallel_batch_size,
