@@ -174,7 +174,7 @@ func cacheWords(m Model) []string {
 }
 
 func (m Model) Save(path string) error {
-	if _, err := New(m); err != nil {
+	if _, err := newOwned(m); err != nil {
 		return err
 	}
 	b, err := json.Marshal(m)
@@ -304,8 +304,8 @@ func (t *Tokenizer) Merges() []Merge { return append([]Merge(nil), t.model.Merge
 // Decode rejects reserved or invalid IDs instead of dropping text without an error.
 func (t *Tokenizer) Decode(ids []int) (string, error) {
 	var b strings.Builder
+	base := PieceOffset + len(t.model.Pieces)
 	for _, id := range ids {
-		base := PieceOffset + len(t.model.Pieces)
 		if id >= base && id < t.VocabSize() {
 			b.WriteByte(' ')
 			id = t.model.SpaceFusion[id-base]

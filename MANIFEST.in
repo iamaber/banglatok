@@ -10,4 +10,3 @@ include CONTRIBUTING.md SECURITY.md CITATION.cff MODEL_LICENSE.md docs/MODELS.md
 prune data
 prune models
 prune research
-prune .tools

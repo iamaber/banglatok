@@ -54,7 +54,6 @@ func encodeLayout(t *testing.T, r *Registry, texts []string, threads int, layout
 }
 
 func TestEncodeBatchLayouts(t *testing.T) {
-	_, small := loadTestModel(t, "bpe")
 	layouts := []Layout{
 		{},
 		{Special: true},
@@ -66,7 +65,7 @@ func TestEncodeBatchLayouts(t *testing.T) {
 		{Width: -1},
 		{Special: true, Width: -1},
 	}
-	for name, model := range map[string]*tokenizer.Tokenizer{"test": small, "bundled": bundledModel(t)} {
+	for name, model := range testModels(t) {
 		r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
 		for _, texts := range [][]string{nil, {""}, {"", "", ""}, {"ab"}, mixedBatch()[:200], mixedBatch()[:1000]} {
 			var encoded [][]int

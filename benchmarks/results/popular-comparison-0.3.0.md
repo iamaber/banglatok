@@ -6,6 +6,9 @@ number is the median of five shuffled repeats. Single-threaded tests used
 individual calls and batches of 64. Multi-core tests used batches of 1,024 on
 10 threads.
 
+The `bn-bpe-28k-v2` rows are today's `bn-bpe-28k`. The row labelled
+`bn-bpe-28k` is the earlier 28k model, which has been retired.
+
 - Harness SHA-256: `a65f5df27c923e38b39c3d6298be94c2dc737ac30bf9d8d9f1f56e7a33ea3c92`
 - Frozen validation SHA-256: `047e0acb94d621508467fcd0e7b3369204f7e040d4b9144b58614faac9f1cc2d`
 - Ordered validation text SHA-256: `88b57174621deaf7538367891f377316b6fe8ebe5c1203e0d54ff81ff5ec33bd`

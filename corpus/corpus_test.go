@@ -46,10 +46,12 @@ func TestNormalizationAndPrivacy(t *testing.T) {
 	if Key("Café!") != Key("cafe\u0301") {
 		t.Fatal("canonical key mismatch")
 	}
-	if acceptable("Call 01712345678 now") || acceptable("password = notasecret") {
-		t.Fatal("privacy filter failure")
+	for _, s := range []string{"Call 01712345678 now", "password = notasecret"} {
+		if acceptable(s, Key(s)) {
+			t.Fatal("privacy filter failure")
+		}
 	}
-	if !acceptable("আমি ভালো আছি আজকে") {
+	if s := "আমি ভালো আছি আজকে"; !acceptable(s, Key(s)) {
 		t.Fatal("rejected Bangla")
 	}
 }

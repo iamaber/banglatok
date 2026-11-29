@@ -33,7 +33,6 @@ class Response(TypedDict, total=False):
 
 # Status codes returned by bntok_encode_into and bntok_encode_batch instead of an ID count.
 _CLOSED = -1
-_INVALID = -2
 _TOO_LARGE = -4
 # Per-thread batch buffers grow to at most this many IDs; larger batches use
 # a native allocation for the call.
@@ -174,12 +173,11 @@ class NativeHandle:
 
     def check_open(self) -> None:
         _check_process()
-        if not self._finalizer.alive:
+        if self.closed:
             raise RuntimeError("tokenizer is closed")
 
     def _payload(self, text: str) -> bytes:
-        if _forked:
-            raise RuntimeError(_FORKED)
+        _check_process()
         if not isinstance(text, str):
             self.check_open()
             raise TypeError("text must be a string")

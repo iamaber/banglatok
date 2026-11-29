@@ -6,8 +6,8 @@ from array import array
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Literal, cast, overload
 
-from ._hf import tokenizer_config, tokenizer_json
-from ._native import _MAX_PAYLOAD, NativeHandle
+from ._hf import _PIECE_OFFSET, tokenizer_config, tokenizer_json
+from ._native import NativeHandle
 from ._native import normalize as _normalize
 from ._native import threads as _threads
 
@@ -18,7 +18,6 @@ EOS_ID = 3
 SPECIAL_TOKENS = {PAD_ID: "<pad>", UNK_ID: "<unk>", BOS_ID: "<s>", EOS_ID: "</s>"}
 
 _BYTE_OFFSET = 4
-_PIECE_OFFSET = 260
 _SPACE_ID = _BYTE_OFFSET + 0x20
 
 DEFAULT_MODEL = "bn-bpe-58k"
@@ -44,8 +43,6 @@ def _utf8(texts: Iterable[str]) -> tuple[bytes, "array[int]"]:
             _text(text).encode("utf-8")
         raise TypeError("texts must be strings")
     data = b"".join(encoded)
-    if 4 * len(items) + len(data) > _MAX_PAYLOAD:
-        raise ValueError("encode input exceeds 2 GiB")
     return data, array("I", map(len, encoded))
 
 
@@ -147,12 +144,18 @@ class Tokenizer:
         Large batches are split across ``num_threads`` workers; the default is
         ``BANGLATOK_NUM_THREADS`` or every CPU. IDs never depend on it.
         """
+        return self._native.encode_rows(*self._batch(texts, num_threads), _id_lists)
+
+    def _batch(
+        self, texts: Sequence[str], num_threads: int | None
+    ) -> tuple[bytes, "array[int]", int]:
+        """Validate a batch and return its UTF-8 payload, row lengths and worker count."""
         self._native.check_open()
         if isinstance(texts, (str, bytes)):
             raise TypeError("texts must be a sequence of strings, not a single string")
         threads = _threads(num_threads)
         data, lengths = _utf8(texts)
-        return self._native.encode_rows(data, lengths, threads, _id_lists)
+        return data, lengths, threads
 
     def count_tokens(self, text: str) -> int:
         """Return ``len(encode(text))`` without building the ID list."""
@@ -303,15 +306,8 @@ class Tokenizer:
             build = _padded_lists
         else:
             build = _ragged_lists
-        self._native.check_open()
-        if isinstance(texts, bytes):
-            raise TypeError("texts must be a sequence of strings, not a single string")
-        threads = _threads(num_threads)
-        data, lengths = _utf8([texts] if single else texts)  # type: ignore[list-item]
         input_ids, attention_mask = self._native.encode_rows(
-            data,
-            lengths,
-            threads,
+            *self._batch([texts] if single else texts, num_threads),  # type: ignore[list-item]
             build,
             max_length=max_length or 0,
             special=bool(add_special_tokens),

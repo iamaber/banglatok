@@ -61,6 +61,7 @@ def _use_in_forked_child(tok: Tokenizer) -> None:
         lambda: tok.count_tokens("ami"),
         lambda: tok.encode_batch(["ami"]),
         lambda: tok(["ami"], padding=True),
+        lambda: Tokenizer.from_pretrained(),
     ]
     for attempt in attempts:
         try:
@@ -77,17 +78,6 @@ MIXED = ["", "a", "আমি ভালো আছি।", "ami valo asi 🙂", "a
 
 
 class TokenizerTests(unittest.TestCase):
-    def test_bundled_demo_round_trip(self) -> None:
-        demo = files("banglatok").joinpath("data/demo-unigram.json")
-        self.assertTrue(demo.is_file(), "installed package is missing the offline demo model")
-        texts = ["  আমি বাংলা বলি। ", "ami bangla boli", "I speak Bangla", "meetingটা 🙂"]
-        with as_file(demo) as path, Tokenizer(path) as tokenizer:
-            batch = tokenizer.encode_batch(texts)
-            self.assertEqual(
-                [tokenizer.decode(ids) for ids in batch],
-                ["আমি বাংলা বলি।", "ami bangla boli", "I speak Bangla", "meetingটা 🙂"],
-            )
-
     @classmethod
     def setUpClass(cls) -> None:
         cls.directory = tempfile.TemporaryDirectory()
@@ -107,6 +97,17 @@ class TokenizerTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls) -> None:
         cls.directory.cleanup()
+
+    def test_bundled_demo_round_trip(self) -> None:
+        demo = files("banglatok").joinpath("data/demo-unigram.json")
+        self.assertTrue(demo.is_file(), "installed package is missing the offline demo model")
+        texts = ["  আমি বাংলা বলি। ", "ami bangla boli", "I speak Bangla", "meetingটা 🙂"]
+        with as_file(demo) as path, Tokenizer(path) as tokenizer:
+            batch = tokenizer.encode_batch(texts)
+            self.assertEqual(
+                [tokenizer.decode(ids) for ids in batch],
+                ["আমি বাংলা বলি।", "ami bangla boli", "I speak Bangla", "meetingটা 🙂"],
+            )
 
     def test_round_trip_and_batch(self) -> None:
         texts = [

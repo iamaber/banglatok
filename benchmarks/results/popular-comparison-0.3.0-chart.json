@@ -19,7 +19,7 @@
             "single_MB_per_second": 102.92569542556595
           }
         },
-        "banglatok bn-bpe-28k-v2": {
+        "banglatok bn-bpe-28k": {
           "quality": {
             "all": {
               "tokens_per_word": 1.5698765895253504

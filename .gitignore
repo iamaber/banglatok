@@ -9,14 +9,12 @@ __pycache__/
 
 # Virtual environments
 .venv/
-.venv-*/
 
 # Build outputs
 build/
 dist/
 bin/
 src/banglatok/_go.*
-.tools/
 
 # Corpora and trained models
 data/raw/
@@ -28,8 +26,7 @@ models/
 # Local research record, kept off GitHub
 /research/
 
-# Generated benchmark output
-benchmarks/results/*.out
+# Logs and caches
 *.log
 .cache/
 

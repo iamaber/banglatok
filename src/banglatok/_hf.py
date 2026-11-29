@@ -6,13 +6,14 @@ The exported pipeline reproduces native IDs exactly:
 - pre-tokenizer: split on spaces, each space kept at the start of the next word;
 - model: the learned BPE merges in rank order with UTF-8 byte fallback, followed by
   one lowest-priority merge per fused ID, joining the leading space with the
-  word's final first token;
+  word's first token after BPE;
 - post-processor: ``<s> $A </s>`` when special tokens are requested.
 """
 
 import json
 
-_SPECIAL = ["<pad>", "<unk>", "<s>", "</s>"]
+# The first IDs of every model are <pad>, <unk>, <s> and </s>.
+_SPECIAL_COUNT = 4
 _PIECE_OFFSET = 260
 
 # Unicode White_Space, the set Go's unicode.IsSpace uses.
@@ -41,7 +42,7 @@ def tokenizer_json(tokens: list[str], merges: list[tuple[int, int]], fusion: lis
             "normalized": False,
             "special": True,
         }
-        for i, text in enumerate(_SPECIAL)
+        for i, text in enumerate(tokens[:_SPECIAL_COUNT])
     ]
     document = {
         "version": "1.0",
@@ -78,9 +79,8 @@ def tokenizer_json(tokens: list[str], merges: list[tuple[int, int]], fusion: lis
                 {"SpecialToken": {"id": "</s>", "type_id": 0}},
             ],
             "special_tokens": {
-                text: {"id": text, "ids": [i], "tokens": [text]}
-                for i, text in enumerate(_SPECIAL)
-                if text in ("<s>", "</s>")
+                "<s>": {"id": "<s>", "ids": [2], "tokens": ["<s>"]},
+                "</s>": {"id": "</s>", "ids": [3], "tokens": ["</s>"]},
             },
         },
         "decoder": {

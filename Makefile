@@ -22,7 +22,6 @@ evaluate: build
 	bin/bntok evaluate
 
 matrix: build
-	mkdir -p models
 	set -e; for size in 16000 32000 48000; do \
 	  for algorithm in unigram bpe; do \
 	    bin/bntok train -algorithm $$algorithm -vocab $$size -out models/$$algorithm-$$size.json; \
