@@ -15,7 +15,6 @@ import (
 var bundledModels = []string{
 	"../src/banglatok/pretrained/bn-bpe-58k.json",
 	"../src/banglatok/pretrained/bn-bpe-28k.json",
-	"../src/banglatok/pretrained/bn-bpe-28k-v2.json",
 }
 
 func readModel(t testing.TB, path string) Model {

@@ -13,7 +13,7 @@ lists learned from:
   contributors, CC BY 2.0.
 - BanglaTLit, https://github.com/farhanishmam/BanglaTLit. MIT License.
 
-`bn-bpe-28k-v2` additionally learned from:
+`bn-bpe-28k` additionally learned from:
 
 - Global Voices Bengali articles by their credited authors and translators,
   https://bn.globalvoices.org/. Global Voices original prose is CC BY 3.0 under
@@ -29,6 +29,6 @@ Changes: source text was NFC- and whitespace-normalized, filtered, deduplicated
 and split as described in `data/CORPUS.md` and `docs/MODELS.md`. The models were
 then learned with BPE training, space fusion and word-frequency counting. No
 YouTube text, viewer comments or synthetic transliterations were used in
-`bn-bpe-28k-v2`.
+`bn-bpe-28k`.
 
 Everything else in this repository and in the distributions, including the tokenizer software and the hand-authored demo vocabulary, is covered by `LICENSE` (MIT) and `THIRD_PARTY_NOTICES.md`.

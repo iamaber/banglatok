@@ -74,28 +74,25 @@ Load a tokenizer once and reuse it; loading takes a fraction of a second, and bu
 Three models ship inside the package and load offline:
 
 `banglatok` is the package, import and command name. The `bn-bpe-*` identifiers
-select bundled models, not separate packages. All three models are also
+select bundled models, not separate packages. Both models are also
 available on Hugging Face.
 
 | Name | Vocabulary | Use it when |
 |---|---:|---|
 | `bn-bpe-58k` (default) | 57,925 | You want the shortest sequences |
-| `bn-bpe-28k-v2` | 27,760 | You want the best current smaller model |
-| `bn-bpe-28k` | 27,760 | You need compatibility with original 28k token IDs |
+| `bn-bpe-28k` | 27,760 | You want half the vocabulary, for smaller embedding tables |
 
 ```python
 from banglatok import Tokenizer, available_models
 
-available_models()  # ['bn-bpe-28k', 'bn-bpe-28k-v2', 'bn-bpe-58k']
-small = Tokenizer.from_pretrained("bn-bpe-28k-v2")
+available_models()  # ['bn-bpe-28k', 'bn-bpe-58k']
+small = Tokenizer.from_pretrained("bn-bpe-28k")
 ```
 
-The two 28k models have the same vocabulary size but different IDs and are not
-embedding-compatible. `bn-bpe-28k-v2` adds licensed Global Voices Bengali and
-Storybooks Bangladesh training text. It uses 1.1% fewer tokens than the original
-28k model on 10,000 unseen-source BanglishRev reviews. Download its standard
-Hugging Face tokenizer files from
-[`iamaber/banglatok-bn-bpe-28k-v2`](https://huggingface.co/iamaber/banglatok-bn-bpe-28k-v2).
+`bn-bpe-28k` adds licensed Global Voices Bengali and Storybooks Bangladesh
+training text to the original corpus. Download its standard Hugging Face
+tokenizer files from
+[`iamaber/banglatok-bn-bpe-28k`](https://huggingface.co/iamaber/banglatok-bn-bpe-28k).
 [MODELS.md](https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md) has
 the build steps, checksums, full measurements and limitations.
 

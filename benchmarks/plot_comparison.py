@@ -16,7 +16,7 @@ from pathlib import Path
 CORPUS = "Unseen-source BanglishRev reviews"
 ROWS = [
     ("banglatok bn-bpe-58k", "banglatok bn-bpe-58k"),
-    ("banglatok bn-bpe-28k-v2", "banglatok bn-bpe-28k-v2"),
+    ("banglatok bn-bpe-28k-v2", "banglatok bn-bpe-28k"),
     ("SentencePiece Unigram 57,925, same training data", "SentencePiece Unigram, same data"),
     ("tiktoken o200k_base", "tiktoken o200k_base (GPT-4o)"),
     ("MuRIL (Google)", "MuRIL"),

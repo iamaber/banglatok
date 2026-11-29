@@ -1,6 +1,6 @@
 # Training corpora
 
-## Published v1 snapshot
+## Original corpus
 
 Raw files are physically present under `data/raw/`; processed splits are under `data/processed/`. They are ignored by Git to avoid embedding large third-party corpora in source history. `sources.lock.json` records every download URL, exact byte count, and SHA-256; `bntok fetch` recreates matching files or rejects changed upstream content. `bntok prepare` verifies the manifest before reading data.
 
@@ -30,4 +30,4 @@ Validation contains 14,779 records; the frozen test split contains 16,712. Test 
 
 The small code-mixed bucket is oversampled by the proposed weighted mixture. Additional naturally authored code-mixed and target-domain records are the highest-priority corpus expansion.
 
-`bn-bpe-28k-v2` adds licensed Global Voices Bengali and Storybooks Bangladesh text to this training split; [MODELS.md](../docs/MODELS.md) lists its counts and checksums.
+`bn-bpe-28k` adds licensed Global Voices Bengali and Storybooks Bangladesh text to this training split; [MODELS.md](../docs/MODELS.md) lists its counts and checksums.

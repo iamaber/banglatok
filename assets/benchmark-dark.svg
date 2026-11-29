@@ -7,7 +7,7 @@ text { font: 15px -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill:
 </style>
 <rect x="0.5" y="0.5" width="979" height="383" rx="10" fill="#0d1117" stroke="#3d444d"/>
 <text x="258" y="88" text-anchor="end" font-weight="600">banglatok bn-bpe-58k</text>
-<text x="258" y="122" text-anchor="end" font-weight="600">banglatok bn-bpe-28k-v2</text>
+<text x="258" y="122" text-anchor="end" font-weight="600">banglatok bn-bpe-28k</text>
 <text x="258" y="156" text-anchor="end">SentencePiece Unigram, same data</text>
 <text x="258" y="190" text-anchor="end">tiktoken o200k_base (GPT-4o)</text>
 <text x="258" y="224" text-anchor="end">MuRIL</text>

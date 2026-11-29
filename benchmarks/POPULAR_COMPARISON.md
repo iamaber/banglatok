@@ -6,17 +6,17 @@ The 25 November 2026 Apple M5 run used banglatok 0.3.0 and Python 3.12.
 - Linux x86_64 values are the 18 November 2026 banglatok 0.2.4 run on an AMD
   EPYC 9V74 GitHub-hosted `ubuntu-latest` VM (4 vCPUs):
   [results/popular-comparison-linux-x86_64.json](results/popular-comparison-linux-x86_64.json).
-  `bn-bpe-28k-v2` was not measured on that machine.
+  `bn-bpe-28k` was not measured on that machine.
 
 Both runs used byte-identical evaluation corpora and original model files. The Linux job downloaded the published training and validation splits from Hugging Face. It retrained the same-data SentencePiece baselines, then checked their SHA-256 values against [results/sentencepiece-baselines.json](results/sentencepiece-baselines.json). [compare_popular.py](compare_popular.py) runs the comparison. Every timing in the tables is **single-threaded**. A later section reports multi-core banglatok batches.
 
 **Summary.** On text from a source it never trained on:
 
 - `bn-bpe-58k` gives the shortest lossless sequences among tokenizers people use for Bangla today. It emits 22% fewer tokens than BanglaBERT and `o200k_base`, 21% fewer than XLM-R, and 8% fewer than MuRIL.
-- `bn-bpe-28k-v2` uses 1.1% fewer tokens than the original 28k model on unseen-source reviews and 0.6% fewer on frozen validation. It is 0.1% shorter than the original-data SentencePiece Unigram 28k baseline on those reviews.
+- `bn-bpe-28k` is 0.1% shorter than the original-data SentencePiece Unigram 28k baseline on unseen-source reviews.
 - Compression is otherwise close to SentencePiece trained on the same data at the same vocabulary size. Most of the advantage over popular tokenizers therefore comes from the training data and vocabulary size, not from the algorithm.
 - banglatok is the fastest tokenizer tested. Across single calls and batches of 64 on the M5, it is 2.2 to 3.0× as fast as SentencePiece Unigram at the same size, 4.4 to 8.4× as fast as SentencePiece BPE, 2.8 to 10× as fast as tiktoken, and 11 to 21× as fast as Hugging Face `tokenizers`.
-- All three bundled models reproduce every input exactly.
+- Both bundled models reproduce every input exactly.
 
 ## Unseen-source BanglishRev product reviews
 
@@ -27,13 +27,12 @@ Speed is MB/s for single calls / batches of 64. Tokens per word and losslessness
 | Tokenizer | Vocab | Tokens/word | Lossless round trip | Texts with UNK | MB/s, Apple M5 | MB/s, Linux x86_64 |
 |---|---:|---:|---:|---:|---:|---:|
 | **banglatok `bn-bpe-58k`** | 57,925 | **1.379** | **100.00%** | **0** | 102.9 / **124.0** | 40.9 / **55.4** |
-| banglatok `bn-bpe-28k-v2` | 27,760 | 1.570 | 100.00% | 0 | 102.5 / 123.5 | not measured |
-| banglatok `bn-bpe-28k` | 27,760 | 1.587 | 100.00% | 0 | **103.1** / 121.1 | **41.6** / 54.2 |
+| banglatok `bn-bpe-28k` | 27,760 | 1.570 | 100.00% | 0 | 102.5 / 123.5 | not measured |
 | BNLP bn_spm (SentencePiece) | 50,000 | 1.825 | 80.14% | 1,932 | 40.5 / 39.4 | 20.4 / 20.9 |
 | SentencePiece Unigram 57,925, same training data | 57,925 | 1.410 | 100.00% | 0 | 43.6 / 41.3 | 21.5 / 22.0 |
 | SentencePiece BPE 57,925, same training data | 57,925 | 1.407 | 100.00% | 0 | 17.5 / 17.6 | 10.1 / 10.2 |
-| SentencePiece Unigram 27,760, same training data | 27,760 | 1.572 | 100.00% | 0 | 45.6 / 44.1 | 23.3 / 24.0 |
-| SentencePiece BPE 27,760, same training data | 27,760 | 1.578 | 100.00% | 0 | 16.6 / 16.6 | 10.1 / 10.2 |
+| SentencePiece Unigram 27,760, original data | 27,760 | 1.572 | 100.00% | 0 | 45.6 / 44.1 | 23.3 / 24.0 |
+| SentencePiece BPE 27,760, original data | 27,760 | 1.578 | 100.00% | 0 | 16.6 / 16.6 | 10.1 / 10.2 |
 | tiktoken o200k_base (GPT-4o) | 200,019 | 1.780 | 100.00% | 0 | 36.9 / 12.2 | 20.5 / 5.6 |
 | tiktoken cl100k_base (GPT-4) | 100,277 | 4.027 | 100.00% | 0 | 24.6 / 10.0 | 12.7 / 5.0 |
 | BanglaBERT (csebuetnlp) | 32,000 | 1.771 | 51.10% | 1,110 | 9.0 / 9.1 | 4.9 / 4.7 |
@@ -46,8 +45,7 @@ Speed is MB/s for single calls / batches of 64. Tokens per word and losslessness
 | Tokenizer | Bengali script | Latin script | Mixed script |
 |---|---:|---:|---:|
 | **banglatok `bn-bpe-58k`** | 1.381 | **1.373** | **1.418** |
-| banglatok `bn-bpe-28k-v2` | 1.595 | 1.544 | 1.627 |
-| banglatok `bn-bpe-28k` | 1.603 | 1.570 | 1.633 |
+| banglatok `bn-bpe-28k` | 1.595 | 1.544 | 1.627 |
 | SentencePiece Unigram 57,925, our data | 1.397 | 1.414 | 1.440 |
 | SentencePiece BPE 57,925, our data | 1.392 | 1.415 | 1.428 |
 | SentencePiece Unigram 27,760, our data | 1.571 | 1.565 | 1.614 |
@@ -69,8 +67,7 @@ These are the 14,779 validation records from [data/CORPUS.md](../data/CORPUS.md)
 | Tokenizer | Vocab | Tokens/word | Lossless round trip | Texts with UNK | MB/s, Apple M5 | MB/s, Linux x86_64 |
 |---|---:|---:|---:|---:|---:|---:|
 | **banglatok `bn-bpe-58k`** | 57,925 | **1.373** | **100.00%** | **0** | **137.2 / 159.3** | 54.5 / **70.4** |
-| banglatok `bn-bpe-28k-v2` | 27,760 | 1.553 | 100.00% | 0 | 135.9 / 154.6 | not measured |
-| banglatok `bn-bpe-28k` | 27,760 | 1.563 | 100.00% | 0 | 135.7 / 153.0 | **54.7** / 70.3 |
+| banglatok `bn-bpe-28k` | 27,760 | 1.553 | 100.00% | 0 | 135.9 / 154.6 | not measured |
 | BNLP bn_spm | 50,000 | 1.861 | 87.95% | 647 | 43.0 / 42.9 | 21.8 / 22.2 |
 | SentencePiece Unigram 57,925, our data | 57,925 | 1.384 | 100.00% | 0 | 45.4 / 45.1 | 23.2 / 23.3 |
 | SentencePiece BPE 57,925, our data | 57,925 | 1.381 | 100.00% | 0 | 19.5 / 19.6 | 11.0 / 11.1 |
@@ -87,9 +84,9 @@ These are the 14,779 validation records from [data/CORPUS.md](../data/CORPUS.md)
 
 In-domain, `bn-bpe-58k` is 0.6–0.8% shorter than same-size SentencePiece.
 The original-data 28k SentencePiece baselines are 2.6–3.7% shorter than
-`bn-bpe-28k-v2`, while the new model is 0.6% shorter than `bn-bpe-28k`.
+`bn-bpe-28k` here, because this split matches their training data.
 
-On 16 authored stress cases (emoji, ZWJ/ZWNJ, NUL, combining marks, other scripts, literal `<unk>`/`▁` text, URLs and an empty string), all three bundled models, both tiktoken encodings and Qwen3 reproduce all 16. The SentencePiece models trained on our data reproduce 15, XLM-R 11, BNLP 8, mBERT 6, BanglaBERT and MuRIL 5, and sagorsarker's Bangla-BERT 1.
+On 16 authored stress cases (emoji, ZWJ/ZWNJ, NUL, combining marks, other scripts, literal `<unk>`/`▁` text, URLs and an empty string), both bundled models, both tiktoken encodings and Qwen3 reproduce all 16. The SentencePiece models trained on our data reproduce 15, XLM-R 11, BNLP 8, mBERT 6, BanglaBERT and MuRIL 5, and sagorsarker's Bangla-BERT 1.
 
 ## banglatok batches on every core
 
@@ -98,11 +95,9 @@ On 16 authored stress cases (emoji, ZWJ/ZWNJ, NUL, combining marks, other script
 | Corpus | Model | Apple M5, 10 threads | Linux x86_64, 4 threads |
 |---|---|---:|---:|
 | Unseen-source reviews | `bn-bpe-58k` | 218.7 MB/s | 93.6 MB/s |
-| Unseen-source reviews | `bn-bpe-28k-v2` | 192.8 MB/s | not measured |
-| Unseen-source reviews | `bn-bpe-28k` | 206.8 MB/s | 90.3 MB/s |
+| Unseen-source reviews | `bn-bpe-28k` | 192.8 MB/s | not measured |
 | In-domain validation | `bn-bpe-58k` | 325.9 MB/s | 117.4 MB/s |
-| In-domain validation | `bn-bpe-28k-v2` | 309.3 MB/s | not measured |
-| In-domain validation | `bn-bpe-28k` | 308.7 MB/s | 114.1 MB/s |
+| In-domain validation | `bn-bpe-28k` | 309.3 MB/s | not measured |
 
 On the M5, ten threads give about twice the one-thread batch speed, not ten times. The Go encoder scales across cores, but building the Python ID lists holds the GIL and runs on one core. The 10,000 reviews take about 6 ms per pass at this speed, so treat the review numbers as approximate.
 
@@ -116,7 +111,7 @@ On the M5, ten threads give about twice the one-thread batch speed, not ten time
 
 ## Limitations
 
-- The benchmark used two machines, warm caches and five repeats per run. The Linux machine is a shared cloud VM, so its absolute numbers are noisier. We have not timed `bn-bpe-28k-v2` there. Against SentencePiece Unigram, the original models lead by 2.2 to 3.0× on the M5 and 1.8 to 2.5× on the Linux VM on unseen text.
+- The benchmark used two machines, warm caches and five repeats per run. The Linux machine is a shared cloud VM, so its absolute numbers are noisier. We have not timed `bn-bpe-28k` there. Against SentencePiece Unigram, banglatok leads by 2.2 to 3.0× on the M5 and 1.8 to 2.5× on the Linux VM on unseen text.
 - Fewer tokens means shorter sequences and lower compute or API cost per text. It does not by itself mean better downstream accuracy. Our vocabularies only help an encoder or LLM that was trained or adapted to use them.
 - Script buckets on BanglishRev do not separate English from Banglish within Latin-script text.
 - BanglishRev is review text. Formal domains such as news and law, and other dialects, may behave differently.
