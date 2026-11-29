@@ -3,9 +3,9 @@
 Writes a standalone SVG with no plotting dependency, in a light or dark theme:
 
     python benchmarks/plot_comparison.py \
-        benchmarks/results/popular-comparison-0.3.0-chart.json assets/benchmark.svg
+        benchmarks/results/popular-comparison.json assets/benchmark.svg
     python benchmarks/plot_comparison.py --theme dark \
-        benchmarks/results/popular-comparison-0.3.0-chart.json assets/benchmark-dark.svg
+        benchmarks/results/popular-comparison.json assets/benchmark-dark.svg
 """
 
 import argparse
