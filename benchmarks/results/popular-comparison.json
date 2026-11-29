@@ -38,28 +38,28 @@
    "stress_round_trips": 8,
    "stress_cases": 16
   },
-  "SentencePiece Unigram 57,925, same training data": {
+  "SentencePiece Unigram 57,925, original training data": {
    "source": "sentencepiece-unigram-57925.model sha256 c2b4d67cba5e77de08daa3030890eca0be943ee5b6e678c0d23576e1321451b3",
    "vocab_size": 57925,
    "note": "sentencepiece 0.2.3",
    "stress_round_trips": 15,
    "stress_cases": 16
   },
-  "SentencePiece BPE 57,925, same training data": {
+  "SentencePiece BPE 57,925, original training data": {
    "source": "sentencepiece-bpe-57925.model sha256 d79d9f97e51cde565dee51aea46dedf387acf9e8172de15ad276dd724c750357",
    "vocab_size": 57925,
    "note": "sentencepiece 0.2.3",
    "stress_round_trips": 15,
    "stress_cases": 16
   },
-  "SentencePiece Unigram 27,760, same training data": {
+  "SentencePiece Unigram 27,760, original training data": {
    "source": "sentencepiece-unigram-27760.model sha256 b34c0d9a3c9e5fca680f9ee4bc19390180ddc3dc473bab070dab37d43bbabc0c",
    "vocab_size": 27760,
    "note": "sentencepiece 0.2.3",
    "stress_round_trips": 15,
    "stress_cases": 16
   },
-  "SentencePiece BPE 27,760, same training data": {
+  "SentencePiece BPE 27,760, original training data": {
    "source": "sentencepiece-bpe-27760.model sha256 7d6b38bbd37057fe16a2997375d3c62e53a4e6f96adfb4b369cf450c185b5ba6",
    "vocab_size": 27760,
    "note": "sentencepiece 0.2.3",
@@ -407,7 +407,7 @@
       }
      }
     },
-    "SentencePiece Unigram 57,925, same training data": {
+    "SentencePiece Unigram 57,925, original training data": {
      "speed": {
       "single_MB_per_second": 45.24313649477548,
       "batch_MB_per_second": 44.35657922877441,
@@ -499,7 +499,7 @@
       }
      }
     },
-    "SentencePiece BPE 57,925, same training data": {
+    "SentencePiece BPE 57,925, original training data": {
      "speed": {
       "single_MB_per_second": 19.30946303774234,
       "batch_MB_per_second": 18.98128587187418,
@@ -591,7 +591,7 @@
       }
      }
     },
-    "SentencePiece Unigram 27,760, same training data": {
+    "SentencePiece Unigram 27,760, original training data": {
      "speed": {
       "single_MB_per_second": 48.54630476351041,
       "batch_MB_per_second": 47.623203461365634,
@@ -683,7 +683,7 @@
       }
      }
     },
-    "SentencePiece BPE 27,760, same training data": {
+    "SentencePiece BPE 27,760, original training data": {
      "speed": {
       "single_MB_per_second": 18.254654335252493,
       "batch_MB_per_second": 18.007816865383116,
@@ -1780,7 +1780,7 @@
       }
      }
     },
-    "SentencePiece Unigram 57,925, same training data": {
+    "SentencePiece Unigram 57,925, original training data": {
      "speed": {
       "single_MB_per_second": 43.217274055514814,
       "batch_MB_per_second": 41.13670865471773,
@@ -1858,7 +1858,7 @@
       }
      }
     },
-    "SentencePiece BPE 57,925, same training data": {
+    "SentencePiece BPE 57,925, original training data": {
      "speed": {
       "single_MB_per_second": 17.48729426744028,
       "batch_MB_per_second": 17.266605579949754,
@@ -1936,7 +1936,7 @@
       }
      }
     },
-    "SentencePiece Unigram 27,760, same training data": {
+    "SentencePiece Unigram 27,760, original training data": {
      "speed": {
       "single_MB_per_second": 44.679130387303026,
       "batch_MB_per_second": 43.45631816344032,
@@ -2014,7 +2014,7 @@
       }
      }
     },
-    "SentencePiece BPE 27,760, same training data": {
+    "SentencePiece BPE 27,760, original training data": {
      "speed": {
       "single_MB_per_second": 16.502670789136452,
       "batch_MB_per_second": 16.368696256674436,

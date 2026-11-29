@@ -138,7 +138,7 @@ def candidates(
             label = "BNLP bn_spm (SentencePiece)"
         elif match := re.fullmatch(r"sentencepiece-(unigram|bpe)-(\d+)\.model", path.name):
             kind = "Unigram" if match[1] == "unigram" else "BPE"
-            label = f"SentencePiece {kind} {int(match[2]):,}, same training data"
+            label = f"SentencePiece {kind} {int(match[2]):,}, original training data"
         else:
             label = f"SentencePiece {path.stem}"
         result.append(
