@@ -17,14 +17,17 @@ CORPUS = "Unseen-source BanglishRev reviews"
 ROWS = [
     ("banglatok bn-bpe-58k", "banglatok bn-bpe-58k"),
     ("banglatok bn-bpe-28k", "banglatok bn-bpe-28k"),
-    ("SentencePiece Unigram 57,925, same training data", "SentencePiece Unigram, same data"),
+    (
+        "SentencePiece Unigram 57,925, original training data",
+        "SentencePiece Unigram, original data",
+    ),
     ("tiktoken o200k_base", "tiktoken o200k_base (GPT-4o)"),
     ("MuRIL (Google)", "MuRIL"),
     ("BanglaBERT (csebuetnlp)", "BanglaBERT"),
     ("XLM-R / mE5 / BGE-M3", "XLM-R / mE5 / BGE-M3"),
     ("Qwen3", "Qwen3"),
 ]
-LABEL_WIDTH = 270
+LABEL_WIDTH = 290
 PANEL_WIDTH = 280
 GAP = 50
 TOP = 72

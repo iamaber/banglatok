@@ -1,52 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="980" height="384" viewBox="0 0 980 384" role="img" aria-label="Tokens per word and single-thread speed of banglatok and other tokenizers">
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="384" viewBox="0 0 1000 384" role="img" aria-label="Tokens per word and single-thread speed of banglatok and other tokenizers">
 <style>
 text { font: 15px -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #1f2328; }
 .title { font-size: 16px; font-weight: 600; } .value { font-weight: 600; }
 .note { font-size: 12px; fill: #59636e; }
 .ours { fill: #0969da; } .other { fill: #afb8c1; }
 </style>
-<rect x="0.5" y="0.5" width="979" height="383" rx="10" fill="#ffffff" stroke="#d1d9e0"/>
-<text x="258" y="88" text-anchor="end" font-weight="600">banglatok bn-bpe-58k</text>
-<text x="258" y="122" text-anchor="end" font-weight="600">banglatok bn-bpe-28k</text>
-<text x="258" y="156" text-anchor="end">SentencePiece Unigram, same data</text>
-<text x="258" y="190" text-anchor="end">tiktoken o200k_base (GPT-4o)</text>
-<text x="258" y="224" text-anchor="end">MuRIL</text>
-<text x="258" y="258" text-anchor="end">BanglaBERT</text>
-<text x="258" y="292" text-anchor="end">XLM-R / mE5 / BGE-M3</text>
-<text x="258" y="326" text-anchor="end">Qwen3</text>
-<text class="title" x="270" y="48">Tokens per word (lower is better)</text>
-<rect class="ours" x="270" y="72" width="107.0" height="22" rx="4"/>
-<text class="value" x="385.0" y="88">1.37</text>
-<rect class="ours" x="270" y="106" width="122.2" height="22" rx="4"/>
-<text class="value" x="400.2" y="122">1.57</text>
-<rect class="other" x="270" y="140" width="110.0" height="22" rx="4"/>
-<text class="value" x="388.0" y="156">1.41</text>
-<rect class="other" x="270" y="174" width="139.0" height="22" rx="4"/>
-<text class="value" x="417.0" y="190">1.78</text>
-<rect class="other" x="270" y="208" width="116.9" height="22" rx="4"/>
-<text class="value" x="394.9" y="224">1.50</text>
-<rect class="other" x="270" y="242" width="138.2" height="22" rx="4"/>
-<text class="value" x="416.2" y="258">1.77</text>
-<rect class="other" x="270" y="276" width="135.8" height="22" rx="4"/>
-<text class="value" x="413.8" y="292">1.74</text>
-<rect class="other" x="270" y="310" width="280.0" height="22" rx="4"/>
-<text class="value" x="558.0" y="326">3.59</text>
-<text class="title" x="640" y="48">MB/s on one thread (higher is better)</text>
-<rect class="ours" x="640" y="72" width="279.8" height="22" rx="4"/>
-<text class="value" x="927.8" y="88">103.1</text>
-<rect class="ours" x="640" y="106" width="280.0" height="22" rx="4"/>
-<text class="value" x="928.0" y="122">103.1</text>
-<rect class="other" x="640" y="140" width="117.4" height="22" rx="4"/>
-<text class="value" x="765.4" y="156">43.2</text>
-<rect class="other" x="640" y="174" width="99.8" height="22" rx="4"/>
-<text class="value" x="747.8" y="190">36.8</text>
-<rect class="other" x="640" y="208" width="23.5" height="22" rx="4"/>
-<text class="value" x="671.5" y="224">8.6</text>
-<rect class="other" x="640" y="242" width="24.3" height="22" rx="4"/>
-<text class="value" x="672.3" y="258">8.9</text>
-<rect class="other" x="640" y="276" width="17.3" height="22" rx="4"/>
-<text class="value" x="665.3" y="292">6.4</text>
-<rect class="other" x="640" y="310" width="16.2" height="22" rx="4"/>
-<text class="value" x="664.2" y="326">6.0</text>
-<text class="note" x="270" y="370">10,000 unseen BanglishRev reviews, Apple M5, Python 3.12.13. Source: benchmarks/POPULAR_COMPARISON.md</text>
+<rect x="0.5" y="0.5" width="999" height="383" rx="10" fill="#ffffff" stroke="#d1d9e0"/>
+<text x="278" y="88" text-anchor="end" font-weight="600">banglatok bn-bpe-58k</text>
+<text x="278" y="122" text-anchor="end" font-weight="600">banglatok bn-bpe-28k</text>
+<text x="278" y="156" text-anchor="end">SentencePiece Unigram, original data</text>
+<text x="278" y="190" text-anchor="end">tiktoken o200k_base (GPT-4o)</text>
+<text x="278" y="224" text-anchor="end">MuRIL</text>
+<text x="278" y="258" text-anchor="end">BanglaBERT</text>
+<text x="278" y="292" text-anchor="end">XLM-R / mE5 / BGE-M3</text>
+<text x="278" y="326" text-anchor="end">Qwen3</text>
+<text class="title" x="290" y="48">Tokens per word (lower is better)</text>
+<rect class="ours" x="290" y="72" width="107.0" height="22" rx="4"/>
+<text class="value" x="405.0" y="88">1.37</text>
+<rect class="ours" x="290" y="106" width="122.2" height="22" rx="4"/>
+<text class="value" x="420.2" y="122">1.57</text>
+<rect class="other" x="290" y="140" width="110.0" height="22" rx="4"/>
+<text class="value" x="408.0" y="156">1.41</text>
+<rect class="other" x="290" y="174" width="139.0" height="22" rx="4"/>
+<text class="value" x="437.0" y="190">1.78</text>
+<rect class="other" x="290" y="208" width="116.9" height="22" rx="4"/>
+<text class="value" x="414.9" y="224">1.50</text>
+<rect class="other" x="290" y="242" width="138.2" height="22" rx="4"/>
+<text class="value" x="436.2" y="258">1.77</text>
+<rect class="other" x="290" y="276" width="135.8" height="22" rx="4"/>
+<text class="value" x="433.8" y="292">1.74</text>
+<rect class="other" x="290" y="310" width="280.0" height="22" rx="4"/>
+<text class="value" x="578.0" y="326">3.59</text>
+<text class="title" x="660" y="48">MB/s on one thread (higher is better)</text>
+<rect class="ours" x="660" y="72" width="279.8" height="22" rx="4"/>
+<text class="value" x="947.8" y="88">103.1</text>
+<rect class="ours" x="660" y="106" width="280.0" height="22" rx="4"/>
+<text class="value" x="948.0" y="122">103.1</text>
+<rect class="other" x="660" y="140" width="117.4" height="22" rx="4"/>
+<text class="value" x="785.4" y="156">43.2</text>
+<rect class="other" x="660" y="174" width="99.8" height="22" rx="4"/>
+<text class="value" x="767.8" y="190">36.8</text>
+<rect class="other" x="660" y="208" width="23.5" height="22" rx="4"/>
+<text class="value" x="691.5" y="224">8.6</text>
+<rect class="other" x="660" y="242" width="24.3" height="22" rx="4"/>
+<text class="value" x="692.3" y="258">8.9</text>
+<rect class="other" x="660" y="276" width="17.3" height="22" rx="4"/>
+<text class="value" x="685.3" y="292">6.4</text>
+<rect class="other" x="660" y="310" width="16.2" height="22" rx="4"/>
+<text class="value" x="684.2" y="326">6.0</text>
+<text class="note" x="290" y="370">10,000 unseen BanglishRev reviews, Apple M5, Python 3.12.13. Source: benchmarks/POPULAR_COMPARISON.md</text>
 </svg>

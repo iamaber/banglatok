@@ -40,6 +40,7 @@ lists learned from:
 Changes: source text was NFC- and whitespace-normalized, filtered, deduplicated
 and split as described in `data/CORPUS.md` and `docs/MODELS.md`. The models were
 then learned with BPE training, space fusion and word-frequency counting. No
-viewer comments or video descriptions were used.
+viewer comments were used. Five synthetic Banglish sentences were written from
+the 2 Cents Podcast channel's video descriptions, under the same permission.
 
 Everything else in this repository and in the distributions, including the tokenizer software and the hand-authored demo vocabulary, is covered by `LICENSE` (MIT) and `THIRD_PARTY_NOTICES.md`.

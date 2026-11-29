@@ -209,8 +209,8 @@ Both models add the same sources:
 
 - [Ben-10](https://huggingface.co/datasets/bengaliAI/Ben-10) dialect speech transcripts from Bengali.AI, 12,171 records, CC0 1.0. Rows with self-introductions, institutions or numbers were removed.
 - FeniVerse v1 (Feni dialect), 497 records, and BD-Dialect v2 (Chittagong, Noakhali, Sylhet, Rajshahi, Mymensingh), 560 records, both CC BY 4.0.
-- 2,649 records of automatic Bengali captions from the 2 Cents Podcast YouTube channel, used with the channel owner's permission. No viewer comments or video descriptions were used. The raw captions are not redistributed.
-- 4,656 synthetic Banglish sentences: Bengali sentences from the Ben-10 and caption records, written in Latin letters by OpenAI gpt-6-luna.
+- 2,649 records of automatic Bengali captions from the 2 Cents Podcast YouTube channel, used with the channel owner's permission. No viewer comments were used. The raw captions are not redistributed.
+- 4,656 synthetic Banglish sentences, written in Latin letters by OpenAI gpt-6-luna from Bengali training sentences: 2,326 from Ben-10, 2,325 from the captions and 5 from the channel's video descriptions.
 
 All additions were deduplicated against the evaluation sets. Only training splits were used to learn vocabularies, merges and word caches. The combined training files are not published, because they include the captions. [docs/MODELS.md](https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md) lists their checksums.
 

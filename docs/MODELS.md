@@ -33,13 +33,14 @@ and BanglishRev.
   CC BY 4.0.
 - 2 Cents Podcast YouTube automatic captions (Bengali), 2,649 records from
   training videos. The channel owner gave permission to train on them and to
-  distribute the resulting model files. No viewer comments or video
-  descriptions were used. 16 videos are held out for evaluation. The raw
-  captions are not redistributed.
-- 4,656 synthetic Banglish sentences: Bengali-script sentences from the Ben-10
-  and YouTube caption training records, written in Latin letters by OpenAI
-  gpt-6-luna. A model judge rated 90% of a 150-sentence sample natural. This
-  was an agent judgment, not a human review.
+  distribute the resulting model files. No viewer comments were used, and
+  the channel's video descriptions were not used as training text. 16 videos
+  are held out for evaluation. The raw captions are not redistributed.
+- 4,656 synthetic Banglish sentences, written in Latin letters by OpenAI
+  gpt-6-luna from Bengali-script training sentences: 2,326 from Ben-10, 2,325
+  from the YouTube captions and 5 from the channel's video descriptions. A
+  model judge rated 90% of a 150-sentence sample natural. This was an agent
+  judgment, not a human review.
 
 Each model adds these to a different base:
 
@@ -121,9 +122,11 @@ On frozen validation, the 58k buckets changed by Bangla +0.43%, English
 +0.01%, Banglish +0.07% and code-mixed -0.18%. All are within the 1%/2% bucket
 limits.
 
-The release rule, accepted by the maintainer: standard text may rise at most
-0.5% if dialect improves at least 5%, and BanglishRev and YouTube must not get
-worse. Both models pass it.
+No candidate passed the strict rule we set before training, which allowed no
+increase on standard text. After seeing the results, the maintainer accepted
+this release rule instead: standard text may rise at most 0.5% if dialect
+improves at least 5%, and BanglishRev and YouTube must not get worse. Both
+models pass it.
 
 Caveats:
 
