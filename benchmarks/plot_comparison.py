@@ -1,9 +1,11 @@
 """Draw the README benchmark chart from a compare_popular.py result file.
 
-Writes a standalone SVG with no plotting dependency:
+Writes a standalone SVG with no plotting dependency, in a light or dark theme:
 
     python benchmarks/plot_comparison.py \
         benchmarks/results/popular-comparison-0.3.0-chart.json assets/benchmark.svg
+    python benchmarks/plot_comparison.py --theme dark \
+        benchmarks/results/popular-comparison-0.3.0-chart.json assets/benchmark-dark.svg
 """
 
 import argparse
@@ -22,12 +24,30 @@ ROWS = [
     ("XLM-R / mE5 / BGE-M3", "XLM-R / mE5 / BGE-M3"),
     ("Qwen3", "Qwen3"),
 ]
-LABEL_WIDTH = 250
-PANEL_WIDTH = 270
+LABEL_WIDTH = 270
+PANEL_WIDTH = 280
 GAP = 50
-TOP = 64
-ROW = 30
-BAR = 18
+TOP = 72
+ROW = 34
+BAR = 22
+THEMES = {
+    "light": {
+        "text": "#1f2328",
+        "note": "#59636e",
+        "ours": "#0969da",
+        "other": "#afb8c1",
+        "background": "#ffffff",
+        "border": "#d1d9e0",
+    },
+    "dark": {
+        "text": "#f0f6fc",
+        "note": "#9198a1",
+        "ours": "#4493f8",
+        "other": "#3d444d",
+        "background": "#0d1117",
+        "border": "#3d444d",
+    },
+}
 
 
 def panel(x: float, title: str, values: list[float], digits: int) -> list[str]:
@@ -38,37 +58,40 @@ def panel(x: float, title: str, values: list[float], digits: int) -> list[str]:
         width = PANEL_WIDTH * value / largest
         kind = "ours" if i < 2 else "other"
         parts.append(
-            f'<rect class="{kind}" x="{x}" y="{y}" width="{width:.1f}" height="{BAR}" rx="3"/>'
+            f'<rect class="{kind}" x="{x}" y="{y}" width="{width:.1f}" height="{BAR}" rx="4"/>'
         )
         parts.append(
-            f'<text class="value" x="{x + width + 6:.1f}" y="{y + BAR - 4}">'
+            f'<text class="value" x="{x + width + 8:.1f}" y="{y + BAR - 6}">'
             f"{value:.{digits}f}</text>"
         )
     return parts
 
 
-def chart(result: dict) -> str:
+def chart(result: dict, theme: str = "light") -> str:
+    colors = THEMES[theme]
     candidates = result["corpora"][CORPUS]["candidates"]
     tokens = [candidates[name]["quality"]["all"]["tokens_per_word"] for name, _ in ROWS]
     speed = [candidates[name]["speed"]["single_MB_per_second"] for name, _ in ROWS]
     left = LABEL_WIDTH
     right = left + PANEL_WIDTH + GAP + 40
     width = right + PANEL_WIDTH + 60
-    height = TOP + len(ROWS) * ROW + 36
+    height = TOP + len(ROWS) * ROW + 40
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}"'
         f' viewBox="0 0 {width} {height}" role="img"'
         ' aria-label="Tokens per word and single-thread speed of banglatok and other tokenizers">',
         "<style>",
-        "text { font: 13px -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;"
-        " fill: #1f2328; }",
-        ".title { font-weight: 600; } .note { font-size: 11px; fill: #59636e; }",
-        ".ours { fill: #0969da; } .other { fill: #afb8c1; }",
+        "text { font: 15px -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;"
+        f" fill: {colors['text']}; }}",
+        ".title { font-size: 16px; font-weight: 600; } .value { font-weight: 600; }",
+        f".note {{ font-size: 12px; fill: {colors['note']}; }}",
+        f".ours {{ fill: {colors['ours']}; }} .other {{ fill: {colors['other']}; }}",
         "</style>",
-        f'<rect width="{width}" height="{height}" rx="8" fill="#ffffff" stroke="#d1d9e0"/>',
+        f'<rect x="0.5" y="0.5" width="{width - 1}" height="{height - 1}" rx="10"'
+        f' fill="{colors["background"]}" stroke="{colors["border"]}"/>',
     ]
     for i, (_, label) in enumerate(ROWS):
-        y = TOP + i * ROW + BAR - 4
+        y = TOP + i * ROW + BAR - 6
         weight = ' font-weight="600"' if i < 2 else ""
         parts.append(
             f'<text x="{left - 12}" y="{y}" text-anchor="end"{weight}>{escape(label)}</text>'
@@ -77,7 +100,7 @@ def chart(result: dict) -> str:
     parts += panel(right, "MB/s on one thread (higher is better)", speed, 1)
     reviews = result["corpora"][CORPUS]["records"]
     parts.append(
-        f'<text class="note" x="{left}" y="{height - 12}">{reviews:,} unseen BanglishRev reviews,'
+        f'<text class="note" x="{left}" y="{height - 14}">{reviews:,} unseen BanglishRev reviews,'
         f" {escape(result['cpu_model'])}, Python {escape(result['python'])}."
         " Source: benchmarks/POPULAR_COMPARISON.md</text>"
     )
@@ -89,8 +112,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("result", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--theme", choices=sorted(THEMES), default="light")
     args = parser.parse_args()
-    args.output.write_text(chart(json.loads(args.result.read_text(encoding="utf-8"))))
+    result = json.loads(args.result.read_text(encoding="utf-8"))
+    args.output.write_text(chart(result, args.theme))
 
 
 if __name__ == "__main__":

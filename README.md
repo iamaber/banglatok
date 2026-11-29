@@ -7,7 +7,20 @@
 ![Python 3.10–3.15](https://img.shields.io/badge/python-3.10%E2%80%933.15-blue)
 ![Runtime dependencies: none](https://img.shields.io/badge/runtime%20deps-none-brightgreen)
 [![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97-iamaber%2Fbanglatok--bn--bpe--58k-yellow)](https://huggingface.co/iamaber/banglatok-bn-bpe-58k)
+[![Playground](https://img.shields.io/badge/%F0%9F%A4%97%20Space-try%20it%20in%20your%20browser-yellow)](https://huggingface.co/spaces/iamaber/banglatok-playground)
 [![License: MIT (code), CC BY-SA 4.0 (models)](https://img.shields.io/badge/license-MIT%20%7C%20CC%20BY--SA%204.0-lightgrey)](#license)
+
+<p align="center">
+  <picture align="center">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/iamaber/banglatok/main/assets/benchmark-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/iamaber/banglatok/main/assets/benchmark.svg">
+    <img alt="Bar chart: banglatok bn-bpe-58k uses 1.38 tokens per word and encodes 102.9 MB/s on one thread, against 1.41 and 43.6 for SentencePiece Unigram and 1.78 and 36.9 for tiktoken o200k_base" src="https://raw.githubusercontent.com/iamaber/banglatok/main/assets/benchmark.svg" width="100%">
+  </picture>
+</p>
+
+<p align="center">
+  <i>Tokenizing 10,000 unseen Bangla, English and Banglish product reviews on one Apple M5 thread.</i>
+</p>
 
 ```python
 from banglatok import Tokenizer
@@ -23,8 +36,6 @@ banglatok splits real Bangla text, as people type it, into short and reversible 
 - **Nothing lost.** `decode(encode(text))` returns the normalized text exactly, for every input. There is no `[UNK]` token and no lowercasing. Bengali combining marks, ZWJ and ZWNJ, emoji and mixed scripts all survive the round trip.
 - **Fast on one core.** On one Apple M5 thread the three bundled models encode these reviews at about 103 MB/s. Batches of 64 run at 121 to 124 MB/s. That is 2.2 to 3.0× the throughput of SentencePiece Unigram and 2.8 to 10× the throughput of tiktoken `o200k_base`. Batches of 1,024 texts reached 193 to 219 MB/s on all 10 cores in the release run.
 - **No dependencies.** A Go engine runs behind `ctypes`, so the wheel needs no other Python package and no compiler. The API is typed and thread-safe. All bundled models ship in the wheel with identical native and JSON behavior.
-
-<img src="https://raw.githubusercontent.com/iamaber/banglatok/main/assets/benchmark.svg" alt="Tokens per word and single-thread MB/s for banglatok, same-data SentencePiece Unigram, tiktoken o200k_base, MuRIL, BanglaBERT, XLM-R and Qwen3 on 10,000 unseen BanglishRev reviews" width="100%">
 
 Here is one product review ("The delivery came very late, but the product is good."), split by banglatok and by GPT-4o's tokenizer:
 
@@ -181,6 +192,9 @@ viewer-comment or synthetic text. All three models are also on Hugging Face:
 [`bn-bpe-58k`](https://huggingface.co/iamaber/banglatok-bn-bpe-58k),
 [`bn-bpe-28k-v2`](https://huggingface.co/iamaber/banglatok-bn-bpe-28k-v2) and
 [`bn-bpe-28k`](https://huggingface.co/iamaber/banglatok-bn-bpe-28k).
+To compare them with other tokenizers on your own text, open the
+[banglatok playground](https://huggingface.co/spaces/iamaber/banglatok-playground)
+Space. It runs in your browser.
 
 Their IDs differ from those of pretrained encoders such as BanglaBERT or XLM-R,
 and the two 28k versions also differ from each other. To pair one with an
@@ -207,7 +221,7 @@ python benchmarks/build_fused_model.py --base models/toy-bpe.json --budget 512 \
   --training examples/training-records.jsonl --output models/toy-fused.json
 ```
 
-[docs/TRAINING_AND_RESEARCH.md](https://github.com/iamaber/banglatok/blob/main/docs/TRAINING_AND_RESEARCH.md) describes the corpus format, the full research pipeline and the model contract.
+[docs/TRAINING_AND_RESEARCH.md](https://github.com/iamaber/banglatok/blob/main/docs/TRAINING_AND_RESEARCH.md) describes the corpus format, how the bundled models were trained and the model contract.
 
 ## Documentation
 
@@ -216,9 +230,8 @@ python benchmarks/build_fused_model.py --base models/toy-bpe.json --budget 512 \
 | [User guide](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md) | Install, API, command line, Hugging Face, recipes, troubleshooting |
 | [Models](https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md) | How the bundled models were built, checksums, limitations |
 | [Training dataset](https://huggingface.co/datasets/iamaber/banglatok-training-corpus) | Downloadable splits, sources, attribution, licenses and data limitations |
-| [Training and research](https://github.com/iamaber/banglatok/blob/main/docs/TRAINING_AND_RESEARCH.md) | Training your own models, corpus format, model contract |
+| [Training](https://github.com/iamaber/banglatok/blob/main/docs/TRAINING_AND_RESEARCH.md) | Training your own models, corpus format, model contract |
 | [Benchmarks](https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md) | Full comparison with popular tokenizers |
-| [Changelog](https://github.com/iamaber/banglatok/blob/main/CHANGELOG.md) | Release notes |
 
 ## Contributing
 
