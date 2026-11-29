@@ -30,4 +30,6 @@ Validation contains 14,779 records; the frozen test split contains 16,712. Test 
 
 The small code-mixed bucket is oversampled by the proposed weighted mixture. Additional naturally authored code-mixed and target-domain records are the highest-priority corpus expansion.
 
-`bn-bpe-28k` adds licensed Global Voices Bengali and Storybooks Bangladesh text to this training split; [MODELS.md](../docs/MODELS.md) lists its counts and checksums.
+## Added data in the bundled models
+
+Both bundled models train on more than this corpus. Both add Ben-10 dialect speech transcripts, FeniVerse and BD-Dialect dialect text, a private internal dataset used with the data owner's permission, and synthetic Banglish written from Ben-10 and private internal sentences. `bn-bpe-28k` also adds Global Voices Bengali and Storybooks Bangladesh text. The added data was deduplicated against the frozen validation and test splits and the evaluation holdouts. [MODELS.md](../docs/MODELS.md) lists the counts, licenses and checksums.

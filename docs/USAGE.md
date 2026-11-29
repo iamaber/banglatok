@@ -62,7 +62,7 @@ banglatok --version
 from banglatok import Tokenizer
 
 tok = Tokenizer.from_pretrained()
-ids = tok.encode("আমি বাংলায় গান গাই।")       # [4504, 35499, 32651, 37272, 1101]
+ids = tok.encode("আমি বাংলায় গান গাই।")       # [4473, 35655, 32679, 35756, 1101]
 tok.decode(ids)                              # 'আমি বাংলায় গান গাই।'
 tok.tokenize("আমি বাংলায় গান গাই।")           # ['আমি', ' বাংলায়', ' গান', ' গাই', '।']
 ```
@@ -89,8 +89,9 @@ available_models()  # ['bn-bpe-28k', 'bn-bpe-58k']
 small = Tokenizer.from_pretrained("bn-bpe-28k")
 ```
 
-`bn-bpe-28k` adds licensed Global Voices Bengali and Storybooks Bangladesh
-training text to the original corpus. Download its standard Hugging Face
+Both models add dialect speech transcripts, a private internal dataset and synthetic
+Banglish to their base corpus. `bn-bpe-28k` also adds Global Voices Bengali and
+Storybooks Bangladesh text. Download its standard Hugging Face
 tokenizer files from
 [`iamaber/banglatok-bn-bpe-28k`](https://huggingface.co/iamaber/banglatok-bn-bpe-28k).
 [MODELS.md](https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md) has
@@ -101,8 +102,8 @@ the build steps, checksums, full measurements and limitations.
 ```python
 tok.encode("ami bangla boli")                # one text -> list of IDs
 tok.encode_batch(["আমি ভালো আছি", "kemon acho?"])   # many texts in one native call, same order
-tok.decode([4405, 33616, 34749])             # 'ami bangla boli'
-tok.decode_batch([[4405], [4504]])           # ['ami', 'আমি']
+tok.decode([4400, 33899, 34413])             # 'ami bangla boli'
+tok.decode_batch([[4400], [4473]])           # ['ami', 'আমি']
 tok.count_tokens("ami bangla boli")          # 3, without building the list
 ```
 
@@ -127,7 +128,7 @@ A character that is not in the vocabulary is encoded as its UTF-8 bytes, so ever
 ```python
 from banglatok import BOS_ID, EOS_ID
 
-tok.decode([BOS_ID, 4405, EOS_ID], skip_special_tokens=True)   # 'ami'
+tok.decode([BOS_ID, 4400, EOS_ID], skip_special_tokens=True)   # 'ami'
 ```
 
 ### Decoding cost
@@ -138,8 +139,8 @@ tok.decode([BOS_ID, 4405, EOS_ID], skip_special_tokens=True)   # 'ami'
 
 ```python
 tok.tokenize("meetingটা ১০টায় 🙂")    # ['meeting', 'টা', ' ১০', 'টায়', ' 🙂']
-tok.id_to_token(4405)                # 'ami'
-tok.token_to_id(" বাংলা")             # 32430
+tok.id_to_token(4400)                # 'ami'
+tok.token_to_id(" বাংলা")             # 32479
 tok.vocab_size                       # 57925
 vocab = tok.get_vocab()              # {token: id} for every ID
 ```
@@ -157,7 +158,7 @@ Calling the tokenizer returns `input_ids` and `attention_mask`, ready for an enc
 
 ```python
 batch = tok(["আমি ভালো আছি", "hi"], max_length=128, padding=True)
-batch["input_ids"]          # [[2, 4504, 32491, 45853, 3], [2, 4432, 3, 0, 0]]
+batch["input_ids"]          # [[2, 4473, 32202, 35140, 3], [2, 4427, 3, 0, 0]]
 batch["attention_mask"]     # [[1, 1, 1, 1, 1], [1, 1, 1, 0, 0]]
 ```
 
@@ -207,9 +208,9 @@ These vocabularies are new: a pretrained encoder such as BanglaBERT or XLM-R was
 $ banglatok "আমি বাংলা বলি"
 আমি |  বাংলা |  বলি
 $ echo "ami bangla boli" | banglatok --ids
-4405 33616 34749
+4400 33899 34413
 $ banglatok --json "ami valo"
-{"ids": [4405, 32047], "tokens": ["ami", " valo"]}
+{"ids": [4400, 32062], "tokens": ["ami", " valo"]}
 $ banglatok --count --model bn-bpe-28k < lines.txt    # one count per input line
 $ banglatok --list-models
 bn-bpe-28k
@@ -310,7 +311,7 @@ def tokenize(batch):
     return tok(batch["text"], max_length=512)
 
 tokenized = dataset.map(tokenize, batched=True, remove_columns=["text"])
-tokenized[0]["input_ids"]     # [2, 4504, 35499, 32651, 37272, 1101, 3]
+tokenized[0]["input_ids"]     # [2, 4473, 35655, 32679, 35756, 1101, 3]
 ```
 
 Keep `num_proc` unset for this recipe. A tokenizer cannot be pickled for worker processes; to parallelize, use a worker initializer that creates its own tokenizer as shown in [Threads and processes](#threads-and-processes).
