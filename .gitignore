@@ -18,19 +18,18 @@ bin/
 src/banglatok/_go.*
 .tools/
 
-# Corpora, trained models and research checkpoints
+# Corpora and trained models
 data/raw/
 data/processed/
 models/
 *.pt
 *.safetensors
 
-# Generated benchmark and research output
+# Local research record, kept off GitHub
+/research/
+
+# Generated benchmark output
 benchmarks/results/*.out
-research/reports/train-*.txt
-research/reports/*.stdout.txt
-research/reports/tests.txt
-research/reports/python-build.txt
 *.log
 .cache/
 

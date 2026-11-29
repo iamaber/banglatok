@@ -29,20 +29,23 @@ terms, separate from the tokenizer files' CC BY-SA 4.0 license.
 
 ## How they were built
 
-1. `tools/prepare_corpus_v2.py` deduplicated the added sources against the
-   frozen training, validation, test and BanglishRev exclusion sets.
-2. `tools/train_corpus_v2.py --skip-sentencepiece` learned each base BPE model
-   and called `benchmarks/build_fused_model.py`. Fusion adds IDs for a space
-   followed by a frequent word-initial base ID; the 64,000 most frequent
-   non-piece training words become load-time cache entries without changing
-   token IDs.
+1. The added sources were deduplicated against the frozen training,
+   validation, test and BanglishRev exclusion sets.
+2. `bntok train -algorithm bpe` learned each base BPE model (32,000 IDs for
+   58k, 16,000 for 28k) with the default 40/25/25/10 mixture, and
+   `benchmarks/build_fused_model.py` fused it up to the final vocabulary size.
+   Fusion adds IDs for a space followed by a frequent word-initial base ID; the
+   64,000 most frequent non-piece training words become load-time cache entries
+   without changing token IDs.
 3. `go run ./tools/compile_model src/banglatok/pretrained/*.json` wrote each
    `.bntok` sidecar. It records the SHA-256 of the exact JSON and compiled
    payload; `go test ./tokenizer` rejects stale sidecars.
 
 ```sh
-python tools/train_corpus_v2.py --training <prepared-public-train.jsonl> \
-  --output <output> --skip-sentencepiece
+go run ./cmd/bntok train -algorithm bpe -vocab 16000 \
+  -input <train.jsonl> -out bpe-16000-v2.json
+python benchmarks/build_fused_model.py --base bpe-16000-v2.json \
+  --training <train.jsonl> --budget 27760 --output bn-bpe-28k-v2.json
 go run ./tools/compile_model src/banglatok/pretrained/*.json
 ```
 
@@ -73,7 +76,7 @@ Python package. Their hashes identify the exact local training inputs.
 
 - The training data is Wikipedia-heavy Bangla, sentence-level English, and Banglish from social-media comments. Domains far from these (legal, medical, code, other scripts) will fragment more.
 - The code-mixed bucket is small: 4,709 training records and 156 validation records.
-- Better compression and speed do not by themselves mean better downstream accuracy. See [research/reports/ROUND2_ORIGINAL_COMPARISON.md](../research/reports/ROUND2_ORIGINAL_COMPARISON.md) for the encoder experiments.
+- Better compression and speed do not by themselves mean better downstream accuracy. In our experiments, swapping a banglatok vocabulary into multilingual-E5 did not beat the unchanged model.
 
 ### `bn-bpe-28k-v2` evaluation
 

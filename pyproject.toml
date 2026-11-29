@@ -55,7 +55,6 @@ Homepage = "https://github.com/iamaber/banglatok"
 Repository = "https://github.com/iamaber/banglatok"
 Documentation = "https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md"
 Issues = "https://github.com/iamaber/banglatok/issues"
-Changelog = "https://github.com/iamaber/banglatok/blob/main/CHANGELOG.md"
 Dataset = "https://huggingface.co/datasets/iamaber/banglatok-training-corpus"
 
 [project.scripts]
@@ -95,7 +94,6 @@ environment = { MACOSX_DEPLOYMENT_TARGET = "14.0" }
 python = ".venv/dev"
 extra-paths = [
     ".venv/corpus-v2/lib/python3.12/site-packages",
-    ".venv/retrieval/lib/python3.12/site-packages",
 ]
 
 [tool.ty.analysis]
