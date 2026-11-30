@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="assets/banglatok-wordmark.svg" alt="banglatok" width="612">
+  <img src="https://raw.githubusercontent.com/iamaber/banglatok/main/assets/banglatok-wordmark.svg" alt="banglatok" width="612">
 </h1>
 
 **Fast, lossless subword tokenizers for Bangla, English and Banglish (romanized Bengali), including code-mixed text.**
@@ -22,24 +22,25 @@
 </p>
 
 <p align="center">
-  <i>Tokenizing 10,000 unseen Bangla, English and Banglish product reviews on one Apple M5 thread.</i>
+  <i>Maintainer-run on one Apple M5 thread: 10,000 product reviews from a source not in the training data. <a href="https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md">Method and limitations</a>.</i>
 </p>
 
 ```python
 from banglatok import Tokenizer
 
 tok = Tokenizer.from_pretrained()
-pieces = tok.tokenize("আজকের meetingটা ৩টায়—please join on time! 🚀")
+pieces = tok.tokenize("meetingটা ১০টায়, don't be late 🙂")
+# ['meeting', 'টা', ' ১০', 'টায়', ',', " don't", ' be', ' late', ' 🙂']
 ```
 
 **[Try your own text in the browser playground →](https://huggingface.co/spaces/iamaber/banglatok-playground)**
 
-banglatok splits real Bangla text, as people type it, into short and reversible token sequences. Use it to train or adapt encoders and LLMs on Bengali, to count tokens against a budget, or to segment text.
+banglatok splits real Bangla text, as people type it, into short and reversible token sequences. Use it to train new encoders and LLMs, continue training one on Bengali, count tokens against a budget, or segment text.
 
 - **Fewer tokens.** On product reviews from a source it never trained on, the default model `bn-bpe-58k` emits 23% fewer tokens than BanglaBERT and GPT-4o's `o200k_base`, 21% fewer than XLM-R, mE5 and BGE-M3, 8% fewer than MuRIL, and 62% fewer than Qwen3.
-- **Lossless after documented normalization.** `decode(encode(text))` returns the normalized text exactly for every input. Normalization converts text to NFC, collapses whitespace runs to one space and trims leading and trailing whitespace. There is no `[UNK]` token and no lowercasing. Bengali combining marks, ZWJ and ZWNJ, emoji and mixed scripts all survive the round trip.
+- **Lossless after documented normalization.** `decode(encode(text))` returns the normalized text exactly for every input. Normalization converts text to NFC, collapses whitespace runs to one space and trims leading and trailing whitespace. banglatok never emits an unknown token; unseen characters fall back to UTF-8 bytes. It does not lowercase. Bengali combining marks, ZWJ and ZWNJ, emoji and mixed scripts all survive the round trip.
 - **Fast on one core.** On one Apple M5 thread both bundled models encode these reviews at about 103 MB/s. Batches of 64 run at about 123 MB/s. That is 2.3 to 3.0× the throughput of SentencePiece Unigram and 2.8 to 9.7× the throughput of tiktoken `o200k_base`. Batches of 1,024 texts reached about 244 to 259 MB/s on all 10 cores in the release run.
-- **No dependencies.** A Go engine runs behind `ctypes`, so the wheel needs no other Python package and no compiler. The API is typed and thread-safe. All bundled models ship in the wheel with identical native and JSON behavior.
+- **No dependencies.** A Go engine runs behind `ctypes`, so the wheel needs no other Python package and no compiler. The API is typed and thread-safe. The native engine and exported JSON models produce identical token IDs.
 
 Here is one product review ("The delivery came very late, but the product is good."), split by banglatok and by GPT-4o's tokenizer:
 
@@ -104,7 +105,7 @@ Each recipe links to a complete, tested version in the user guide.
 
 ### Load it in Transformers
 
-The original models are on the Hub, and `transformers` alone can load them.
+The bundled models are also on the Hub, and `transformers` alone can load them.
 
 ```python
 from transformers import AutoTokenizer
@@ -147,16 +148,16 @@ Threads can share one tokenizer. Processes must start with the `spawn` or `forks
 
 ## Benchmarks
 
-The test set is 10,000 e-commerce reviews from [BanglishRev](https://huggingface.co/datasets/BanglishRev/bangla-english-and-code-mixed-ecommerce-review-dataset), written by real users in Bengali, English, Banglish and mixed script. None of this source is in the training data. Every tokenizer ran on one Apple M5 thread with Python 3.12, measured 29 November 2026 with the models in this repository (package version 0.4.0). Speed is the median of five passes, in MB/s, for single calls and batches of 64.
+The test set is 10,000 e-commerce reviews from [BanglishRev](https://huggingface.co/datasets/BanglishRev/bangla-english-and-code-mixed-ecommerce-review-dataset), written by real users in Bengali, English, Banglish and mixed script. None of this source is in the training data. Every tokenizer ran on one Apple M5 thread with Python 3.12, measured 29 November 2026 with the bundled models first released in 0.4.0 and unchanged in 0.4.1. Speed is the median of five passes, in MB/s, for single calls and batches of 64.
 
 | Tokenizer | Vocab | Tokens per word ↓ | Lossless round trip ↑ | Texts with UNK ↓ | Single MB/s ↑ | Batch MB/s ↑ |
 |---|---:|---:|---:|---:|---:|---:|
 | **banglatok `bn-bpe-58k`** | 57,925 | **1.371** | **100%** | **0** | **103.1** | 122.6 |
 | **banglatok `bn-bpe-28k`** | 27,760 | 1.566 | **100%** | **0** | **103.1** | **122.8** |
-| SentencePiece Unigram, original `bn-bpe-58k` data, same size | 57,925 | 1.410 | 100% | 0 | 43.2 | 41.1 |
-| SentencePiece BPE, original `bn-bpe-58k` data, same size | 57,925 | 1.407 | 100% | 0 | 17.5 | 17.3 |
-| SentencePiece Unigram, original data, 27,760 IDs | 27,760 | 1.572 | 100% | 0 | 44.7 | 43.5 |
-| SentencePiece BPE, original data, 27,760 IDs | 27,760 | 1.578 | 100% | 0 | 16.5 | 16.4 |
+| SentencePiece Unigram, base corpus only, 57,925 IDs | 57,925 | 1.410 | 100% | 0 | 43.2 | 41.1 |
+| SentencePiece BPE, base corpus only, 57,925 IDs | 57,925 | 1.407 | 100% | 0 | 17.5 | 17.3 |
+| SentencePiece Unigram, base corpus only, 27,760 IDs | 27,760 | 1.572 | 100% | 0 | 44.7 | 43.5 |
+| SentencePiece BPE, base corpus only, 27,760 IDs | 27,760 | 1.578 | 100% | 0 | 16.5 | 16.4 |
 | BNLP `bn_spm` (SentencePiece) | 50,000 | 1.825 | 80.1% | 1,932 | 39.9 | 39.1 |
 | tiktoken `o200k_base` (GPT-4o) | 200,019 | 1.780 | 100% | 0 | 36.8 | 12.7 |
 | tiktoken `cl100k_base` (GPT-4) | 100,277 | 4.027 | 100% | 0 | 24.2 | 9.7 |
@@ -174,7 +175,7 @@ How to read the table:
 
 - Compression comes mostly from the training data, not from the algorithm. `bn-bpe-58k` is 2.8% shorter than SentencePiece Unigram and 2.6% shorter than SentencePiece BPE at the same size. Those baselines were trained on the original corpus only, so part of this gap comes from the data added to `bn-bpe-58k`. `bn-bpe-28k` is 0.4% shorter than the original-data 28k SentencePiece Unigram baseline on these reviews.
 - The implementation accounts for the speed difference, and results depend on the CPU. On the M5, banglatok is 2.3 to 3.0× as fast as SentencePiece Unigram.
-- BanglaBERT is 1.4% shorter on Bengali-only text, but it reproduces only half of its inputs. Among lossless tokenizers, `bn-bpe-58k` is the most compact on Bengali, Latin and mixed script.
+- Two lossy tokenizers win on a single script: BanglaBERT on Bengali-only text (1.4% shorter, 51.1% round trip) and sagorsarker's Bangla-BERT on Latin script (0.3% round trip overall). Among lossless tokenizers, `bn-bpe-58k` is the most compact on every script.
 - Shorter sequences cut compute and context use. They do not by themselves make a downstream model more accurate.
 
 The [full report](https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md) adds the per-script breakdown, the in-domain validation split, more tokenizers, the method, the limitations and the commands to reproduce every number.
@@ -198,8 +199,9 @@ thread count and raw measurements.
 Both models are BPE vocabularies with *space fusion*. A space and the token after
 it can share one ID, which removes most standalone space tokens without
 reserving a marker character such as `▁`. Both models add dialect speech
-transcripts, a private internal dataset and synthetic Banglish to their base corpus, which
-shortens dialect and conversational text by about 5 to 11% against the previous release.
+transcripts, a private internal dataset and synthetic Banglish to their base corpus.
+Compared with the banglatok 0.3.0 models, this shortens dialect and conversational
+text by about 5 to 11%, while frozen validation text grows by less than 0.3%.
 `bn-bpe-28k` also adds Global Voices Bengali and Storybooks Bangladesh text.
 Both models are also on Hugging Face:
 [`bn-bpe-58k`](https://huggingface.co/iamaber/banglatok-bn-bpe-58k) and
@@ -231,7 +233,7 @@ The dataset card explains the source-specific licenses, the filtering and the pr
 
 ## Train your own
 
-The Go `bntok` command trains Unigram or BPE models on a JSONL corpus, and `Tokenizer(path)` loads the result:
+From a clone of this repository, the Go `bntok` command trains Unigram or BPE models on a JSONL corpus, and `Tokenizer(path)` loads the result:
 
 ```sh
 go run ./cmd/bntok train -algorithm bpe -vocab 384 \

@@ -51,17 +51,6 @@
           <a href="https://huggingface.co/spaces/iamaber/banglatok-playground">Playground</a>
           <a href="https://github.com/iamaber/banglatok">GitHub</a>
         </nav>
-        <details class="mobile-nav">
-          <summary>Menu</summary>
-          <nav aria-label="Mobile navigation">
-            <a href="/banglatok/#install">Install</a>
-            <a href="/banglatok/#benchmarks">Benchmarks</a>
-            <a href="/banglatok/#models">Models</a>
-            <a href="/banglatok/#documentation">Docs</a>
-            <a href="https://huggingface.co/spaces/iamaber/banglatok-playground">Playground</a>
-            <a href="https://github.com/iamaber/banglatok">GitHub</a>
-          </nav>
-        </details>
       </div>
     </header>
 
@@ -95,7 +84,7 @@
             <p class="first">People write Bengali in several forms at once. A single message can contain Bengali script, Latin-script Banglish, English words, Bengali suffixes attached to English words, Bengali digits, punctuation and emoji:</p>
 
             <figure class="exhibit">
-              <p class="exhibit-line" lang="bn">আজকের meetingটা ৩টায়—please join on time! 🚀</p>
+              <p class="exhibit-line" lang="bn">meetingটা ১০টায়, don't be late 🙂</p>
             </figure>
 
             <p>That is ordinary text for messaging, reviews and social media, but it is an awkward case for tokenizers built mainly around one script or formal text. I built <strong>banglatok</strong> to produce short, reversible token sequences for this mixed reality.</p>
@@ -105,7 +94,7 @@
               <pre><code>from banglatok import Tokenizer
 
 tok = Tokenizer.from_pretrained()
-tok.tokenize("আজকের meetingটা ৩টায়—please join on time! 🚀")</code></pre>
+tok.tokenize("meetingটা ১০টায়, don't be late 🙂")</code></pre>
             </figure>
 
             <h2 id="lossless-contract"><span class="h-num" lang="bn" aria-hidden="true">১</span>Lossless means a precise contract</h2>

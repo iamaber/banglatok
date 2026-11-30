@@ -51,17 +51,6 @@
           <a href="/banglatok/articles/fast-lossless-bangla-tokenizer/">Article</a>
           <a href="https://github.com/iamaber/banglatok">GitHub</a>
         </nav>
-        <details class="mobile-nav">
-          <summary>Menu</summary>
-          <nav aria-label="Mobile navigation">
-            <a href="#install">Install</a>
-            <a href="#benchmarks">Benchmarks</a>
-            <a href="#models">Models</a>
-            <a href="#documentation">Docs</a>
-            <a href="/banglatok/articles/fast-lossless-bangla-tokenizer/">Article</a>
-            <a href="https://github.com/iamaber/banglatok">GitHub</a>
-          </nav>
-        </details>
       </div>
     </header>
 
@@ -89,18 +78,17 @@
         </aside>
 
         <figure class="specimen" aria-labelledby="specimen-caption">
-          <p class="specimen-line" lang="bn">আজকের meetingটা ৩টায়—please join on time! 🚀</p>
+          <p class="specimen-line" lang="bn">meetingটা ১০টায়, don't be late 🙂</p>
           <ol class="runs" aria-label="Scripts and content in the example">
-            <li class="run run-bn"><span class="run-text" lang="bn">আজকের</span><span class="run-label">Bengali script</span></li>
             <li class="run run-latin"><span class="run-text">meeting</span><span class="run-label">English word</span></li>
             <li class="run run-suffix"><span class="run-text" lang="bn">টা</span><span class="run-label">attached suffix</span></li>
-            <li class="run run-digit"><span class="run-text" lang="bn">৩</span><span class="run-label">Bengali digit</span></li>
+            <li class="run run-digit"><span class="run-text" lang="bn">১০</span><span class="run-label">Bengali digits</span></li>
             <li class="run run-suffix"><span class="run-text" lang="bn">টায়</span><span class="run-label">attached suffix</span></li>
-            <li class="run run-punct"><span class="run-text">—</span><span class="run-label">punctuation</span></li>
-            <li class="run run-latin"><span class="run-text">please join on time!</span><span class="run-label">English</span></li>
-            <li class="run run-emoji"><span class="run-text">🚀</span><span class="run-label">emoji</span></li>
+            <li class="run run-punct"><span class="run-text">,</span><span class="run-label">punctuation</span></li>
+            <li class="run run-latin"><span class="run-text">don't be late</span><span class="run-label">English</span></li>
+            <li class="run run-emoji"><span class="run-text">🙂</span><span class="run-label">emoji</span></li>
           </ol>
-          <figcaption id="specimen-caption">One ordinary message: Bengali script, an English word with attached Bengali suffixes, a Bengali digit, punctuation and emoji. banglatok encodes all of it and decodes back to the normalized input, with byte fallback instead of unknown tokens.</figcaption>
+          <figcaption id="specimen-caption">One ordinary message: an English word with an attached Bengali suffix, Bengali digits, punctuation and emoji. banglatok encodes all of it and decodes back to the normalized input, with byte fallback instead of unknown output tokens.</figcaption>
         </figure>
       </section>
 
@@ -118,7 +106,7 @@
             <pre><code>from banglatok import Tokenizer
 
 tok = Tokenizer.from_pretrained()
-tok.tokenize("আজকের meetingটা ৩টায়—please join on time! 🚀")</code></pre>
+tok.tokenize("meetingটা ১০টায়, don't be late 🙂")</code></pre>
           </figure>
           <p class="note">Prebuilt wheels cover Linux, macOS and Windows; no compiler is needed. Full API and CLI in the <a href="https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md">user guide</a>.</p>
         </div>
