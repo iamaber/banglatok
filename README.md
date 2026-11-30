@@ -1,6 +1,4 @@
-<h1 align="center">
-  <img src="https://raw.githubusercontent.com/iamaber/banglatok/main/assets/banglatok-wordmark.svg" alt="banglatok" width="612">
-</h1>
+# banglatok
 
 **Fast, lossless subword tokenizers for Bangla, English and Banglish (romanized Bengali), including code-mixed text.**
 
@@ -12,6 +10,22 @@
 [![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97-iamaber%2Fbanglatok--bn--bpe--58k-yellow)](https://huggingface.co/iamaber/banglatok-bn-bpe-58k)
 [![Playground](https://img.shields.io/badge/%F0%9F%A4%97%20Space-try%20it%20in%20your%20browser-yellow)](https://huggingface.co/spaces/iamaber/banglatok-playground)
 [![License: MIT (code), CC BY-SA 4.0 (models)](https://img.shields.io/badge/license-MIT%20%7C%20CC%20BY--SA%204.0-lightgrey)](#license)
+banglatok splits real Bangla text, as people type it, into short and reversible token sequences. Use it to train new encoders and LLMs, continue training one on Bengali, count tokens against a budget, or segment text.
+
+```python
+from banglatok import Tokenizer
+
+tok = Tokenizer.from_pretrained()
+pieces = tok.tokenize("meetingটা ১০টায়, don't be late 🙂")
+# ['meeting', 'টা', ' ১০', 'টায়', ',', " don't", ' be', ' late', ' 🙂']
+```
+
+**[Try the playground →](https://huggingface.co/spaces/iamaber/banglatok-playground) · [Documentation](https://iamaber.github.io/banglatok/) · [PyPI](https://pypi.org/project/banglatok/)**
+
+- **Fewer tokens.** On product reviews from a source it never trained on, the default model `bn-bpe-58k` emits 23% fewer tokens than BanglaBERT and GPT-4o's `o200k_base`, 21% fewer than XLM-R, mE5 and BGE-M3, 8% fewer than MuRIL, and 62% fewer than Qwen3.
+- **Lossless after documented normalization.** `decode(encode(text))` returns the normalized text exactly for every input. Normalization converts text to NFC, collapses whitespace runs to one space and trims leading and trailing whitespace. banglatok never emits an unknown token; unseen characters fall back to UTF-8 bytes. It does not lowercase. Bengali combining marks, ZWJ and ZWNJ, emoji and mixed scripts all survive the round trip.
+- **Fast on one core.** On one Apple M5 thread both bundled models encode these reviews at about 103 MB/s. Batches of 64 run at about 123 MB/s. That is 2.3 to 3.0× the throughput of SentencePiece Unigram and 2.8 to 9.7× the throughput of tiktoken `o200k_base`. Batches of 1,024 texts reached about 244 to 259 MB/s on all 10 cores in the release run.
+- **No dependencies.** A Go engine runs behind `ctypes`, so the wheel needs no other Python package and no compiler. The API is typed and thread-safe. The native engine and exported JSON models produce identical token IDs.
 
 <p align="center">
   <picture align="center">
@@ -24,23 +38,6 @@
 <p align="center">
   <i>Maintainer-run on one Apple M5 thread: 10,000 product reviews from a source not in the training data. <a href="https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md">Method and limitations</a>.</i>
 </p>
-
-```python
-from banglatok import Tokenizer
-
-tok = Tokenizer.from_pretrained()
-pieces = tok.tokenize("meetingটা ১০টায়, don't be late 🙂")
-# ['meeting', 'টা', ' ১০', 'টায়', ',', " don't", ' be', ' late', ' 🙂']
-```
-
-**[Try your own text in the browser playground →](https://huggingface.co/spaces/iamaber/banglatok-playground)**
-
-banglatok splits real Bangla text, as people type it, into short and reversible token sequences. Use it to train new encoders and LLMs, continue training one on Bengali, count tokens against a budget, or segment text.
-
-- **Fewer tokens.** On product reviews from a source it never trained on, the default model `bn-bpe-58k` emits 23% fewer tokens than BanglaBERT and GPT-4o's `o200k_base`, 21% fewer than XLM-R, mE5 and BGE-M3, 8% fewer than MuRIL, and 62% fewer than Qwen3.
-- **Lossless after documented normalization.** `decode(encode(text))` returns the normalized text exactly for every input. Normalization converts text to NFC, collapses whitespace runs to one space and trims leading and trailing whitespace. banglatok never emits an unknown token; unseen characters fall back to UTF-8 bytes. It does not lowercase. Bengali combining marks, ZWJ and ZWNJ, emoji and mixed scripts all survive the round trip.
-- **Fast on one core.** On one Apple M5 thread both bundled models encode these reviews at about 103 MB/s. Batches of 64 run at about 123 MB/s. That is 2.3 to 3.0× the throughput of SentencePiece Unigram and 2.8 to 9.7× the throughput of tiktoken `o200k_base`. Batches of 1,024 texts reached about 244 to 259 MB/s on all 10 cores in the release run.
-- **No dependencies.** A Go engine runs behind `ctypes`, so the wheel needs no other Python package and no compiler. The API is typed and thread-safe. The native engine and exported JSON models produce identical token IDs.
 
 Here is one product review ("The delivery came very late, but the product is good."), split by banglatok and by GPT-4o's tokenizer:
 
