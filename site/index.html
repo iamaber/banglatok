@@ -51,13 +51,23 @@
           <a href="/banglatok/articles/fast-lossless-bangla-tokenizer/">Article</a>
           <a href="https://github.com/iamaber/banglatok">GitHub</a>
         </nav>
+        <details class="mobile-nav">
+          <summary>Menu</summary>
+          <nav aria-label="Mobile navigation">
+            <a href="#install">Install</a>
+            <a href="#benchmarks">Benchmarks</a>
+            <a href="#models">Models</a>
+            <a href="#documentation">Docs</a>
+            <a href="/banglatok/articles/fast-lossless-bangla-tokenizer/">Article</a>
+            <a href="https://github.com/iamaber/banglatok">GitHub</a>
+          </nav>
+        </details>
       </div>
     </header>
 
     <main id="main" class="page">
       <section class="opening" aria-labelledby="hero-title">
         <div class="opening-main">
-          <p class="kicker">Open source · Python + Go</p>
           <h1 id="hero-title">Fast, lossless tokenization for Bangla, Banglish and code-mixed text.</h1>
           <p class="lede">Short, reversible token sequences for Bengali as people actually write it—Bengali script, romanized Banglish, English, emoji and mixed text.</p>
           <p class="actions">
@@ -97,7 +107,7 @@
       <section id="install" class="chapter" aria-labelledby="install-title">
         <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০১</span><span class="chapter-word">Quick start</span></p>
         <div class="chapter-body">
-          <h2 id="install-title">Install once. Tokenize offline.</h2>
+          <h2 id="install-title">Install and tokenize</h2>
           <p class="chapter-lede">The default model is bundled with the wheel, so production does not depend on a model download or a network request.</p>
           <figure class="listing">
             <figcaption>Terminal</figcaption>
@@ -117,7 +127,7 @@ tok.tokenize("আজকের meetingটা ৩টায়—please join on tim
       <section class="chapter" aria-labelledby="proof-title">
         <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০২</span><span class="chapter-word">Guarantees</span></p>
         <div class="chapter-body">
-          <h2 id="proof-title">A small runtime with explicit guarantees.</h2>
+          <h2 id="proof-title">Behavior and guarantees</h2>
           <ol class="clauses">
             <li>
               <h3>Lossless after normalization</h3>
@@ -142,7 +152,7 @@ tok.tokenize("আজকের meetingটা ৩টায়—please join on tim
       <section id="benchmarks" class="chapter" aria-labelledby="benchmark-title">
         <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৩</span><span class="chapter-word">Evidence</span></p>
         <div class="chapter-body">
-          <h2 id="benchmark-title">Compact sequences, without giving up the text.</h2>
+          <h2 id="benchmark-title">Benchmark results</h2>
           <p class="chapter-lede">The comparison uses 10,000 unseen-source BanglishRev product reviews containing Bengali, English, Banglish and mixed script. The current numbers are maintainer-run on one Apple M5 thread and have not yet been independently reproduced.</p>
 
           <dl class="figures">
@@ -170,7 +180,7 @@ tok.tokenize("আজকের meetingটা ৩টায়—please join on tim
       <section id="models" class="chapter" aria-labelledby="models-title">
         <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৪</span><span class="chapter-word">Models</span></p>
         <div class="chapter-body">
-          <h2 id="models-title">Two bundled models, one tradeoff.</h2>
+          <h2 id="models-title">Bundled models</h2>
           <p class="chapter-lede">Both are BPE vocabularies with space fusion, ship inside the Python wheel, and are published as standard Hugging Face tokenizer files.</p>
           <div class="table-scroll" role="region" aria-labelledby="models-caption" tabindex="0">
             <table class="data">
@@ -191,7 +201,7 @@ tok.tokenize("আজকের meetingটা ৩টায়—please join on tim
       <section id="playground" class="chapter chapter-inverse" aria-labelledby="playground-title">
         <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৫</span><span class="chapter-word">Playground</span></p>
         <div class="chapter-body">
-          <h2 id="playground-title">Try your own Bangla or Banglish text.</h2>
+          <h2 id="playground-title">Compare tokenizers in your browser</h2>
           <p class="chapter-lede">The playground compares ten tokenizer configurations, exact token counts, normalized round trips and token pieces. Your pasted text stays in the browser. The first comparison downloads about 37 MB of tokenizer files; later visits use the browser cache.</p>
           <dl class="terms">
             <div><dt>Configurations</dt><dd>10</dd></div>
@@ -208,7 +218,7 @@ tok.tokenize("আজকের meetingটা ৩টায়—please join on tim
         <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৬</span><span class="chapter-word">Launch article</span></p>
         <div class="chapter-body">
           <article class="feature">
-            <h2 id="article-title"><a href="/banglatok/articles/fast-lossless-bangla-tokenizer/">Why Bengali text needs more than a Bengali-script tokenizer.</a></h2>
+            <h2 id="article-title"><a href="/banglatok/articles/fast-lossless-bangla-tokenizer/">banglatok: A Fast, Lossless Tokenizer for Bangla, Banglish, and Code-Mixed Text</a></h2>
             <p>Read how banglatok handles romanized Banglish, attached suffixes, normalization and byte fallback—and what the benchmark does and does not show.</p>
             <p class="feature-byline">By Aber Islam · <a href="/banglatok/articles/fast-lossless-bangla-tokenizer/">Read the launch article <span aria-hidden="true">→</span></a></p>
           </article>
@@ -218,7 +228,7 @@ tok.tokenize("আজকের meetingটা ৩টায়—please join on tim
       <section id="documentation" class="chapter" aria-labelledby="docs-title">
         <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৭</span><span class="chapter-word">Index</span></p>
         <div class="chapter-body">
-          <h2 id="docs-title">Start with the path you need.</h2>
+          <h2 id="docs-title">Documentation</h2>
           <ul class="index">
             <li><a href="https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md"><span class="index-kind">Guide</span><span class="index-title">User guide</span><span class="index-desc">Install, API, CLI, recipes and troubleshooting</span></a></li>
             <li><a href="https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md"><span class="index-kind">Reference</span><span class="index-title">Model notes</span><span class="index-desc">Training data, checksums, evaluation and limitations</span></a></li>
@@ -237,7 +247,6 @@ tok.tokenize("আজকের meetingটা ৩টায়—please join on tim
       <div class="colophon-inner">
         <a class="wordmark" href="/banglatok/"><span class="wordmark-glyph" lang="bn" aria-hidden="true">ব</span><span class="wordmark-name">banglatok</span></a>
         <p>Built by <a href="https://github.com/iamaber">Aber Islam</a>. Code is MIT licensed; bundled model files are CC BY-SA 4.0.</p>
-        <p class="colophon-note">Set in your system’s typefaces. No scripts, cookies or analytics.</p>
       </div>
     </footer>
   </body>
