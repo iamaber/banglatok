@@ -164,7 +164,7 @@ and 244 MB/s with `bn-bpe-28k` in this run. Treat these all-core numbers as appr
 
 How to read the table:
 
-- Compression comes mostly from the training data, not from the algorithm. `bn-bpe-58k` is 2.8% shorter than SentencePiece Unigram and 2.6% shorter than SentencePiece BPE at the same size. Those baselines were trained on the original corpus only, so part of this gap comes from the data added to `bn-bpe-58k`. `bn-bpe-28k` is 0.4% shorter than the original-data 28k SentencePiece Unigram baseline on these reviews.
+- Compression comes mostly from the training data, not from the algorithm. `bn-bpe-58k` is 2.8% shorter than SentencePiece Unigram and 2.6% shorter than SentencePiece BPE at the same size. Those baselines were trained on the base corpus only, so part of this gap comes from the data added to `bn-bpe-58k`. `bn-bpe-28k` is 0.4% shorter than the base-corpus 28k SentencePiece Unigram baseline on these reviews.
 - The implementation accounts for the speed difference, and results depend on the CPU. On the M5, banglatok is 2.3 to 3.0× as fast as SentencePiece Unigram.
 - Two lossy tokenizers win on a single script: BanglaBERT on Bengali-only text (1.4% shorter, 51.1% round trip) and sagorsarker's Bangla-BERT on Latin script (0.3% round trip overall). Among lossless tokenizers, `bn-bpe-58k` is the most compact on every script.
 - Shorter sequences cut compute and context use. They do not by themselves make a downstream model more accurate.
@@ -220,7 +220,7 @@ Both models add the same sources:
 
 All additions were deduplicated against the evaluation sets. Only training splits were used to learn vocabularies, merges and word caches. The combined training files are not published, because they include the private internal dataset. [docs/MODELS.md](https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md) lists their checksums.
 
-The dataset card explains the source-specific licenses, the filtering and the privacy limitations of the base corpus. The MIT license of the software does not cover the corpus text.
+The [dataset card](https://huggingface.co/datasets/iamaber/banglatok-training-corpus) explains the source-specific licenses, the filtering and the privacy limitations of the base corpus. The MIT license of the software does not cover the corpus text.
 
 ## Train your own
 
