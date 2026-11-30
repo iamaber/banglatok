@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>banglatok — Fast Bangla, Bengali and Banglish Tokenizer</title>
+    <meta name="description" content="A fast, lossless Bangla tokenizer for Bengali, English, Banglish and code-mixed text. Install from PyPI or compare tokenizers in your browser." />
+    <link rel="canonical" href="https://iamaber.github.io/banglatok/" />
+    <link rel="icon" href="/banglatok/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/banglatok/styles.css" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="banglatok" />
+    <meta property="og:title" content="banglatok — Fast Bangla, Bengali and Banglish Tokenizer" />
+    <meta property="og:description" content="Lossless tokenization for Bangla, English, Banglish and code-mixed text, with zero required Python runtime dependencies." />
+    <meta property="og:url" content="https://iamaber.github.io/banglatok/" />
+    <meta property="og:image" content="https://iamaber.github.io/banglatok/assets/social-preview.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="banglatok — Fast Bangla, Bengali and Banglish Tokenizer" />
+    <meta name="twitter:description" content="Lossless tokenization for Bangla, English, Banglish and code-mixed text." />
+    <meta name="twitter:image" content="https://iamaber.github.io/banglatok/assets/social-preview.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "banglatok",
+        "description": "Fast, lossless subword tokenizers for Bangla, English and Banglish, including code-mixed text.",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Linux, macOS, Windows",
+        "softwareVersion": "0.4.1",
+        "author": {"@type": "Person", "name": "Aber Islam"},
+        "license": "https://github.com/iamaber/banglatok#license",
+        "url": "https://iamaber.github.io/banglatok/",
+        "downloadUrl": "https://pypi.org/project/banglatok/",
+        "codeRepository": "https://github.com/iamaber/banglatok"
+      }
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <a class="brand" href="/banglatok/" aria-label="banglatok home">banglatok</a>
+      <nav aria-label="Primary navigation">
+        <a href="#install">Install</a>
+        <a href="#benchmarks">Benchmarks</a>
+        <a href="#documentation">Documentation</a>
+        <a href="https://github.com/iamaber/banglatok">GitHub</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="hero section-shell">
+        <div class="hero-copy">
+          <p class="eyebrow">Open-source tokenizer · Python and Go</p>
+          <h1>Fast, lossless tokenization for Bangla, Banglish and code-mixed text.</h1>
+          <p class="lede">Short, reversible token sequences for Bengali as people actually write it—Bengali script, romanized Banglish, English, emoji and mixed text.</p>
+          <div class="actions">
+            <a class="button primary" href="https://huggingface.co/spaces/iamaber/banglatok-playground">Try the playground</a>
+            <a class="button secondary" href="#install">Install banglatok</a>
+          </div>
+          <p class="quiet">Runs offline. Zero required Python runtime dependencies. Prebuilt wheels for Linux, macOS and Windows.</p>
+        </div>
+        <div class="token-demo" aria-label="Example tokenization">
+          <p class="demo-label">Mixed-script input</p>
+          <p class="demo-input">meetingটা ১০টায়, don't be late 🙂</p>
+          <div class="tokens" aria-label="Token pieces">
+            <span>meeting</span><span>টা</span><span> ১০</span><span>টায়</span><span>,</span><span> don't</span><span> be</span><span> late</span><span> 🙂</span>
+          </div>
+        </div>
+      </section>
+
+      <section id="install" class="section-shell compact-section" aria-labelledby="install-title">
+        <div>
+          <p class="eyebrow">Quick start</p>
+          <h2 id="install-title">Install once. Tokenize offline.</h2>
+        </div>
+        <div class="code-stack">
+          <pre><code>pip install banglatok</code></pre>
+          <pre><code>from banglatok import Tokenizer
+
+tok = Tokenizer.from_pretrained()
+tok.tokenize("meetingটা ১০টায়, don't be late 🙂")</code></pre>
+        </div>
+      </section>
+
+      <section class="section-shell proof-grid" aria-label="Project strengths">
+        <article class="proof-card">
+          <h2>Lossless after normalization</h2>
+          <p><code>decode(encode(text))</code> returns NFC-normalized text with whitespace collapsed and trimmed. UTF-8 byte fallback means no unknown output tokens.</p>
+        </article>
+        <article class="proof-card">
+          <h2>No runtime dependencies</h2>
+          <p>The Python API calls a bundled Go engine through <code>ctypes</code>. Wheels need no other Python package and no compiler.</p>
+        </article>
+        <article class="proof-card">
+          <h2>Two offline models</h2>
+          <p>Choose the 57,925-ID model for shorter sequences or the 27,760-ID model for a smaller embedding table.</p>
+        </article>
+        <article class="proof-card">
+          <h2>Measured on real reviews</h2>
+          <p>The default model used 23% fewer tokens than BanglaBERT and GPT-4o's <code>o200k_base</code>, and encoded at 103.1 MB/s in the published run.</p>
+        </article>
+      </section>
+
+      <section id="benchmarks" class="section-shell split-section" aria-labelledby="benchmark-title">
+        <div class="section-copy">
+          <p class="eyebrow">Published benchmark</p>
+          <h2 id="benchmark-title">Compact sequences without giving up the text.</h2>
+          <p>The comparison uses 10,000 unseen-source BanglishRev product reviews containing Bengali, English, Banglish and mixed script. The current numbers are maintainer-run on one Apple M5 thread and have not yet been independently reproduced.</p>
+          <p>Shorter sequences can reduce compute and context use. They do not by themselves prove better downstream accuracy.</p>
+          <div class="text-links">
+            <a href="https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md">Read the method and full results</a>
+            <a href="https://github.com/iamaber/banglatok/issues/19">Submit an independent result</a>
+          </div>
+        </div>
+        <picture class="benchmark-figure">
+          <source media="(prefers-color-scheme: dark)" srcset="/banglatok/assets/benchmark-dark.svg" />
+          <img src="/banglatok/assets/benchmark.svg" width="960" height="390" loading="lazy" alt="Benchmark chart: banglatok bn-bpe-58k uses 1.37 tokens per word and encodes at 103.1 MB/s on one Apple M5 thread, compared with 1.41 and 43.2 for SentencePiece Unigram and 1.78 and 36.8 for tiktoken o200k_base." />
+        </picture>
+      </section>
+
+      <section class="section-shell playground" aria-labelledby="playground-title">
+        <div>
+          <p class="eyebrow">Private browser comparison</p>
+          <h2 id="playground-title">Try your own Bangla or Banglish text.</h2>
+          <p>The playground compares ten tokenizer configurations, exact token counts, normalized round trips and token pieces. Your pasted text stays in the browser. The first comparison downloads about 37 MB of tokenizer files; later visits use the browser cache.</p>
+        </div>
+        <a class="button primary" href="https://huggingface.co/spaces/iamaber/banglatok-playground">Open the playground</a>
+      </section>
+
+      <section class="section-shell article-callout" aria-labelledby="article-title">
+        <p class="eyebrow">Launch article</p>
+        <h2 id="article-title">Why Bengali text needs more than a Bengali-script tokenizer.</h2>
+        <p>Read how banglatok handles romanized Banglish, attached suffixes, normalization and byte fallback—and what the benchmark does and does not show.</p>
+        <a href="/banglatok/articles/fast-lossless-bangla-tokenizer/">Read the launch article →</a>
+      </section>
+
+      <section id="documentation" class="section-shell" aria-labelledby="docs-title">
+        <p class="eyebrow">Documentation and downloads</p>
+        <h2 id="docs-title">Go deeper.</h2>
+        <div class="link-grid">
+          <a href="https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md"><strong>User guide</strong><span>Install, API, CLI, recipes and troubleshooting</span></a>
+          <a href="https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md"><strong>Model notes</strong><span>Training data, checksums, evaluation and limitations</span></a>
+          <a href="https://github.com/iamaber/banglatok/blob/main/docs/TRAINING_AND_RESEARCH.md"><strong>Train your own</strong><span>Corpus format, commands and model contract</span></a>
+          <a href="https://pypi.org/project/banglatok/"><strong>PyPI</strong><span>Install the latest release and inspect wheels</span></a>
+          <a href="https://huggingface.co/iamaber/banglatok-bn-bpe-58k"><strong>bn-bpe-58k</strong><span>Default Hugging Face tokenizer files</span></a>
+          <a href="https://huggingface.co/iamaber/banglatok-bn-bpe-28k"><strong>bn-bpe-28k</strong><span>Smaller-vocabulary Hugging Face tokenizer files</span></a>
+          <a href="https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md"><strong>Benchmarks</strong><span>Reproducible method, raw results and caveats</span></a>
+          <a href="https://github.com/iamaber/banglatok"><strong>GitHub repository</strong><span>Source, issues, discussions and contributions</span></a>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <p>banglatok by <a href="https://github.com/iamaber">Aber Islam</a>. Code is MIT licensed; bundled model files are CC BY-SA 4.0.</p>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://iamaber.github.io/banglatok/sitemap.xml

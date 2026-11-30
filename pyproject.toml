@@ -51,11 +51,13 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/iamaber/banglatok"
+Homepage = "https://iamaber.github.io/banglatok/"
 Repository = "https://github.com/iamaber/banglatok"
 Documentation = "https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md"
 Issues = "https://github.com/iamaber/banglatok/issues"
 Dataset = "https://huggingface.co/datasets/iamaber/banglatok-training-corpus"
+Playground = "https://huggingface.co/spaces/iamaber/banglatok-playground"
+Article = "https://iamaber.github.io/banglatok/articles/fast-lossless-bangla-tokenizer/"
 
 [project.scripts]
 banglatok = "banglatok.__main__:main"
