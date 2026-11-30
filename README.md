@@ -2,6 +2,7 @@
 
 **Fast, lossless subword tokenizers for Bangla, English and Banglish (romanized Bengali), including code-mixed text.**
 
+[![Website](https://img.shields.io/badge/docs-website-8b9cff)](https://iamaber.github.io/banglatok/)
 [![PyPI](https://img.shields.io/pypi/v/banglatok)](https://pypi.org/project/banglatok/)
 [![CI](https://github.com/iamaber/banglatok/actions/workflows/ci.yml/badge.svg)](https://github.com/iamaber/banglatok/actions/workflows/ci.yml)
 ![Python 3.10–3.15](https://img.shields.io/badge/python-3.10%E2%80%933.15-blue)
@@ -29,6 +30,8 @@ tok = Tokenizer.from_pretrained()
 tok.tokenize("meetingটা ১০টায়, don't be late 🙂")
 # ['meeting', 'টা', ' ১০', 'টায়', ',', " don't", ' be', ' late', ' 🙂']
 ```
+
+**[Try your own text in the browser playground →](https://huggingface.co/spaces/iamaber/banglatok-playground)**
 
 banglatok splits real Bangla text, as people type it, into short and reversible token sequences. Use it to train or adapt encoders and LLMs on Bengali, to count tokens against a budget, or to segment text.
 
@@ -243,6 +246,8 @@ python benchmarks/build_fused_model.py --base models/toy-bpe.json --budget 512 \
 
 | Document | Contents |
 |---|---|
+| [Project website](https://iamaber.github.io/banglatok/) | Quick start, benchmarks, playground and documentation hub |
+| [Launch article](https://iamaber.github.io/banglatok/articles/fast-lossless-bangla-tokenizer/) | Why Bangla, Banglish and code-mixed text need a purpose-built tokenizer |
 | [User guide](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md) | Install, API, command line, Hugging Face, recipes, troubleshooting |
 | [Models](https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md) | How the bundled models were built, checksums, limitations |
 | [Training dataset](https://huggingface.co/datasets/iamaber/banglatok-training-corpus) | Downloadable splits, sources, attribution, licenses and data limitations |
