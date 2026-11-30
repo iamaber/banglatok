@@ -1,4 +1,6 @@
-# banglatok
+<h1 align="center">
+  <img src="assets/banglatok-wordmark.svg" alt="banglatok" width="612">
+</h1>
 
 **Fast, lossless subword tokenizers for Bangla, English and Banglish (romanized Bengali), including code-mixed text.**
 
