@@ -33,7 +33,7 @@ tok.tokenize("meetingটা ১০টায়, don't be late 🙂")
 banglatok splits real Bangla text, as people type it, into short and reversible token sequences. Use it to train or adapt encoders and LLMs on Bengali, to count tokens against a budget, or to segment text.
 
 - **Fewer tokens.** On product reviews from a source it never trained on, the default model `bn-bpe-58k` emits 23% fewer tokens than BanglaBERT and GPT-4o's `o200k_base`, 21% fewer than XLM-R, mE5 and BGE-M3, 8% fewer than MuRIL, and 62% fewer than Qwen3.
-- **Nothing lost.** `decode(encode(text))` returns the normalized text exactly, for every input. There is no `[UNK]` token and no lowercasing. Bengali combining marks, ZWJ and ZWNJ, emoji and mixed scripts all survive the round trip.
+- **Lossless after documented normalization.** `decode(encode(text))` returns the normalized text exactly for every input. Normalization converts text to NFC, collapses whitespace runs to one space and trims leading and trailing whitespace. There is no `[UNK]` token and no lowercasing. Bengali combining marks, ZWJ and ZWNJ, emoji and mixed scripts all survive the round trip.
 - **Fast on one core.** On one Apple M5 thread both bundled models encode these reviews at about 103 MB/s. Batches of 64 run at about 123 MB/s. That is 2.3 to 3.0× the throughput of SentencePiece Unigram and 2.8 to 9.7× the throughput of tiktoken `o200k_base`. Batches of 1,024 texts reached about 244 to 259 MB/s on all 10 cores in the release run.
 - **No dependencies.** A Go engine runs behind `ctypes`, so the wheel needs no other Python package and no compiler. The API is typed and thread-safe. All bundled models ship in the wheel with identical native and JSON behavior.
 
@@ -175,6 +175,15 @@ How to read the table:
 
 The [full report](https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md) adds the per-script breakdown, the in-domain validation split, more tokenizers, the method, the limitations and the commands to reproduce every number.
 
+### Independent results
+
+The published table is a maintainer-run benchmark on one machine; no independent
+reproduction has been published yet. Independent runs that confirm or challenge
+these numbers are welcome. Use the
+[benchmark report template](https://github.com/iamaber/banglatok/issues/new?template=benchmark_report.yml)
+and include the machine, exact commands, public workload, dependency versions,
+thread count and raw measurements.
+
 ## Models
 
 | Name | Vocab | Choose it for |
@@ -242,7 +251,7 @@ python benchmarks/build_fused_model.py --base models/toy-bpe.json --budget 512 \
 
 ## Contributing
 
-[CONTRIBUTING.md](https://github.com/iamaber/banglatok/blob/main/CONTRIBUTING.md) explains how to build, test and change the project. [SECURITY.md](https://github.com/iamaber/banglatok/blob/main/SECURITY.md) explains how to report a vulnerability, and [docs/RELEASING.md](https://github.com/iamaber/banglatok/blob/main/docs/RELEASING.md) how releases are made. Reports from new platforms, regression cases and independent benchmark runs, especially on Windows and Linux arm64, are welcome.
+[CONTRIBUTING.md](https://github.com/iamaber/banglatok/blob/main/CONTRIBUTING.md) explains how to build, test and change the project. All participation follows the [Code of Conduct](https://github.com/iamaber/banglatok/blob/main/CODE_OF_CONDUCT.md); use [GitHub Discussions](https://github.com/iamaber/banglatok/discussions) for questions and ideas. [SECURITY.md](https://github.com/iamaber/banglatok/blob/main/SECURITY.md) explains how to report a vulnerability, and [docs/RELEASING.md](https://github.com/iamaber/banglatok/blob/main/docs/RELEASING.md) how releases are made. Reports from new platforms, regression cases and independent benchmark runs, especially on Windows and Linux arm64, are welcome.
 
 ## Citation
 

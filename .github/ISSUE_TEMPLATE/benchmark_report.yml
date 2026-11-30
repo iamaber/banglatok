@@ -1,0 +1,43 @@
+name: Independent benchmark report
+description: Share a reproducible benchmark run on your own machine or workload.
+title: "[benchmark] "
+labels:
+  - benchmark
+body:
+  - type: markdown
+    attributes:
+      value: Independent results are valuable whether they confirm or challenge the published numbers. Do not include private text or data you cannot redistribute.
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: CPU, operating system, architecture, Python version, and banglatok version or commit.
+    validations:
+      required: true
+  - type: textarea
+    id: corpus
+    attributes:
+      label: Workload and data
+      description: Describe the text, language/script mix, sample size, selection method, and license or public URL. State whether the data may overlap tokenizer training data.
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Reproduction commands
+      description: Include installation, benchmark, environment, and thread-count commands.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: Results
+      description: Include raw measurements, units, number of runs, summary statistic, and every tokenizer/model version compared.
+    validations:
+      required: true
+  - type: textarea
+    id: artifacts
+    attributes:
+      label: Public artifacts
+      description: Link to raw result files or a repository when available.
