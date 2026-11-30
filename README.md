@@ -2,14 +2,8 @@
 
 **Fast, lossless subword tokenizers for Bangla, English and Banglish (romanized Bengali), including code-mixed text.**
 
-[![Website](https://img.shields.io/badge/docs-website-8b9cff)](https://iamaber.github.io/banglatok/)
-[![PyPI](https://img.shields.io/pypi/v/banglatok)](https://pypi.org/project/banglatok/)
-[![CI](https://github.com/iamaber/banglatok/actions/workflows/ci.yml/badge.svg)](https://github.com/iamaber/banglatok/actions/workflows/ci.yml)
-![Python 3.10–3.15](https://img.shields.io/badge/python-3.10%E2%80%933.15-blue)
-![Runtime dependencies: none](https://img.shields.io/badge/runtime%20deps-none-brightgreen)
-[![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97-iamaber%2Fbanglatok--bn--bpe--58k-yellow)](https://huggingface.co/iamaber/banglatok-bn-bpe-58k)
-[![Playground](https://img.shields.io/badge/%F0%9F%A4%97%20Space-try%20it%20in%20your%20browser-yellow)](https://huggingface.co/spaces/iamaber/banglatok-playground)
-[![License: MIT (code), CC BY-SA 4.0 (models)](https://img.shields.io/badge/license-MIT%20%7C%20CC%20BY--SA%204.0-lightgrey)](#license)
+[![PyPI](https://img.shields.io/pypi/v/banglatok)](https://pypi.org/project/banglatok/) [![CI](https://github.com/iamaber/banglatok/actions/workflows/ci.yml/badge.svg)](https://github.com/iamaber/banglatok/actions/workflows/ci.yml) ![Python 3.10–3.15](https://img.shields.io/badge/python-3.10%E2%80%933.15-blue) [![Playground](https://img.shields.io/badge/Hugging%20Face-playground-FFD21E)](https://huggingface.co/spaces/iamaber/banglatok-playground) [![License](https://img.shields.io/badge/license-MIT%20%7C%20CC%20BY--SA%204.0-lightgrey)](#license)
+
 banglatok splits real Bangla text, as people type it, into short and reversible token sequences. Use it to train new encoders and LLMs, continue training one on Bengali, count tokens against a budget, or segment text.
 
 ```python
