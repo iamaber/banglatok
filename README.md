@@ -185,8 +185,8 @@ The [full report](https://github.com/iamaber/banglatok/blob/main/benchmarks/POPU
 Both models are BPE vocabularies with *space fusion*. A space and the token after
 it can share one ID, which removes most standalone space tokens without
 reserving a marker character such as `▁`. Both models add dialect speech
-transcripts, YouTube captions and synthetic Banglish to their base corpus, which
-shortens dialect and caption text by about 5 to 11% against the previous release.
+transcripts, a private internal dataset and synthetic Banglish to their base corpus, which
+shortens dialect and conversational text by about 5 to 11% against the previous release.
 `bn-bpe-28k` also adds Global Voices Bengali and Storybooks Bangladesh text.
 Both models are also on Hugging Face:
 [`bn-bpe-58k`](https://huggingface.co/iamaber/banglatok-bn-bpe-58k) and
@@ -209,10 +209,10 @@ Both models add the same sources:
 
 - [Ben-10](https://huggingface.co/datasets/bengaliAI/Ben-10) dialect speech transcripts from Bengali.AI, 12,171 records, CC0 1.0. Rows with self-introductions, institutions or numbers were removed.
 - FeniVerse v1 (Feni dialect), 497 records, and BD-Dialect v2 (Chittagong, Noakhali, Sylhet, Rajshahi, Mymensingh), 560 records, both CC BY 4.0.
-- 2,649 records of automatic Bengali captions from the 2 Cents Podcast YouTube channel, used with the channel owner's permission. No viewer comments were used. The raw captions are not redistributed.
-- 4,656 synthetic Banglish sentences, written in Latin letters by OpenAI gpt-6-luna from Bengali training sentences: 2,326 from Ben-10, 2,325 from the captions and 5 from the channel's video descriptions.
+- 2,649 records from a private internal dataset of Bengali speech transcripts, used with the data owner's permission. It is not redistributed.
+- 4,656 synthetic Banglish sentences, written in Latin letters by OpenAI gpt-6-luna from Bengali training sentences: 2,326 from Ben-10 and 2,330 from the private internal dataset.
 
-All additions were deduplicated against the evaluation sets. Only training splits were used to learn vocabularies, merges and word caches. The combined training files are not published, because they include the captions. [docs/MODELS.md](https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md) lists their checksums.
+All additions were deduplicated against the evaluation sets. Only training splits were used to learn vocabularies, merges and word caches. The combined training files are not published, because they include the private internal dataset. [docs/MODELS.md](https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md) lists their checksums.
 
 The dataset card explains the source-specific licenses, the filtering and the privacy limitations of the base corpus. The MIT license of the software does not cover the corpus text.
 

@@ -105,7 +105,7 @@ These numbers vary between runs. A run an hour earlier measured 239 and 224 MB/s
 ## Limitations
 
 - The benchmark used one machine, warm caches and five repeats per run.
-- The SentencePiece baselines use the original corpus only. They did not see the dialect, caption or synthetic Banglish data the bundled models add, so the gap to them is not a pure algorithm comparison.
+- The SentencePiece baselines use the original corpus only. They did not see the dialect, private internal or synthetic Banglish data the bundled models add, so the gap to them is not a pure algorithm comparison.
 - Fewer tokens means shorter sequences and lower compute or API cost per text. It does not by itself mean better downstream accuracy. Our vocabularies only help an encoder or LLM that was trained or adapted to use them.
 - Script buckets on BanglishRev do not separate English from Banglish within Latin-script text.
 - BanglishRev is review text. Formal domains such as news and law may behave differently.

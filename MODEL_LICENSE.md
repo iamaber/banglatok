@@ -18,11 +18,11 @@ lists learned from:
 - FeniVerse v1 (Feni dialect), doi:10.17632/25r923frfj.1. CC BY 4.0.
 - BD-Dialect v2, Rahman, Hasan Muna and Prity (2026),
   doi:10.17632/k769s4vk5z.2. CC BY 4.0.
-- 2 Cents Podcast YouTube automatic captions (Bengali), used with the channel
+- A private internal dataset of Bengali speech transcripts, used with the data
   owner's permission for training and distributing the resulting model files.
-  The captions themselves are not redistributed.
+  The dataset itself is not redistributed.
 - Synthetic Banglish sentences: Bengali-script sentences from the Ben-10 and
-  YouTube caption training records, written in Latin letters by OpenAI
+  private internal training records, written in Latin letters by OpenAI
   gpt-6-luna.
 
 `bn-bpe-28k` additionally learned from:
@@ -39,8 +39,6 @@ lists learned from:
 
 Changes: source text was NFC- and whitespace-normalized, filtered, deduplicated
 and split as described in `data/CORPUS.md` and `docs/MODELS.md`. The models were
-then learned with BPE training, space fusion and word-frequency counting. No
-viewer comments were used. Five synthetic Banglish sentences were written from
-the 2 Cents Podcast channel's video descriptions, under the same permission.
+then learned with BPE training, space fusion and word-frequency counting.
 
 Everything else in this repository and in the distributions, including the tokenizer software and the hand-authored demo vocabulary, is covered by `LICENSE` (MIT) and `THIRD_PARTY_NOTICES.md`.

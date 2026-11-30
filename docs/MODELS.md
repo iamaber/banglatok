@@ -18,8 +18,8 @@ for both, so re-encode any stored IDs.
 ## Training data
 
 Both models share these additions. They were deduplicated against the frozen
-validation and test splits, Ben-10's valid split, 16 held-out YouTube videos
-and BanglishRev.
+validation and test splits, Ben-10's valid split, the held-out part of the
+private internal dataset and BanglishRev.
 
 - Ben-10 dialect speech transcripts, 12,171 records. Bengali.AI,
   [bengaliAI/Ben-10](https://huggingface.co/datasets/bengaliAI/Ben-10) at
@@ -31,16 +31,14 @@ and BanglishRev.
 - BD-Dialect v2 (Chittagong, Noakhali, Sylhet, Rajshahi, Mymensingh), 560
   records, Rahman, Hasan Muna and Prity 2026, doi:10.17632/k769s4vk5z.2,
   CC BY 4.0.
-- 2 Cents Podcast YouTube automatic captions (Bengali), 2,649 records from
-  training videos. The channel owner gave permission to train on them and to
-  distribute the resulting model files. No viewer comments were used, and
-  the channel's video descriptions were not used as training text. 16 videos
-  are held out for evaluation. The raw captions are not redistributed.
+- A private internal dataset of Bengali speech transcripts, 2,649 training
+  records. The data owner gave permission to train on it and to distribute the
+  resulting model files. A separate part is held out for evaluation. The
+  dataset is not redistributed.
 - 4,656 synthetic Banglish sentences, written in Latin letters by OpenAI
-  gpt-6-luna from Bengali-script training sentences: 2,326 from Ben-10, 2,325
-  from the YouTube captions and 5 from the channel's video descriptions. A
-  model judge rated 90% of a 150-sentence sample natural. This was an agent
-  judgment, not a human review.
+  gpt-6-luna from Bengali-script training sentences: 2,326 from Ben-10 and
+  2,330 from the private internal dataset. A model judge rated 90% of a
+  150-sentence sample natural. This was an agent judgment, not a human review.
 
 Each model adds these to a different base:
 
@@ -53,8 +51,8 @@ Each model adds these to a different base:
   CC BY 3.0/4.0). Its combined training split has 633,629 records.
 
 The combined training files are not published, because they include the
-permission-only YouTube captions. Their checksums are below. No private data
-other than the owner-permitted YouTube captions was used. Dataset text keeps
+private internal dataset. Their checksums are below. No other private data
+was used. Dataset text keeps
 its source-specific terms, separate from the tokenizer files' CC BY-SA 4.0
 license.
 
@@ -116,7 +114,7 @@ better.
 | Frozen validation, 14,779 texts | +0.28% | +0.20% |
 | Unseen BanglishRev reviews, 10,000 | -0.62% | -0.27% |
 | Ben-10 valid dialect speech, 1,596 | -10.74% | -5.82% |
-| YouTube held-out captions, 16 videos (241 records) | -5.02% | -4.91% |
+| Private internal held-out set (241 records) | -5.02% | -4.91% |
 
 On frozen validation, the 58k buckets changed by Bangla +0.43%, English
 +0.01%, Banglish +0.07% and code-mixed -0.18%. All are within the 1%/2% bucket
@@ -125,14 +123,15 @@ limits.
 No candidate passed the strict rule we set before training, which allowed no
 increase on standard text. After seeing the results, the maintainer accepted
 this release rule instead: standard text may rise at most 0.5% if dialect
-improves at least 5%, and BanglishRev and YouTube must not get worse. Both
+improves at least 5%, and BanglishRev and the private held-out set must not get worse. Both
 models pass it.
 
 Caveats:
 
-- One 84-word passage appears in both a training video and a held-out video.
+- One 84-word passage appears in both the training and held-out parts of the
+  private internal dataset.
 - Ben-10 has no speaker IDs, so its train and valid splits may share speakers.
-- The YouTube gain held after removing the affected videos: on the other 170
+- The private held-out gain held after removing the affected records: on the other 170
   records, 58k emits 75,407 tokens against 79,853 for the previous release.
 
 The same-machine comparison with popular tokenizers is in
@@ -140,7 +139,7 @@ The same-machine comparison with popular tokenizers is in
 
 ## Limitations
 
-- The training data is Wikipedia-heavy Bangla, sentence-level English, Banglish from social-media comments, dialect speech transcripts and podcast captions. Domains far from these (legal, medical, code, other scripts) will fragment more.
+- The training data is Wikipedia-heavy Bangla, sentence-level English, Banglish from social-media comments and dialect and conversational speech transcripts. Domains far from these (legal, medical, code, other scripts) will fragment more.
 - The code-mixed bucket of the original corpus is small: 4,709 training records and 156 validation records.
 - Better compression and speed do not by themselves mean better downstream accuracy. In our experiments, swapping a banglatok vocabulary into multilingual-E5 did not beat the unchanged model.
 

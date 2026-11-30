@@ -89,7 +89,7 @@ available_models()  # ['bn-bpe-28k', 'bn-bpe-58k']
 small = Tokenizer.from_pretrained("bn-bpe-28k")
 ```
 
-Both models add dialect speech transcripts, YouTube captions and synthetic
+Both models add dialect speech transcripts, a private internal dataset and synthetic
 Banglish to their base corpus. `bn-bpe-28k` also adds Global Voices Bengali and
 Storybooks Bangladesh text. Download its standard Hugging Face
 tokenizer files from
