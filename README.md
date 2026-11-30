@@ -27,8 +27,7 @@
 from banglatok import Tokenizer
 
 tok = Tokenizer.from_pretrained()
-tok.tokenize("meetingটা ১০টায়, don't be late 🙂")
-# ['meeting', 'টা', ' ১০', 'টায়', ',', " don't", ' be', ' late', ' 🙂']
+pieces = tok.tokenize("আজকের meetingটা ৩টায়—please join on time! 🚀")
 ```
 
 **[Try your own text in the browser playground →](https://huggingface.co/spaces/iamaber/banglatok-playground)**
