@@ -261,23 +261,27 @@ func TrainBPE(counts map[string]float64, vocab, maxPieceRunes int, log io.Writer
 		}
 	}
 	totals := map[[2]int]float64{}
-	members := map[[2]int]map[int]bool{}
+	members := map[[2]int]map[int]struct{}{}
 	revisions := map[[2]int]int{}
 	done := map[[2]int]bool{}
-	local := func(ids []int) map[[2]int]int {
-		out := map[[2]int]int{}
+	countPairs := func(out map[[2]int]int, ids []int) {
+		clear(out)
 		for i := 0; i+1 < len(ids); i++ {
 			out[[2]int{ids[i], ids[i+1]}]++
 		}
-		return out
 	}
+	before := map[[2]int]int{}
+	after := map[[2]int]int{}
+	changed := map[[2]int]struct{}{}
+	var affected []int
 	for i, ids := range words {
-		for p, n := range local(ids) {
+		countPairs(before, ids)
+		for p, n := range before {
 			totals[p] += float64(n) * freq[i]
 			if members[p] == nil {
-				members[p] = map[int]bool{}
+				members[p] = map[int]struct{}{}
 			}
-			members[p][i] = true
+			members[p][i] = struct{}{}
 		}
 	}
 	h := &pairHeap{}
@@ -296,6 +300,7 @@ func TrainBPE(counts map[string]float64, vocab, maxPieceRunes int, log io.Writer
 		text := m.Pieces[p[0]].Text + m.Pieces[p[1]].Text
 		if utf8.RuneCountInString(text) > maxPieceRunes {
 			done[p] = true
+			delete(members, p)
 			continue
 		}
 		result, ok := index[text]
@@ -306,38 +311,48 @@ func TrainBPE(counts map[string]float64, vocab, maxPieceRunes int, log io.Writer
 		}
 		m.Merges = append(m.Merges, Merge{p[0], p[1], result})
 		done[p] = true
-		affected := make([]int, 0, len(members[p]))
+		affected = affected[:0]
 		for i := range members[p] {
 			affected = append(affected, i)
 		}
+		delete(members, p)
 		sort.Ints(affected)
-		changed := map[[2]int]bool{}
+		clear(changed)
 		for _, i := range affected {
 			old := words[i]
-			before := local(old)
-			afterIDs := make([]int, 0, len(old))
+			countPairs(before, old)
+			out := 0
 			for j := 0; j < len(old); j++ {
 				if j+1 < len(old) && old[j] == p[0] && old[j+1] == p[1] {
-					afterIDs = append(afterIDs, result)
+					old[out] = result
 					j++
 				} else {
-					afterIDs = append(afterIDs, old[j])
+					old[out] = old[j]
 				}
+				out++
 			}
+			afterIDs := old[:out]
 			words[i] = afterIDs
-			after := local(afterIDs)
-			for q, n := range before {
-				totals[q] -= float64(n) * freq[i]
-				delete(members[q], i)
-				changed[q] = true
-			}
-			for q, n := range after {
-				totals[q] += float64(n) * freq[i]
-				if members[q] == nil {
-					members[q] = map[int]bool{}
+			countPairs(after, afterIDs)
+			for q, nb := range before {
+				totals[q] -= float64(nb) * freq[i]
+				changed[q] = struct{}{}
+				if after[q] == 0 {
+					if mset := members[q]; mset != nil {
+						delete(mset, i)
+						if len(mset) == 0 {
+							delete(members, q)
+						}
+					}
 				}
-				members[q][i] = true
-				changed[q] = true
+			}
+			for q, na := range after {
+				totals[q] += float64(na) * freq[i]
+				changed[q] = struct{}{}
+				if members[q] == nil {
+					members[q] = map[int]struct{}{}
+				}
+				members[q][i] = struct{}{}
 			}
 		}
 		for q := range changed {
