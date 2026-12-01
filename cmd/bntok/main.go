@@ -9,7 +9,7 @@ import (
 	"github.com/iamaber/banglatok/corpus"
 )
 
-var commands = []string{"audit", "fetch", "prepare", "train", "evaluate"}
+var commands = []string{"audit", "fetch", "prepare", "train", "fuse", "compile", "evaluate"}
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -69,6 +69,10 @@ func run(args []string) error {
 		return writeJSON(os.Stdout, s)
 	case "train":
 		return train(f, args[1:])
+	case "fuse":
+		return fuse(f, args[1:])
+	case "compile":
+		return compileModels(f, args[1:])
 	case "evaluate":
 		return evaluate(f, args[1:])
 	default:

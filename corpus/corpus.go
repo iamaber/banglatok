@@ -118,8 +118,10 @@ func Read(path string, fn func(Record) error) error {
 }
 
 // WordCounts gives each sentence equal mass within its bucket, then applies
-// explicit bucket weights. It never infers Romanized Bangla from Latin script.
-func WordCounts(path string, mixture map[string]float64) (map[string]float64, error) {
+// explicit bucket weights. An empty mixture weights every observed bucket
+// equally. It returns the counts and the weights it applied, and never infers
+// Romanized Bangla from Latin script.
+func WordCounts(path string, mixture map[string]float64) (map[string]float64, map[string]float64, error) {
 	perBucket := map[string]map[string]float64{}
 	sentences := map[string]int{}
 	err := Read(path, func(r Record) error {
@@ -142,9 +144,19 @@ func WordCounts(path string, mixture map[string]float64) (map[string]float64, er
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	counts := map[string]float64{}
+	if len(mixture) == 0 {
+		if len(sentences) == 0 {
+			return nil, nil, fmt.Errorf("empty training corpus")
+		}
+		mixture = make(map[string]float64, len(sentences))
+		weight := 1.0 / float64(len(sentences))
+		for bucket := range sentences {
+			mixture[bucket] = weight
+		}
+	}
 	buckets := make([]string, 0, len(mixture))
 	for bucket := range mixture {
 		buckets = append(buckets, bucket)
@@ -153,14 +165,14 @@ func WordCounts(path string, mixture map[string]float64) (map[string]float64, er
 	for _, bucket := range buckets {
 		weight := mixture[bucket]
 		if weight <= 0 || math.IsNaN(weight) || math.IsInf(weight, 0) {
-			return nil, fmt.Errorf("nonpositive mixture weight")
+			return nil, nil, fmt.Errorf("nonpositive mixture weight")
 		}
 		if sentences[bucket] == 0 {
-			return nil, fmt.Errorf("missing required bucket %s", bucket)
+			return nil, nil, fmt.Errorf("missing required bucket %s", bucket)
 		}
 		for w, n := range perBucket[bucket] {
 			counts[w] += n * weight * 1e6 / float64(sentences[bucket])
 		}
 	}
-	return counts, nil
+	return counts, mixture, nil
 }

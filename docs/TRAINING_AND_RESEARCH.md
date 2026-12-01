@@ -12,7 +12,7 @@ go run ./cmd/bntok train -algorithm bpe -vocab 384 \
 banglatok -m models/toy-bpe.json --json 'আমি বাংলা বলি। ami bangla boli. meetingটা কখন?'
 ```
 
-For your own corpus, use one JSON object per line with `text`, `bucket`, `group`, `source` and `split`. Buckets are `bangla`, `english`, `banglish`, and `code-mixed`; training rows use `split: "train"`. Attribution should be retained for external content. The default mixture gives sentence-weight contributions of 40/25/25/10; `-balanced` uses 25/25/25/25. Preserve related forms and duplicates within one group, and keep development/test groups out of training.
+For your own corpus, use one JSON object per line with `text`, `bucket`, `group`, `source` and `split`. Buckets default to `bangla`, `english`, `banglish`, and `code-mixed` with sentence-weight contributions of 40/25/25/10 (`-balanced` uses 25/25/25/25); pass `-mixture auto` for equal weights across whatever buckets appear in your JSONL, or `-mixture b1=w1,b2=w2` for custom bucket weights. Training rows use `split: "train"`. Attribution should be retained for external content. Preserve related forms and duplicates within one group, and keep development/test groups out of training.
 
 ## Reproduce the original corpus
 
@@ -31,7 +31,12 @@ make matrix
 
 A fresh clone does not contain the datasets or trained vocabularies. In restricted environments, `BNTOK_GO` selects a local Go executable, while `GOCACHE`/`GOMODCACHE` can select writable caches.
 
-To add the space-fusion layer the bundled models use, run `benchmarks/build_fused_model.py` on a BPE base, as in [MODELS.md](MODELS.md#how-they-were-built).
+To add the space-fusion layer and compiled `.bntok` sidecar that the bundled models use, run `bntok fuse` and `bntok compile` (or `benchmarks/build_fused_model.py` as in [MODELS.md](MODELS.md#how-they-were-built)). Both select the same fused IDs and keep every base model field, but they format JSON differently, so their model files, and the hashes in their provenance files, differ; the bundled models were built with the Python script.
+
+```sh
+bin/bntok fuse -base models/bpe-32000.json -training data/processed/train.jsonl -budget 57925 -out models/fused.json
+bin/bntok compile models/fused.json
+```
 
 ## Model contract
 

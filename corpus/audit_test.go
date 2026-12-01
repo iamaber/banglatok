@@ -110,12 +110,12 @@ func TestWordWeightsDeterministic(t *testing.T) {
 	}
 	f.Close()
 	mix := map[string]float64{"bangla": .4, "english": .25, "banglish": .25, "code-mixed": .1}
-	a, err := WordCounts(path, mix)
+	a, _, err := WordCounts(path, mix)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for range 20 {
-		b, err := WordCounts(path, mix)
+		b, _, err := WordCounts(path, mix)
 		if err != nil || !reflect.DeepEqual(a, b) {
 			t.Fatal("nondeterministic weights", err)
 		}

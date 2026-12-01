@@ -1,14 +1,19 @@
 package main
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/iamaber/banglatok/corpus"
+	"github.com/iamaber/banglatok/internal/atomicfile"
 	"github.com/iamaber/banglatok/tokenizer"
 )
 
@@ -21,16 +26,32 @@ func train(f *flag.FlagSet, args []string) error {
 	em := f.Int("em", 2, "EM iterations per pruning round")
 	length := f.Int("max-piece-runes", 12, "maximum learned piece length")
 	balanced := f.Bool("balanced", false, "use 25/25/25/25 rather than 40/25/25/10 sentence mixture")
+	mixtureSpec := f.String("mixture", "", "custom bucket weights as 'b1=w1,b2=w2' or 'auto' for equal weights over observed buckets")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
-	mixture := map[string]float64{"bangla": .4, "english": .25, "banglish": .25, "code-mixed": .1}
-	if *balanced {
-		for k := range mixture {
-			mixture[k] = .25
+	if *balanced && *mixtureSpec != "" {
+		return fmt.Errorf("-balanced and -mixture cannot be combined")
+	}
+	var mixture map[string]float64
+	switch {
+	case *mixtureSpec == "auto":
+		mixture = nil
+	case *mixtureSpec != "":
+		var err error
+		mixture, err = parseMixture(*mixtureSpec)
+		if err != nil {
+			return err
+		}
+	default:
+		mixture = map[string]float64{"bangla": .4, "english": .25, "banglish": .25, "code-mixed": .1}
+		if *balanced {
+			for k := range mixture {
+				mixture[k] = .25
+			}
 		}
 	}
-	counts, err := corpus.WordCounts(*input, mixture)
+	counts, mixture, err := corpus.WordCounts(*input, mixture)
 	if err != nil {
 		return err
 	}
@@ -62,10 +83,36 @@ func train(f *flag.FlagSet, args []string) error {
 	if err != nil {
 		return err
 	}
-	meta, err := os.Create(*out + ".meta.json")
-	if err != nil {
+	var meta bytes.Buffer
+	if err := writeJSON(&meta, map[string]any{"algorithm": *algorithm, "vocabulary": len(m.Pieces) + tokenizer.PieceOffset, "seed_size": *seed, "em_iterations": *em, "max_piece_runes": *length, "mixture": mixture, "weight_unit": "equal sentence mass; inverse word-count within each sentence", "train_sha256": hash, "model_sha256": modelHash, "go": runtime.Version(), "os": runtime.GOOS, "arch": runtime.GOARCH, "training_seconds": time.Since(started).Seconds()}); err != nil {
 		return err
 	}
-	defer meta.Close()
-	return writeJSON(meta, map[string]any{"algorithm": *algorithm, "vocabulary": len(m.Pieces) + tokenizer.PieceOffset, "seed_size": *seed, "em_iterations": *em, "max_piece_runes": *length, "mixture": mixture, "weight_unit": "equal sentence mass; inverse word-count within each sentence", "train_sha256": hash, "model_sha256": modelHash, "go": runtime.Version(), "os": runtime.GOOS, "arch": runtime.GOARCH, "training_seconds": time.Since(started).Seconds()})
+	return atomicfile.Write(*out+".meta.json", meta.Bytes(), 0644)
+}
+
+func parseMixture(spec string) (map[string]float64, error) {
+	mixture := map[string]float64{}
+	for _, entry := range strings.Split(spec, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		bucket, raw, ok := strings.Cut(entry, "=")
+		bucket = strings.TrimSpace(bucket)
+		if !ok || bucket == "" {
+			return nil, fmt.Errorf("invalid mixture entry %q; expected bucket=weight", entry)
+		}
+		weight, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
+		if err != nil || weight <= 0 || math.IsNaN(weight) || math.IsInf(weight, 0) {
+			return nil, fmt.Errorf("invalid mixture weight for %q", bucket)
+		}
+		if _, seen := mixture[bucket]; seen {
+			return nil, fmt.Errorf("duplicate mixture bucket %q", bucket)
+		}
+		mixture[bucket] = weight
+	}
+	if len(mixture) == 0 {
+		return nil, fmt.Errorf("empty mixture specification")
+	}
+	return mixture, nil
 }
