@@ -215,6 +215,27 @@ func (t *Tokenizer) AppendEncode(dst []int, text string) []int {
 	return t.appendNormalized(dst, Normalize(text), &scratch)
 }
 
+// AppendEncodeLimit appends up to limit IDs of text to dst (limit <= 0 encodes
+// the full text). Output is identical to Encode(text)[:min(len, limit)].
+func (t *Tokenizer) AppendEncodeLimit(dst []int, text string, limit int) []int {
+	if limit <= 0 {
+		return t.AppendEncode(dst, text)
+	}
+	if dst == nil {
+		capHint := min(len(text)/4, limit) + 8
+		dst = make([]int, 0, capHint)
+	}
+	var scratch []viterbiState
+	if t.model.Algorithm != "bpe" {
+		var local [128]viterbiState
+		scratch = local[:]
+	}
+	if ids, ok := t.appendIfNormalizedLimit(dst, text, &scratch, limit); ok {
+		return ids
+	}
+	return t.appendNormalizedLimit(dst, Normalize(text), &scratch, limit)
+}
+
 // appendIfNormalized encodes text only when it is already in Normalize form,
 // skipping a full normalization pass for the common case.
 func (t *Tokenizer) appendIfNormalized(dst []int, s string, scratch *[]viterbiState) ([]int, bool) {
@@ -230,6 +251,31 @@ func (t *Tokenizer) appendIfNormalized(dst []int, s string, scratch *[]viterbiSt
 			return dst, false
 		}
 		ids = t.appendWord(ids, first, w, c, scratch)
+		s = s[min(n+1, len(s)):]
+	}
+	return ids, true
+}
+
+func (t *Tokenizer) appendIfNormalizedLimit(dst []int, s string, scratch *[]viterbiState, limit int) ([]int, bool) {
+	ids, first := dst, len(dst)
+	for len(s) > 0 {
+		n := indexSpace(s)
+		if n == 0 {
+			return dst, false
+		}
+		trailingSpace := n == len(s)-1
+		w := s[:n]
+		c := t.cache.find(w)
+		if c == nil && !alreadyNormalized(w) {
+			return dst, false
+		}
+		ids = t.appendWord(ids, first, w, c, scratch)
+		if len(ids)-first >= limit {
+			return ids[:first+limit], true
+		}
+		if trailingSpace {
+			return dst, false
+		}
 		s = s[min(n+1, len(s)):]
 	}
 	return ids, true
@@ -254,6 +300,19 @@ func (t *Tokenizer) appendNormalized(dst []int, s string, scratch *[]viterbiStat
 	for len(s) > 0 {
 		w, rest, _ := strings.Cut(s, " ")
 		ids = t.appendWord(ids, first, w, t.cache.find(w), scratch)
+		s = rest
+	}
+	return ids
+}
+
+func (t *Tokenizer) appendNormalizedLimit(dst []int, s string, scratch *[]viterbiState, limit int) []int {
+	ids, first := dst, len(dst)
+	for len(s) > 0 {
+		w, rest, _ := strings.Cut(s, " ")
+		ids = t.appendWord(ids, first, w, t.cache.find(w), scratch)
+		if len(ids)-first >= limit {
+			return ids[:first+limit]
+		}
 		s = rest
 	}
 	return ids

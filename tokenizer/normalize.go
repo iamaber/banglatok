@@ -157,6 +157,7 @@ func composes(a, b rune) bool {
 // immediately before it, which composingPairs answers exactly.
 func alreadyNormalized(s string) bool {
 	previous, previousFlags := rune(-1), uint8(nfcBoundaryAfter)
+	nonBoundary := 0
 	for i := 0; i < len(s); {
 		r, width := rune(s[i]), 1
 		if r >= utf8.RuneSelf {
@@ -174,6 +175,14 @@ func alreadyNormalized(s string) bool {
 		if previousFlags&nfcBoundaryAfter == 0 && flags&nfcBoundaryBefore == 0 &&
 			(flags&nfcStarterMaybe == 0 || composes(previous, r)) {
 			return false
+		}
+		if flags&nfcBoundaryBefore != 0 {
+			nonBoundary = 0
+		} else {
+			nonBoundary++
+			if nonBoundary >= 30 {
+				return false
+			}
 		}
 		previous, previousFlags = r, flags
 	}

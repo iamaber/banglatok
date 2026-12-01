@@ -152,8 +152,41 @@ func TestBPEMatchesReference(t *testing.T) {
 					t.Fatalf("%q: %v, want %v", word, got, want)
 				}
 			}
+			n := longBPEThreshold + 1
+			longWords := []string{
+				strings.Repeat("a", n),
+				strings.Repeat("ab", n),
+				strings.Repeat("আমিবাংলা", n),
+				strings.Repeat("abc", n) + "🙂" + strings.Repeat("aa", n),
+			}
+			for _, word := range longWords {
+				if got, want := tok.appendBPE(nil, word), referenceBPE(m, word); !reflect.DeepEqual(got, want) {
+					t.Fatalf("long word len=%d: mismatch", len(word))
+				}
+				if got, want := encodeBPELongDirect(tok, word), referenceBPE(m, word); !reflect.DeepEqual(got, want) {
+					t.Fatalf("direct long BPE len=%d: mismatch", len(word))
+				}
+			}
 		})
 	}
+}
+
+func encodeBPELongDirect(tok *Tokenizer, word string) []int {
+	var ids []int
+	for _, r := range word {
+		if id, ok := tok.character(r); ok {
+			ids = append(ids, PieceOffset+id)
+		} else {
+			var encoded [utf8.UTFMax]byte
+			for _, b := range encoded[:utf8.EncodeRune(encoded[:], r)] {
+				ids = append(ids, ByteOffset+int(b))
+			}
+		}
+	}
+	if len(ids) < 2 {
+		return ids
+	}
+	return tok.appendBPELong(ids, 0, len(ids))
 }
 
 func TestBPEMatchesReferenceWithRepeatedResults(t *testing.T) {
@@ -166,6 +199,14 @@ func TestBPEMatchesReferenceWithRepeatedResults(t *testing.T) {
 	}
 	if got := tok.appendBPE(nil, "abcabc"); !reflect.DeepEqual(got, []int{PieceOffset + 5, PieceOffset + 5}) {
 		t.Fatalf("abcabc: %v", got)
+	}
+	// The long path must finish one rank before a merge it exposes runs.
+	long := "abcabc" + strings.Repeat("x", longBPEThreshold)
+	if got, want := tok.appendBPE(nil, long), referenceBPE(m, long); !reflect.DeepEqual(got, want) {
+		t.Fatalf("long abcabc: %v, want %v", got[:4], want[:4])
+	}
+	if got, want := encodeBPELongDirect(tok, long), referenceBPE(m, long); !reflect.DeepEqual(got, want) {
+		t.Fatalf("direct long abcabc: %v, want %v", got[:4], want[:4])
 	}
 	rng := rand.New(rand.NewSource(3))
 	for range 200 {
@@ -192,7 +233,7 @@ func TestBPEMatchesReferenceWithRepeatedResults(t *testing.T) {
 			t.Fatal(err)
 		}
 		for range 50 {
-			word := make([]byte, 1+rng.Intn(100))
+			word := make([]byte, 1+rng.Intn(2*longBPEThreshold))
 			for i := range word {
 				word[i] = "abc"[rng.Intn(3)]
 			}
@@ -248,7 +289,7 @@ func FuzzEncodeMatchesNormalizeFirst(f *testing.F) {
 	if err != nil {
 		f.Fatal(err)
 	}
-	for _, s := range []string{"", " ", "aaaa abab", "aaaa  abab", "aaaa ", " aaaa", "á ́", "ক া", "কা", "আমি\tআমি", "\xff aaaa", "é aaaa"} {
+	for _, s := range []string{"", " ", "aaaa abab", "aaaa  abab", "aaaa ", " aaaa", "á ́", "ক া", "কা", "আমি\tআমি", "\xff aaaa", "é aaaa", "x" + strings.Repeat("\u09be", 31) + " "} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, text string) {
@@ -256,7 +297,33 @@ func FuzzEncodeMatchesNormalizeFirst(f *testing.F) {
 		if got := tok.Encode(text); !reflect.DeepEqual(got, want) && len(got)+len(want) > 0 {
 			t.Fatalf("%+q: %v, want %v", text, got, want)
 		}
+		for _, limit := range []int{1, 2, 3, 5, 11, 92, math.MaxInt} {
+			expected := want
+			if len(expected) > limit {
+				expected = expected[:limit]
+			}
+			if got := tok.AppendEncodeLimit(nil, text, limit); !reflect.DeepEqual(got, expected) && len(got)+len(expected) > 0 {
+				t.Fatalf("limit=%d %+q: %v, want %v", limit, text, got, expected)
+			}
+		}
 	})
+}
+
+func TestStreamSafeNFCEncodeLimit(t *testing.T) {
+	tok, err := New(Model{Version: 1, Algorithm: "unigram", Normalization: Normalization, Pieces: []Piece{{Text: "a", Score: -1}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	noSpace := "x" + strings.Repeat("\u09be", 31)
+	withSpace := noSpace + " "
+	if Normalize(noSpace) != Normalize(withSpace) {
+		t.Fatalf("Normalize diverged: %d vs %d bytes", len(Normalize(noSpace)), len(Normalize(withSpace)))
+	}
+	full := tok.Encode(withSpace)
+	limited := tok.AppendEncodeLimit(nil, withSpace, 92)
+	if !reflect.DeepEqual(limited, full[:92]) {
+		t.Fatalf("limited != full[:92]: %v != %v", limited, full[:92])
+	}
 }
 
 func TestBundledCacheWordsConcatenate(t *testing.T) {

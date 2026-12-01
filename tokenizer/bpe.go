@@ -6,6 +6,7 @@ import (
 	"io"
 	"math"
 	"math/bits"
+	"slices"
 	"sort"
 	"unicode/utf8"
 )
@@ -154,7 +155,10 @@ func (t *Tokenizer) appendBPE(ids []int, s string) []int {
 	for i := 0; i+1 < len(word); i++ {
 		merges[i] = t.merge(word[i], word[i+1])
 	}
-	for len(word) > 1 {
+	for steps := 0; len(word) > 1; steps++ {
+		if steps == longBPESteps && len(word) > longBPEThreshold && len(word) <= math.MaxInt32 {
+			return t.appendBPELong(ids, start, len(word))
+		}
 		p, ok := bestMerge(merges[:len(word)-1])
 		if !ok {
 			break
@@ -208,6 +212,136 @@ func bestMerge(merges []uint64) (int, bool) {
 		first ^= (key ^ first) & -less
 	}
 	return int(uint32(first)), first>>32 != noMerge>>32
+}
+
+const (
+	longBPEThreshold = 256
+	longBPESteps     = 16
+)
+
+func (t *Tokenizer) appendBPELong(ids []int, start, wordLen int) []int {
+	const deadNode = -2
+	word := ids[start : start+wordLen]
+	n := len(word)
+	prev := make([]int32, n)
+	next := make([]int32, n)
+	h := make([]uint64, 0, n)
+	for i := range n {
+		prev[i] = int32(i - 1)
+		next[i] = int32(i + 1)
+	}
+	next[n-1] = -1
+	for i := 0; i+1 < n; i++ {
+		if m := t.merge(word[i], word[i+1]); m != noMerge {
+			h = append(h, m&^math.MaxUint32|uint64(i))
+		}
+	}
+	bpeHeapInit(h)
+	var batch []uint64
+	var merged []int
+	for len(h) > 0 {
+		// Apply every occurrence of the lowest rank, left to right, before any
+		// pair it creates competes; a new pair never repeats the current rank.
+		rank := h[0] >> 32
+		batch = batch[:0]
+		for len(h) > 0 && h[0]>>32 == rank {
+			var entry uint64
+			h, entry = bpeHeapPop(h)
+			batch = append(batch, entry)
+		}
+		slices.Sort(batch)
+		merged = merged[:0]
+		for _, entry := range batch {
+			pos := int(uint32(entry))
+			if prev[pos] == deadNode {
+				continue
+			}
+			right := int(next[pos])
+			if right < 0 {
+				continue
+			}
+			m := t.merge(word[pos], word[right])
+			if m>>32 != rank {
+				continue
+			}
+			word[pos] = int(uint32(m))
+			after := next[right]
+			next[pos] = after
+			if after >= 0 {
+				prev[after] = int32(pos)
+			}
+			prev[right] = deadNode
+			merged = append(merged, pos)
+		}
+		for _, pos := range merged {
+			if left := int(prev[pos]); left >= 0 {
+				if lm := t.merge(word[left], word[pos]); lm != noMerge {
+					h = bpeHeapPush(h, lm&^math.MaxUint32|uint64(left))
+				}
+			}
+			if after := int(next[pos]); after >= 0 {
+				if rm := t.merge(word[pos], word[after]); rm != noMerge {
+					h = bpeHeapPush(h, rm&^math.MaxUint32|uint64(pos))
+				}
+			}
+		}
+	}
+	out := 0
+	for i := 0; i >= 0; i = int(next[i]) {
+		word[out] = word[i]
+		out++
+	}
+	return ids[:start+out]
+}
+
+func bpeHeapInit(h []uint64) {
+	for i := len(h)/2 - 1; i >= 0; i-- {
+		bpeHeapDown(h, i)
+	}
+}
+
+func bpeHeapPush(h []uint64, v uint64) []uint64 {
+	h = append(h, v)
+	i := len(h) - 1
+	for i > 0 {
+		p := (i - 1) / 2
+		if h[p] <= h[i] {
+			break
+		}
+		h[p], h[i] = h[i], h[p]
+		i = p
+	}
+	return h
+}
+
+func bpeHeapPop(h []uint64) ([]uint64, uint64) {
+	v := h[0]
+	last := len(h) - 1
+	h[0] = h[last]
+	h = h[:last]
+	if len(h) > 0 {
+		bpeHeapDown(h, 0)
+	}
+	return h, v
+}
+
+func bpeHeapDown(h []uint64, i int) {
+	n := len(h)
+	for {
+		left := 2*i + 1
+		if left >= n {
+			return
+		}
+		smallest := left
+		if right := left + 1; right < n && h[right] < h[left] {
+			smallest = right
+		}
+		if h[i] <= h[smallest] {
+			return
+		}
+		h[i], h[smallest] = h[smallest], h[i]
+		i = smallest
+	}
 }
 
 type pairItem struct {
