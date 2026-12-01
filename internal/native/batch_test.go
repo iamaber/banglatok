@@ -60,10 +60,13 @@ func TestEncodeBatchLayouts(t *testing.T) {
 		{MaxLength: 1},
 		{MaxLength: 2, Special: true},
 		{MaxLength: 7, Special: true, Width: -1},
+		{MaxLength: 7, Special: true, Width: -1, LeftPad: true},
 		{MaxLength: 7, Width: 9},
+		{MaxLength: 7, Width: 9, LeftPad: true},
 		{MaxLength: 300, Special: true, Width: 300},
 		{Width: -1},
 		{Special: true, Width: -1},
+		{Special: true, Width: -1, LeftPad: true},
 	}
 	for name, model := range testModels(t) {
 		r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
@@ -87,10 +90,14 @@ func TestEncodeBatchLayouts(t *testing.T) {
 								n = width
 							}
 							got := out[offset : offset+n]
+							pad := 0
+							if layout.Width != 0 && layout.LeftPad {
+								pad = n - len(ids)
+							}
 							for j := range got {
 								id := 0
-								if j < len(ids) {
-									id = ids[j]
+								if j >= pad && j-pad < len(ids) {
+									id = ids[j-pad]
 								}
 								if got[j] != uint32(id) {
 									t.Fatalf("row %d ID %d: %d != %d", i, j, got[j], id)

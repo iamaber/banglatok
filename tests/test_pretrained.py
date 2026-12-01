@@ -77,6 +77,24 @@ class PretrainedTests(unittest.TestCase):
             for _ in range(5):
                 self.assertEqual(list(pool.map(tok.encode, texts)), expected)
 
+    def test_concurrent_vocabulary_initialization(self) -> None:
+        expected_tokens = self.models["bn-bpe-28k"].tokenize("আমি বাংলায় গান গাই।")
+        with Tokenizer.from_pretrained("bn-bpe-28k") as tok:
+
+            def worker(_: int) -> tuple[list[str], int | None, str]:
+                return (
+                    tok.tokenize("আমি বাংলায় গান গাই।"),
+                    tok.token_to_id("আমি"),
+                    tok.id_to_token(36),
+                )
+
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                results = list(pool.map(worker, range(32)))
+            for pieces, ami_id, space in results:
+                self.assertEqual(pieces, expected_tokens)
+                self.assertIsNotNone(ami_id)
+                self.assertEqual(space, " ")
+
     def test_token_strings_and_vocabulary(self) -> None:
         tok = self.models[DEFAULT_MODEL]
         vocab = tok.get_vocab()
@@ -146,6 +164,14 @@ class HuggingFaceExportTests(unittest.TestCase):
                     self.assertEqual(hf.encode(text, add_special_tokens=False).ids, ids)
                     self.assertEqual(hf.decode(ids), normalize(text))
                     self.assertEqual(hf.encode(text).ids, tok(text)["input_ids"])
+                    norm = normalize(text)
+                    hf_enc = hf.encode(norm, add_special_tokens=True)
+                    our_enc = tok(text, return_offsets_mapping=True)
+                    self.assertEqual(our_enc["offset_mapping"], hf_enc.offsets)
+                hf_pair = hf.encode("আমি বাংলা বলি", "ami bangla boli")
+                our_pair = tok("আমি বাংলা বলি", "ami bangla boli", return_offsets_mapping=True)
+                self.assertEqual(our_pair["input_ids"], hf_pair.ids)
+                self.assertEqual(our_pair["offset_mapping"], hf_pair.offsets)
 
     def test_unigram_export_is_rejected(self) -> None:
         demo = files("banglatok").joinpath("data/demo-unigram.json")

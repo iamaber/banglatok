@@ -6,7 +6,16 @@ package main
 #include <stdlib.h>
 
 // Unlike C.malloc, failure returns NULL instead of crashing the process.
-static uint32_t *bntok_alloc_ids(size_t n) { return malloc(n * sizeof(uint32_t)); }
+static uint32_t *bntok_alloc_ids(size_t n) {
+	if (n > SIZE_MAX / sizeof(uint32_t)) {
+		return NULL;
+	}
+	return malloc(n * sizeof(uint32_t));
+}
+
+static char *bntok_alloc_bytes(size_t n) {
+	return malloc(n);
+}
 */
 import "C"
 
@@ -22,10 +31,12 @@ var registry native.Registry
 // Status codes returned by bntok_encode_into in place of an ID count.
 // bntok_encode_batch also returns encodeLengths and encodeTooLarge.
 const (
-	encodeClosed   = -1
-	encodeInvalid  = -2
-	encodeLengths  = -3
-	encodeTooLarge = -4
+	encodeClosed      = -1
+	encodeInvalid     = -2
+	encodeLengths     = -3
+	encodeTooLarge    = -4
+	decodeInvalidID   = -5
+	decodeInvalidUTF8 = -6
 )
 
 // bntok_encode_into encodes one UTF-8 text into a caller-owned uint32 buffer.
@@ -64,7 +75,12 @@ func bntok_encode_batch(handle C.ulonglong, data *C.char, length C.int, lengths 
 	*allocated = nil
 	text := unsafe.String((*byte)(unsafe.Pointer(data)), int(length))
 	rows := unsafe.Slice((*uint32)(unsafe.Pointer(lengths)), int(count))
-	layout := native.Layout{MaxLength: int(maxLength), Special: special != 0, Width: int(width)}
+	layout := native.Layout{
+		MaxLength: int(maxLength),
+		Special:   special&1 != 0,
+		LeftPad:   special&2 != 0,
+		Width:     int(width),
+	}
 	batch, err := registry.EncodeBatch(uint64(handle), text, rows, int(threads), layout)
 	switch {
 	case errors.Is(err, native.ErrBatchLengths):
@@ -86,6 +102,62 @@ func bntok_encode_batch(handle C.ulonglong, data *C.char, length C.int, lengths 
 		*allocated = out
 	}
 	batch.Write(unsafe.Slice((*uint32)(unsafe.Pointer(out)), size), rows)
+	return C.longlong(size)
+}
+
+//export bntok_count_batch
+func bntok_count_batch(handle C.ulonglong, data *C.char, length C.int, lengths *C.uint32_t, count C.int, threads C.int) C.longlong {
+	if length < 0 || count < 0 || (data == nil && length != 0) || (lengths == nil && count != 0) {
+		return encodeInvalid
+	}
+	text := unsafe.String((*byte)(unsafe.Pointer(data)), int(length))
+	rows := unsafe.Slice((*uint32)(unsafe.Pointer(lengths)), int(count))
+	err := registry.CountBatch(uint64(handle), text, rows, int(threads))
+	switch {
+	case errors.Is(err, native.ErrBatchLengths):
+		return encodeLengths
+	case err != nil:
+		return encodeClosed
+	}
+	return 0
+}
+
+//export bntok_decode_batch
+func bntok_decode_batch(handle C.ulonglong, ids *C.uint32_t, totalIDs C.int, lengths *C.uint32_t, count C.int,
+	skipSpecial C.int, threads C.int, out *C.char, capacity C.int, allocated **C.char) C.longlong {
+	if totalIDs < 0 || count < 0 || capacity < 0 || allocated == nil ||
+		(ids == nil && totalIDs != 0) || (lengths == nil && count != 0) || (out == nil && capacity != 0) {
+		return encodeInvalid
+	}
+	*allocated = nil
+	flat := unsafe.Slice((*uint32)(unsafe.Pointer(ids)), int(totalIDs))
+	rows := unsafe.Slice((*uint32)(unsafe.Pointer(lengths)), int(count))
+	batch, err := registry.DecodeBatch(uint64(handle), flat, rows, skipSpecial != 0, int(threads))
+	if err != nil {
+		invalidID, invalidUTF8 := native.ClassifyDecodeError(err)
+		switch {
+		case errors.Is(err, native.ErrBatchLengths):
+			return encodeLengths
+		case errors.Is(err, native.ErrBatchSize):
+			return encodeTooLarge
+		case invalidID:
+			return decodeInvalidID
+		case invalidUTF8:
+			return decodeInvalidUTF8
+		default:
+			return encodeClosed
+		}
+	}
+	size := batch.Size()
+	if size > int(capacity) {
+		out = C.bntok_alloc_bytes(C.size_t(size))
+		if out == nil {
+			batch.Release()
+			return encodeTooLarge
+		}
+		*allocated = out
+	}
+	batch.Write(unsafe.Slice((*byte)(unsafe.Pointer(out)), size), rows)
 	return C.longlong(size)
 }
 

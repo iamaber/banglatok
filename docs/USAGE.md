@@ -67,7 +67,7 @@ tok.decode(ids)                              # 'আমি বাংলায় 
 tok.tokenize("আমি বাংলায় গান গাই।")           # ['আমি', ' বাংলায়', ' গান', ' গাই', '।']
 ```
 
-Load a tokenizer once and reuse it; loading takes a fraction of a second, and bundled models read a precomputed binary sidecar instead of parsing JSON. `with Tokenizer.from_pretrained() as tok:` releases the native model at the end of the block; otherwise it is released when the object is garbage-collected.
+Load a tokenizer once and reuse it; loading takes a fraction of a second, and bundled models read a precomputed binary sidecar, after checking that it matches the JSON model, instead of parsing JSON. `with Tokenizer.from_pretrained() as tok:` releases the native model at the end of the block; otherwise it is released when the object is garbage-collected.
 
 ## Choosing a model
 
@@ -131,9 +131,9 @@ from banglatok import BOS_ID, EOS_ID
 tok.decode([BOS_ID, 4400, EOS_ID], skip_special_tokens=True)   # 'ami'
 ```
 
-### Decoding cost
+### Decoding
 
-`decode` materializes its argument with `list(ids)` and checks each element, and `decode_batch` decodes rows one at a time. Unlike `encode_batch`, there is no batched native decode. Pass a concrete sequence of integers for large batches rather than a lazy iterator.
+`decode` and `decode_batch` use a binary native interface without JSON round-tripping. `decode_batch` accepts `num_threads` just like `encode_batch` and decodes large batches in parallel. Pass concrete sequences of integers for best performance.
 
 ## Tokens and the vocabulary
 
@@ -164,11 +164,14 @@ batch["attention_mask"]     # [[1, 1, 1, 1, 1], [1, 1, 1, 0, 0]]
 
 | Argument | Effect |
 |---|---|
+| `text_pair=None` | Optional second text or sequence of texts, formatted as `<s> A </s> </s> B </s>` |
 | `add_special_tokens=True` | Wrap in `<s>` … `</s>` |
-| `max_length=None` | Truncate to this many IDs, keeping both control tokens |
+| `max_length=None` | Truncate to this many IDs, keeping all control tokens (longest-first for pairs) |
 | `padding=False` | `True` or `"longest"` pads to the longest sequence; `"max_length"` pads to `max_length` |
+| `padding_side="right"` | Pad on `"right"` (default) or `"left"` (for decoder-only batched generation) |
 | `num_threads=None` | Native worker limit, as for `encode_batch` (see [Threads and processes](#threads-and-processes)) |
-| `return_tensors=None` | `"np"` returns 2-D `int64` NumPy arrays instead of lists |
+| `return_tensors=None` | `"np"` returns `int64` NumPy arrays instead of lists |
+| `return_offsets_mapping=False` | Include `"offset_mapping"` with `(start, end)` character spans in normalized text |
 
 A single string returns flat lists; a list of strings returns nested lists. Convert with `torch.tensor(batch["input_ids"])`, or skip the lists with `return_tensors="np"` (needs NumPy, which banglatok does not install; unequal lengths need `padding`):
 
@@ -177,6 +180,8 @@ batch = tok(texts, max_length=128, padding=True, return_tensors="np")
 batch["input_ids"].shape    # (len(texts), longest sequence)
 input_ids = torch.from_numpy(batch["input_ids"])
 ```
+
+Offsets index the *normalized* text, `normalize(text)`, not the string you passed. Normalization applies NFC and collapses and trims whitespace, so offsets differ from input positions whenever it changes the text: for `"আমি   বাংলা"` the fused token `" বাংলা"` spans `(3, 9)` of `"আমি বাংলা"`, while `বাংলা` sits at `(6, 11)` in the input. To align spans with the original string, for example for NER labels, label `normalize(text)` instead.
 
 ## Hugging Face
 
@@ -407,12 +412,12 @@ Everything is importable from `banglatok`.
 | Member | Description |
 |---|---|
 | `Tokenizer.from_pretrained(name="bn-bpe-58k")` | Load a bundled model, offline |
-| `Tokenizer(path)` | Load a JSON model file |
+| `Tokenizer(path)` | Load a JSON or compiled `.bntok` model file |
 | `encode(text)` / `encode_batch(texts, num_threads=None)` | Token IDs, without control tokens |
-| `decode(ids, skip_special_tokens=False)` / `decode_batch(batch, skip_special_tokens=False)` | Normalized text |
-| `count_tokens(text)` | `len(encode(text))`, without building the list |
+| `decode(ids, skip_special_tokens=False)` / `decode_batch(batch, skip_special_tokens=False, num_threads=None)` | Normalized text (native binary path) |
+| `count_tokens(text)` / `count_tokens_batch(texts, num_threads=None)` | `len(encode(text))`, without building ID lists |
 | `tokenize(text)` | Token strings |
-| `tok(texts, add_special_tokens=True, max_length=None, padding=False, num_threads=None, return_tensors=None)` | `{"input_ids", "attention_mask"}` as lists, or NumPy arrays with `"np"` |
+| `tok(texts, text_pair=None, add_special_tokens=True, max_length=None, padding=False, padding_side="right", num_threads=None, return_tensors=None, return_offsets_mapping=False)` | `{"input_ids", "attention_mask"}` (plus `"offset_mapping"` when requested) as lists or NumPy arrays |
 | `id_to_token(id)`, `token_to_id(token)`, `get_vocab()` | Vocabulary lookups |
 | `vocab_size`, `algorithm`, `closed` | Properties |
 | `save_huggingface(directory)` | Write a Hugging Face tokenizer with identical IDs (BPE models) |

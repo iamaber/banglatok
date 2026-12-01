@@ -393,6 +393,75 @@ func (t *Tokenizer) Decode(ids []int) (string, error) {
 	return b.String(), nil
 }
 
+// ErrInvalidTokenID indicates a reserved or out-of-range token ID during decode.
+var ErrInvalidTokenID = fmt.Errorf("invalid or reserved token ID")
+
+// ErrInvalidUTF8 indicates a decoded byte sequence is not valid UTF-8.
+var ErrInvalidUTF8 = fmt.Errorf("token sequence is not valid UTF-8")
+
+// ErrDecodeSize indicates a decoded sequence exceeds the caller's byte budget.
+var ErrDecodeSize = fmt.Errorf("decoded batch is too large")
+
+// DecodedLen computes the exact UTF-8 byte length of ids without allocating,
+// returning ErrDecodeSize early if it would exceed limit.
+func (t *Tokenizer) DecodedLen(ids []uint32, skipSpecial bool, limit int) (int, error) {
+	total := 0
+	base := uint32(PieceOffset + len(t.model.Pieces))
+	vocab := uint32(t.VocabSize())
+	for _, id := range ids {
+		if skipSpecial && id < ByteOffset {
+			continue
+		}
+		add := 0
+		if id >= base && id < vocab {
+			add = 1
+			id = uint32(t.model.SpaceFusion[id-base])
+		}
+		switch {
+		case id >= ByteOffset && id < PieceOffset:
+			add++
+		case id >= PieceOffset && id < base:
+			add += len(t.model.Pieces[id-PieceOffset].Text)
+		default:
+			return 0, fmt.Errorf("%w %d", ErrInvalidTokenID, id)
+		}
+		if add > limit-total {
+			return 0, ErrDecodeSize
+		}
+		total += add
+	}
+	return total, nil
+}
+
+// AppendDecode appends decoded UTF-8 bytes for uint32 token IDs to dst.
+// Reserved control IDs (< ByteOffset) are skipped when skipSpecial is true.
+func (t *Tokenizer) AppendDecode(dst []byte, ids []uint32, skipSpecial bool) ([]byte, error) {
+	start := len(dst)
+	base := uint32(PieceOffset + len(t.model.Pieces))
+	vocab := uint32(t.VocabSize())
+	for _, id := range ids {
+		if skipSpecial && id < ByteOffset {
+			continue
+		}
+		if id >= base && id < vocab {
+			dst = append(dst, ' ')
+			id = uint32(t.model.SpaceFusion[id-base])
+		}
+		switch {
+		case id >= ByteOffset && id < PieceOffset:
+			dst = append(dst, byte(id-ByteOffset))
+		case id >= PieceOffset && id < base:
+			dst = append(dst, t.model.Pieces[id-PieceOffset].Text...)
+		default:
+			return dst[:start], fmt.Errorf("%w %d", ErrInvalidTokenID, id)
+		}
+	}
+	if !utf8.Valid(dst[start:]) {
+		return dst[:start], ErrInvalidUTF8
+	}
+	return dst, nil
+}
+
 func (t *Tokenizer) VocabSize() int {
 	return PieceOffset + len(t.model.Pieces) + len(t.model.SpaceFusion)
 }
