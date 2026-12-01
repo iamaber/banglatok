@@ -217,6 +217,8 @@ $ echo "ami bangla boli" | banglatok --ids
 $ banglatok --json "ami valo"
 {"ids": [4400, 32062], "tokens": ["ami", " valo"]}
 $ banglatok --count --model bn-bpe-28k < lines.txt    # one count per input line
+$ echo "4400 33899 34413" | banglatok --decode
+ami bangla boli
 $ banglatok --list-models
 bn-bpe-28k
 bn-bpe-58k

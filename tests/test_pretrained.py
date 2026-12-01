@@ -4,8 +4,12 @@ import contextlib
 import importlib.util
 import io
 import json
+import subprocess
+import sys
 import tempfile
+import threading
 import unittest
+import unittest.mock
 from concurrent.futures import ThreadPoolExecutor
 from importlib.resources import as_file, files
 from pathlib import Path
@@ -192,9 +196,86 @@ class CommandLineTests(unittest.TestCase):
             ids = tok.encode("আমি বাংলা বলি")
         self.assertEqual(self.run_cli("--count", "আমি", "বাংলা", "বলি"), f"{len(ids)}\n")
         self.assertEqual(self.run_cli("--ids", "আমি বাংলা বলি"), " ".join(map(str, ids)) + "\n")
+        self.assertEqual(
+            self.run_cli("--decode", " ".join(map(str, ids))),
+            "আমি বাংলা বলি\n",
+        )
+        self.assertEqual(
+            self.run_cli(
+                "--decode",
+                "--skip-special-tokens",
+                f"{BOS_ID} {' '.join(map(str, ids))} {EOS_ID}",
+            ),
+            "আমি বাংলা বলি\n",
+        )
         record = json.loads(self.run_cli("--json", "-m", "bn-bpe-28k", "ami"))
         self.assertEqual("".join(record["tokens"]), "ami")
         self.assertEqual(self.run_cli("--list-models"), "bn-bpe-28k\nbn-bpe-58k\n")
+        lines = ["আমি বাংলা বলি", "ami bangla boli"]
+        stdin_text = "\n".join(lines) + "\n"
+        out = io.StringIO()
+        with (
+            contextlib.redirect_stdout(out),
+            unittest.mock.patch("sys.stdin", io.StringIO(stdin_text)),
+        ):
+            self.assertEqual(main(["--count"]), 0)
+        self.assertEqual(out.getvalue(), "".join(self.run_cli("--count", line) for line in lines))
+        for invalid_id in ("notanint", "-1", str(BOS_ID)):
+            with self.subTest(invalid_id=invalid_id):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.assertEqual(main(["--decode", invalid_id]), 2)
+                self.assertIn("banglatok: cannot decode:", err.getvalue())
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            main(["--skip-special-tokens", "আমি"])
+
+    def test_stdin_answers_each_line_before_eof(self) -> None:
+        lines = ["আমি বাংলা বলি", "ami bangla boli"]
+        with subprocess.Popen(
+            [sys.executable, "-m", "banglatok", "--count"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            encoding="utf-8",
+        ) as proc:
+            assert proc.stdin is not None and proc.stdout is not None
+            timer = threading.Timer(60, proc.kill)
+            timer.start()
+            try:
+                for line in lines:
+                    proc.stdin.write(line + "\r\n")
+                    proc.stdin.flush()
+                    self.assertEqual(proc.stdout.readline(), self.run_cli("--count", line))
+                proc.stdin.close()
+                self.assertEqual(proc.wait(), 0)
+            finally:
+                timer.cancel()
+
+    def test_stdin_cr_lines_and_partial_decode_error(self) -> None:
+        # CR-only records and split CRLF sequences match universal newlines.
+        cr_res = subprocess.run(
+            [sys.executable, "-m", "banglatok", "--ids"],
+            input=b"ami\rvalo\r",
+            capture_output=True,
+            check=True,
+        )
+        with Tokenizer.from_pretrained() as tok:
+            want_ids = (
+                f"{' '.join(map(str, tok.encode('ami')))}\n"
+                f"{' '.join(map(str, tok.encode('valo')))}\n"
+            )
+            ami_id = tok.encode("ami")[0]
+        self.assertEqual(cr_res.stdout.decode("utf-8"), want_ids)
+        # Valid lines preceding a bad line in the same chunk are emitted before failing.
+        for bad_line in ("notanint", "0"):
+            with self.subTest(bad_line=bad_line):
+                dec = subprocess.run(
+                    [sys.executable, "-m", "banglatok", "--decode"],
+                    input=f"{ami_id}\n{bad_line}\n".encode(),
+                    capture_output=True,
+                )
+                self.assertEqual(dec.returncode, 2)
+                self.assertEqual(dec.stdout.decode("utf-8"), "ami\n")
+                self.assertIn("banglatok: cannot decode:", dec.stderr.decode("utf-8"))
 
 
 if __name__ == "__main__":
