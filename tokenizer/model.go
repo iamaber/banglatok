@@ -8,6 +8,8 @@ import (
 	"os"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/iamaber/banglatok/internal/atomicfile"
 )
 
 // IDs 0..3 are reserved; 4..259 are literal UTF-8 bytes, never text aliases.
@@ -121,11 +123,18 @@ func newOwned(m Model) (*Tokenizer, error) {
 	return t, nil
 }
 
-// Load reads a JSON model. A compiled sidecar (see CompiledPath) replaces
-// parsing and cache segmentation when it matches the JSON bytes exactly.
+// Load reads a JSON model or a standalone compiled .bntok model, detecting
+// the format by magic bytes. For JSON models, a compiled sidecar (see
+// CompiledPath) replaces parsing and cache segmentation when it matches the JSON
+// bytes exactly.
 func Load(path string) (*Tokenizer, error) {
-	if t, err := loadSidecar(path); err == nil {
-		return t, nil
+	if hasCompiledMagic(path) {
+		return loadCompiledFile(path)
+	}
+	if CompiledPath(path) != path {
+		if t, err := loadSidecar(path); err == nil {
+			return t, nil
+		}
 	}
 	source, err := os.ReadFile(path)
 	if err != nil {
@@ -181,7 +190,7 @@ func (m Model) Save(path string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, b, 0644)
+	return atomicfile.Write(path, b, 0644)
 }
 
 // Encode returns deterministic IDs. Version 2 can fuse a space with the first

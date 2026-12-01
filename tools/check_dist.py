@@ -59,6 +59,7 @@ def check(directory: Path, version: str) -> None:
             "tokenizer/model.go",
             "cmd/bntok-shared/main.go",
             "cmd/bntok-shared/default.pgo",
+            "internal/atomicfile/atomicfile.go",
             "internal/native/native.go",
             *(f"src/{NAME}/{name}" for name in PACKAGE_DATA),
             *NOTICES,
