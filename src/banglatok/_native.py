@@ -24,6 +24,9 @@ class Response(TypedDict, total=False):
     handle: int
     vocabulary: int
     algorithm: str
+    version: int
+    pre_tokenizer: str
+    stage1_merges: int
     pieces: list[str]
     space_fusion: list[int]
     merges: list[Merge]
@@ -222,6 +225,9 @@ class NativeHandle:
         self._handle_arg = ctypes.c_ulonglong(self._handle)
         self.vocab_size = response["vocabulary"]
         self.algorithm = response.get("algorithm", "")
+        self.version = response.get("version", 1)
+        self.pre_tokenizer = response.get("pre_tokenizer", "")
+        self.stage1_merges = response.get("stage1_merges", 0)
         self._encode_into = self._lib.bntok_encode_into
         self._encode_batch = self._lib.bntok_encode_batch
         self._count_batch = self._lib.bntok_count_batch

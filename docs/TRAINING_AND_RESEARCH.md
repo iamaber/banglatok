@@ -1,10 +1,10 @@
 # Training and the model format
 
-The banglatok Python wheel is an inference library with two bundled pretrained models (see [MODELS.md](MODELS.md)). For installation and using the package, start with the [user guide](USAGE.md); uv is recommended and pip is supported. Training tokenizers and preparing corpora use the Go `bntok` command from a repository clone, not Python API methods. Raw corpora are not bundled.
+The Python wheel bundles two pretrained [models](MODELS.md) for tokenization. See the [user guide](USAGE.md) to install and use the package. To train tokenizers or prepare corpora, run the Go `bntok` command from a repository clone. The wheel does not include raw corpora.
 
 ## Train without downloading a corpus
 
-The eight records in [examples/training-records.jsonl](../examples/training-records.jsonl) are manually authored smoke data under the software license. They cover the four explicit language buckets; do not use the resulting model to claim trained quality.
+[The example corpus](../examples/training-records.jsonl) contains eight hand-written records under the software license. It covers all four language buckets. Use it to check that training works, not to measure tokenizer quality.
 
 ```sh
 go run ./cmd/bntok train -algorithm bpe -vocab 384 \
@@ -12,7 +12,7 @@ go run ./cmd/bntok train -algorithm bpe -vocab 384 \
 banglatok -m models/toy-bpe.json --json 'আমি বাংলা বলি। ami bangla boli. meetingটা কখন?'
 ```
 
-For your own corpus, use one JSON object per line with `text`, `bucket`, `group`, `source` and `split`. Buckets default to `bangla`, `english`, `banglish`, and `code-mixed` with sentence-weight contributions of 40/25/25/10 (`-balanced` uses 25/25/25/25); pass `-mixture auto` for equal weights across whatever buckets appear in your JSONL, or `-mixture b1=w1,b2=w2` for custom bucket weights. Training rows use `split: "train"`. Attribution should be retained for external content. Preserve related forms and duplicates within one group, and keep development/test groups out of training.
+Use one JSON object per line with `text`, `bucket`, `group`, `source` and `split`. The default sentence weights are 40% Bangla, 25% English, 25% Banglish and 10% code-mixed. `-balanced` assigns 25% to each of those buckets. Use `-mixture auto` to weight the buckets in your input equally or `-mixture b1=w1,b2=w2` to set your own weights. Set `split: "train"` for training records and retain attribution for external sources. Keep related forms and duplicates in the same group. Keep development and test groups out of training.
 
 ## Reproduce the original corpus
 
@@ -29,18 +29,23 @@ bin/bntok evaluate -model models/unigram-32000.json
 make matrix
 ```
 
-A fresh clone does not contain the datasets or trained vocabularies. In restricted environments, `BNTOK_GO` selects a local Go executable, while `GOCACHE`/`GOMODCACHE` can select writable caches.
+A fresh clone does not contain the downloaded datasets or the vocabularies produced by these commands. Set `BNTOK_GO` to select a local Go executable. Set `GOCACHE` and `GOMODCACHE` if you need writable cache directories.
 
-To add the space-fusion layer and compiled `.bntok` sidecar that the bundled models use, run `bntok fuse` and `bntok compile` (or `benchmarks/build_fused_model.py` as in [MODELS.md](MODELS.md#how-they-were-built)). Both select the same fused IDs and keep every base model field, but they format JSON differently, so their model files, and the hashes in their provenance files, differ; the bundled models were built with the Python script.
+To train a version 3 BPE model, pass `-pretok unicode-v1` or `-pretok leadspace`. Set `-stage1-vocab` for two-stage SuperBPE. The bundled `0.6.0` models use `unicode-v1` to separate scripts, digits and punctuation. They use native leading spaces, restrict second-stage merges to words and cache the 64,000 most frequent non-piece chunks. For example:
 
 ```sh
-bin/bntok fuse -base models/bpe-32000.json -training data/processed/train.jsonl -budget 57925 -out models/fused.json
-bin/bntok compile models/fused.json
+bin/bntok train -algorithm bpe -pretok unicode-v1 \
+  -stage1-vocab 50000 -vocab 57925 -max-piece-runes 13 \
+  -stage2-max-piece-runes 24 -stage2-word-only \
+  -input data/processed/train.jsonl -out models/bn-v3-58k.json
+bin/bntok compile models/bn-v3-58k.json
 ```
+
+Legacy Version 2 space-fused models are still supported via `bntok fuse` and `bntok compile`.
 
 ## Model contract
 
-Models are versioned JSON with `version`, `algorithm`, `normalization`, learned `pieces`, and BPE merge information where applicable. The supported normalization is `nfc-whitespace-v1`. Piece scores must be finite and nonpositive. Version 2 BPE may include `space_fusion` and training-word caches. Training writes a `.meta.json` sidecar with parameters, corpus/model hashes, toolchain and duration.
+Models are JSON objects with `version`, `algorithm`, `normalization` and learned `pieces`. BPE models also store merge information. The supported normalization is `nfc-whitespace-v1`. Piece scores must be finite and nonpositive. Version 2 BPE may store `space_fusion` and training-word caches. Version 3 BPE stores `pre_tokenizer`, which is either `leadspace` or `unicode-v1`, along with leading-space pieces and chunk caches. Two-stage models also store `stage1_merges`. Decoding removes the initial space. Training writes a `.meta.json` file with the parameters, corpus and model hashes, toolchain and duration.
 
 NFC and whitespace collapse/trim preserve case, Bengali marks, ZWJ/ZWNJ, punctuation, digits, emoji and spelling. Invalid UTF-8 on the Go side becomes U+FFFD; Python rejects invalid surrogate strings. ID positions `0..3` are reserved for encoder controls and are not emitted or accepted as ordinary decoded text. IDs `4..259` encode raw UTF-8 bytes, learned pieces start at `260`, and version-2 fused IDs follow the base vocabulary. Literal text such as `<unk>`, `▁` or `<0x20>` is never interpreted as an instruction.
 

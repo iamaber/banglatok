@@ -1,6 +1,6 @@
 # Contributing
 
-Small, reproducible changes are welcome. Discuss API changes in an issue first. Keep tokenizer behavior, model formats and benchmark claims explicit; a speed improvement must preserve IDs unless a new model version is deliberate.
+Discuss API changes in an issue before submitting a pull request. Explain any changes to tokenizer behavior, model formats or benchmark claims. Keep token IDs unchanged when improving speed, unless you are releasing a new model version.
 
 ## Development
 
@@ -29,7 +29,7 @@ Format changed Go files with `gofmt`. Prefer the standard library and the existi
 
 ## Package changes
 
-Follow [docs/RELEASING.md](docs/RELEASING.md) to build from a source archive, inspect package contents and test installed wheels. Do not add corpora, private text, credentials or research checkpoints to distributions. The only bundled models are the documented ones in `src/banglatok/pretrained/` (see [docs/MODELS.md](docs/MODELS.md)). Performance changes must keep their IDs byte-for-byte identical; `go test ./tokenizer -bench Validation` with `BNTOK_MODEL`/`BNTOK_CORPUS` measures the native path.
+Follow [the release procedure](docs/RELEASING.md) to build from a source archive, inspect package contents and test installed wheels. Do not add corpora, private text, credentials or research checkpoints to distributions. Bundle only the [documented models](docs/MODELS.md) in `src/banglatok/pretrained/`. Keep their token IDs byte-for-byte identical when improving performance. Set `BNTOK_MODEL` and `BNTOK_CORPUS` and run `go test ./tokenizer -bench Validation` to measure the native implementation.
 
 ## Pull requests
 

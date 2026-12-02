@@ -176,3 +176,148 @@ func WordCounts(path string, mixture map[string]float64) (map[string]float64, ma
 	}
 	return counts, mixture, nil
 }
+
+// PreTokenCounts is the Version 3 counterpart to WordCounts: it partitions each
+// normalized sentence with preTokenizer, attaches leading spaces, applies the
+// same sentence-equal bucket weighting, and also returns raw chunk frequencies
+// for selecting CacheWords.
+func PreTokenCounts(path, preTokenizer string, mixture map[string]float64) (map[string]float64, map[string]int, map[string]float64, error) {
+	if !tokenizer.ValidPreTokenizer(preTokenizer) {
+		return nil, nil, nil, fmt.Errorf("unknown pre-tokenizer %q", preTokenizer)
+	}
+	perBucket := map[string]map[string]float64{}
+	rawCounts := map[string]int{}
+	sentences := map[string]int{}
+	var chunks []string
+	err := Read(path, func(r Record) error {
+		if r.Split != "train" {
+			return fmt.Errorf("refusing to fit on split %q", r.Split)
+		}
+		if perBucket[r.Bucket] == nil {
+			perBucket[r.Bucket] = map[string]float64{}
+		}
+		norm := tokenizer.Normalize(r.Text)
+		if norm == "" {
+			return nil
+		}
+		chunks = chunks[:0]
+		tokenizer.PreTokenize(preTokenizer, norm, func(hasSpace bool, tok string) {
+			if hasSpace {
+				chunks = append(chunks, " "+tok)
+			} else {
+				chunks = append(chunks, tok)
+			}
+		})
+		if len(chunks) == 0 {
+			return nil
+		}
+		sentences[r.Bucket]++
+		inv := 1 / float64(len(chunks))
+		for _, c := range chunks {
+			if len(c) <= 1024 {
+				rawCounts[c]++
+			}
+			if utf8.RuneCountInString(c) <= 64 {
+				perBucket[r.Bucket][c] += inv
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	counts := map[string]float64{}
+	if len(mixture) == 0 {
+		if len(sentences) == 0 {
+			return nil, nil, nil, fmt.Errorf("empty training corpus")
+		}
+		mixture = make(map[string]float64, len(sentences))
+		weight := 1.0 / float64(len(sentences))
+		for bucket := range sentences {
+			mixture[bucket] = weight
+		}
+	}
+	buckets := make([]string, 0, len(mixture))
+	for bucket := range mixture {
+		buckets = append(buckets, bucket)
+	}
+	sort.Strings(buckets)
+	for _, bucket := range buckets {
+		weight := mixture[bucket]
+		if weight <= 0 || math.IsNaN(weight) || math.IsInf(weight, 0) {
+			return nil, nil, nil, fmt.Errorf("nonpositive mixture weight")
+		}
+		if sentences[bucket] == 0 {
+			return nil, nil, nil, fmt.Errorf("missing required bucket %s", bucket)
+		}
+		for w, n := range perBucket[bucket] {
+			counts[w] += n * weight * 1e6 / float64(sentences[bucket])
+		}
+	}
+	return counts, rawCounts, mixture, nil
+}
+
+// WeightedStage1Sequences encodes each training record with stage1 and splits
+// long sequences into windows of at most maxWindow tokens (breaking at any byte
+// fallback token), preserving the bucket mixture weights for Stage-2 SuperBPE.
+func WeightedStage1Sequences(path string, stage1 *tokenizer.Tokenizer, mixture map[string]float64, maxWindow int) ([]tokenizer.WeightedTokens, error) {
+	if maxWindow < 2 {
+		maxWindow = 64
+	}
+	bucketCounts := map[string]int{}
+	err := Read(path, func(r Record) error {
+		if r.Split != "train" {
+			return fmt.Errorf("refusing to fit on split %q", r.Split)
+		}
+		if tokenizer.Normalize(r.Text) != "" {
+			bucketCounts[r.Bucket]++
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	var out []tokenizer.WeightedTokens
+	var buf []int
+	err = Read(path, func(r Record) error {
+		weight, ok := mixture[r.Bucket]
+		if !ok || weight <= 0 || bucketCounts[r.Bucket] == 0 {
+			return nil
+		}
+		norm := tokenizer.Normalize(r.Text)
+		if norm == "" {
+			return nil
+		}
+		buf = stage1.AppendEncode(buf[:0], norm)
+		if len(buf) < 2 {
+			return nil
+		}
+		w := weight * 1e6 / float64(bucketCounts[r.Bucket]) / float64(len(buf))
+		var seg []int
+		flush := func() {
+			if len(seg) >= 2 {
+				out = append(out, tokenizer.WeightedTokens{
+					IDs:    append([]int(nil), seg...),
+					Weight: w,
+				})
+			}
+			seg = seg[:0]
+		}
+		for _, id := range buf {
+			if id < tokenizer.PieceOffset {
+				flush()
+				continue
+			}
+			seg = append(seg, id-tokenizer.PieceOffset)
+			if len(seg) >= maxWindow {
+				flush()
+			}
+		}
+		flush()
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}

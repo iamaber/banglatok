@@ -79,6 +79,10 @@ func compile(source []byte) ([]byte, error) {
 	for _, end := range ends {
 		u32(int(end))
 	}
+	if m.Version == 3 {
+		str(m.PreTokenizer)
+		u32(m.Stage1Merges)
+	}
 	sourceSum, payloadSum := sha256.Sum256(source), sha256.Sum256(p)
 	b := make([]byte, 0, compiledHeader+len(p))
 	b = append(b, compiledMagic...)
@@ -229,6 +233,10 @@ func decodeCompiled(payload []byte) (*Tokenizer, error) {
 	}
 	ids := r.u32s()
 	ends := r.u32s()
+	if m.Version == 3 {
+		m.PreTokenizer = r.str()
+		m.Stage1Merges = int(r.u32())
+	}
 	if r.bad || len(r.data) != 0 {
 		return nil, fmt.Errorf("malformed compiled model")
 	}
@@ -269,7 +277,12 @@ func decodeCompiled(payload []byte) (*Tokenizer, error) {
 	step := max(1, len(words)/256)
 	for i := range words {
 		if i%step == 0 {
-			got := t.Encode(words[i])
+			var got []int
+			if m.Version == 3 {
+				got = t.appendBPEChunk(nil, words[i])
+			} else {
+				got = t.Encode(words[i])
+			}
 			want := ids[start:ends[i]]
 			if len(got) != len(want) {
 				return nil, fmt.Errorf("compiled cache disagrees with encoder")

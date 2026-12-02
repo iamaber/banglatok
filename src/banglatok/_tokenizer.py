@@ -126,12 +126,15 @@ def _sequence_offsets(
     tokens: list[str],
     base: int,
     fusion: list[int],
+    *,
+    strip_leading_space: bool = False,
 ) -> list[tuple[int, int]]:
     offsets: list[tuple[int, int]] = []
     pos = 0
     pending_count = 0
     pending_expected = 0
     pending_space_start: int | None = None
+    first_text_seen = False
 
     def flush_pending() -> None:
         nonlocal pos, pending_count, pending_expected, pending_space_start
@@ -146,13 +149,19 @@ def _sequence_offsets(
             pending_count = 0
             pending_expected = 0
 
-    for token_id in ids:
+    for idx, token_id in enumerate(ids):
         if token_id < _BYTE_OFFSET:
             flush_pending()
             offsets.append((0, 0))
             continue
         if token_id < _PIECE_OFFSET:
             byte = token_id - _BYTE_OFFSET
+            if not first_text_seen:
+                first_text_seen = True
+                if strip_leading_space and byte == 0x20:
+                    has_next = any(tid >= _BYTE_OFFSET for tid in ids[idx + 1 :])
+                    offsets.append((0, 1) if has_next else (0, 0))
+                    continue
             if byte < 0x80:
                 flush_pending()
                 offsets.append((pos, pos + 1))
@@ -170,10 +179,20 @@ def _sequence_offsets(
             continue
         flush_pending()
         if token_id < base:
-            span = len(tokens[token_id])
+            tok_text = tokens[token_id]
+            span = len(tok_text)
+            if not first_text_seen and span > 0:
+                first_text_seen = True
+                if strip_leading_space and tok_text[0] == " ":
+                    span -= 1
+                    if span == 0:
+                        has_next = any(tid >= _BYTE_OFFSET for tid in ids[idx + 1 :])
+                        offsets.append((0, 1) if has_next else (0, 0))
+                        continue
             offsets.append((pos, pos + span))
             pos += span
             continue
+        first_text_seen = True
         fused_base = fusion[token_id - base]
         if fused_base >= _PIECE_OFFSET:
             span = len(tokens[token_id])
@@ -388,7 +407,14 @@ class Tokenizer:
         if self.algorithm != "bpe":
             raise ValueError("Hugging Face export supports BPE models only")
         _, fusion = self._native.vocabulary()
-        document = tokenizer_json(self._vocabulary(), self._native.merges(), fusion)
+        document = tokenizer_json(
+            self._vocabulary(),
+            self._native.merges(),
+            fusion,
+            version=self._native.version,
+            pre_tokenizer=self._native.pre_tokenizer,
+            stage1_merges=self._native.stage1_merges,
+        )
         target = Path(directory)
         target.mkdir(parents=True, exist_ok=True)
         (target / "tokenizer.json").write_text(document, encoding="utf-8")
@@ -527,19 +553,24 @@ class Tokenizer:
         if return_offsets_mapping:
             tokens, fusion = self._vocab_and_fusion()
             base = len(tokens) - len(fusion)
+            strip_space = self._native.version == 3
             if numpy is not None:
                 rows_list = input_ids.tolist()
-                offsets_batch = [_sequence_offsets(row, tokens, base, fusion) for row in rows_list]
+                offsets_batch = [
+                    _sequence_offsets(row, tokens, base, fusion, strip_leading_space=strip_space)
+                    for row in rows_list
+                ]
                 result["offset_mapping"] = numpy.asarray(offsets_batch, dtype=numpy.int64).reshape(
                     *input_ids.shape, 2
                 )
             elif single:
                 result["offset_mapping"] = _sequence_offsets(
-                    result["input_ids"], tokens, base, fusion
+                    result["input_ids"], tokens, base, fusion, strip_leading_space=strip_space
                 )
             else:
                 result["offset_mapping"] = [
-                    _sequence_offsets(row, tokens, base, fusion) for row in input_ids
+                    _sequence_offsets(row, tokens, base, fusion, strip_leading_space=strip_space)
+                    for row in input_ids
                 ]
         return result
 
@@ -611,8 +642,9 @@ class Tokenizer:
                 row = [*a, *b]
             rows_ids.append(row)
             if return_offsets:
-                oa = _sequence_offsets(a, tokens, base, fusion)
-                ob = _sequence_offsets(b, tokens, base, fusion)
+                strip_space = self._native.version == 3
+                oa = _sequence_offsets(a, tokens, base, fusion, strip_leading_space=strip_space)
+                ob = _sequence_offsets(b, tokens, base, fusion, strip_leading_space=strip_space)
                 if special:
                     rows_offsets.append([(0, 0), *oa, (0, 0), (0, 0), *ob, (0, 0)])
                 else:
@@ -686,7 +718,8 @@ class Tokenizer:
                     pieces, fusion = self._native.vocabulary()
                     tokens = [SPECIAL_TOKENS[i] for i in range(_BYTE_OFFSET)]
                     tokens += [f"<0x{b:02X}>" for b in range(256)]
-                    tokens[_SPACE_ID] = " "
+                    if self._native.version != 3 or " " not in pieces:
+                        tokens[_SPACE_ID] = " "
                     tokens += pieces
                     tokens += [" " + tokens[base] for base in fusion]
                     if len(tokens) != self.vocab_size:

@@ -5,21 +5,18 @@ banglatok bundles two models which load offline with
 all named `banglatok`; the `bn-bpe-*` names select its models. See the
 [user guide](USAGE.md#choosing-a-model) for examples.
 
-| Name | Vocabulary | Base BPE | Fused IDs | Use it when |
-|---|---:|---:|---:|---|
-| `bn-bpe-58k` (default) | 57,925 | 32,000 | 25,925 | You want the shortest sequences |
-| `bn-bpe-28k` | 27,760 | 16,000 | 11,760 | You want half the vocabulary |
+| Name | Format | Vocabulary | Stage-1 (`unicode-v1`) | Stage-2 (word-only SuperBPE) | Use it when |
+|---|---|---:|---:|---:|---|
+| `bn-bpe-58k` (default) | v3 BPE | 57,925 | 50,000 | 7,925 | You want the shortest sequences |
+| `bn-bpe-28k` | v3 BPE | 27,760 | 24,000 | 3,760 | You want half the vocabulary |
 
 The vocabulary counts include 4 control IDs and 256 byte-fallback IDs.
 
-Both models replace the previous release of the same name. Token IDs changed
-for both, so re-encode any stored IDs.
+Both models replace version 2 models with the same names from releases `0.4.x` and `0.5.0`. Token IDs changed for both models. If you stored token IDs, encode the source text again with the new model.
 
 ## Training data
 
-Both models share these additions. They were deduplicated against the frozen
-validation and test splits, Ben-10's valid split, the held-out part of the
-private internal dataset and BanglishRev.
+The maintainers added the following sources to both models. They deduplicated the added records against the frozen validation and test splits, Ben-10's validation split, the held-out private transcripts and BanglishRev.
 
 - Ben-10 dialect speech transcripts, 12,171 records. Bengali.AI,
   [bengaliAI/Ben-10](https://huggingface.co/datasets/bengaliAI/Ben-10) at
@@ -35,10 +32,7 @@ private internal dataset and BanglishRev.
   records. The data owner gave permission to train on it and to distribute the
   resulting model files. A separate part is held out for evaluation. The
   dataset is not redistributed.
-- 4,656 synthetic Banglish sentences, written in Latin letters by OpenAI
-  gpt-6-luna from Bengali-script training sentences: 2,326 from Ben-10 and
-  2,330 from the private internal dataset. A model judge rated 90% of a
-  150-sentence sample natural. This was an agent judgment, not a human review.
+- OpenAI gpt-6-luna romanized 4,656 Bengali-script training sentences to produce synthetic Banglish. It used 2,326 sentences from Ben-10 and 2,330 from the private dataset. An automated review rated 90% of a 150-sentence sample as natural. No human reviewed the sample.
 
 Each model adds these to a different base:
 
@@ -60,41 +54,39 @@ license.
 
 1. The added sources were deduplicated against the frozen validation and test
    splits and the evaluation holdouts.
-2. `bntok train -algorithm bpe` learned each base BPE model (32,000 IDs for
-   58k, 16,000 for 28k) with the default 40/25/25/10 mixture, and
-   `benchmarks/build_fused_model.py` fused it up to the final vocabulary size.
-   Fusion adds IDs for a space followed by a frequent word-initial base ID; the
-   64,000 most frequent non-piece training words become load-time cache entries
-   without changing token IDs.
+2. `bntok train -algorithm bpe -pretok unicode-v1` trained each **Version 3**
+   model with the default 40/25/25/10 mixture:
+   - **Stage 1** learns subwords with native leading spaces. `unicode-v1` separates scripts, digits and punctuation. The maximum piece length is 13 runes. Stage 1 uses 50,000 IDs for `bn-bpe-58k` and 24,000 for `bn-bpe-28k`.
+   - **Stage 2** uses `-stage2-word-only` to merge frequent sequences of words without merging punctuation or digits into phrases. The maximum piece length is 24 runes. The final vocabularies have 57,925 and 27,760 IDs.
+   - The 64,000 most frequent non-piece training chunks become load-time cache
+     entries without changing token IDs.
 3. `go run ./tools/compile_model src/banglatok/pretrained/*.json` wrote each
    `.bntok` sidecar. It records the SHA-256 of the exact JSON and compiled
    payload; `go test ./tokenizer` rejects stale sidecars.
 
 ```sh
-go run ./cmd/bntok train -algorithm bpe -vocab 32000 \
-  -input <58k-train.jsonl> -out bpe-32000.json
-python benchmarks/build_fused_model.py --base bpe-32000.json \
-  --training <58k-train.jsonl> --budget 57925 --output bn-bpe-58k.json
-go run ./cmd/bntok train -algorithm bpe -vocab 16000 \
-  -input <28k-train.jsonl> -out bpe-16000.json
-python benchmarks/build_fused_model.py --base bpe-16000.json \
-  --training <28k-train.jsonl> --budget 27760 --output bn-bpe-28k.json
+go run ./cmd/bntok train -algorithm bpe -pretok unicode-v1 \
+  -stage1-vocab 50000 -vocab 57925 -max-piece-runes 13 \
+  -stage2-max-piece-runes 24 -stage2-word-only \
+  -input <58k-train.jsonl> -out src/banglatok/pretrained/bn-bpe-58k.json
+go run ./cmd/bntok train -algorithm bpe -pretok unicode-v1 \
+  -stage1-vocab 24000 -vocab 27760 -max-piece-runes 13 \
+  -stage2-max-piece-runes 24 -stage2-word-only \
+  -input <28k-train.jsonl> -out src/banglatok/pretrained/bn-bpe-28k.json
 go run ./tools/compile_model src/banglatok/pretrained/*.json
 ```
 
 | Artifact | SHA-256 |
 |---|---|
-| `bn-bpe-58k.json` | `e8ee82d165bd10ce63bdfee5ee96847f9c6a94753c35321a7a990857531705ec` |
-| `bn-bpe-58k.bntok` | `1b1f8a7cb9bb0808b5e608fa0f833947224ba7e32967c34a51fcb73c72524a58` |
-| `bn-bpe-28k.json` | `96f6b4e5bed3c71a797d91c171200609ddc98945df7519a0043fdd33d9cfd4a5` |
-| `bn-bpe-28k.bntok` | `19a7705e898260e9b2e511dad190cf82dbc874fc179309dee12684252442fd87` |
-| 58k base `bpe-32000.json` | `2c5de2f808ce0e3bf333631de323054e924097dcb0f83b20359e7c91861c2b69` |
-| 28k base `bpe-16000.json` | `03121a4401d3022af1a7c2aac2ec9cd9d379c0daf0023d67a0ac6eafdbf819df` |
+| `bn-bpe-58k.json` | `9968287bbecb4d544ead2f6345c0bd2519ddf7ce2e2050747a0799e92a76aa9c` |
+| `bn-bpe-58k.bntok` | `c7e9a768df5782e55c335d31390a8f384e775375b0d145ba10d8682b4e820d64` |
+| `bn-bpe-28k.json` | `d976c61f5a97256d97985e707648197e7af6824fa9a146f1ca4b83f70c4d6906` |
+| `bn-bpe-28k.bntok` | `508296ae9114772a24304f21f7b84e5399a5daf3eb75e0ca84865c357fd258dd` |
 | 58k training split | `294c2c2688e844c79ba021244c9511bccd63fd3320f73649cde29912605c2604` |
 | 28k training split | `1da5f0ca8bf3db55f188a282c9cd8900d4d7ce32f575affce6d57bba03ab105e` |
 
-The base `bpe-*.json` files and training splits are not distributed in the
-Python package. Their hashes identify the exact local training inputs.
+The combined training splits are not distributed in the Python package. Their
+hashes identify the exact local training inputs (identical to `0.4.0` / `0.5.0`).
 
 ## Behavior
 
@@ -106,25 +98,18 @@ Python package. Their hashes identify the exact local training inputs.
 
 ## Evaluation
 
-Change in total tokens against the previous release of the same name. Lower is
-better.
+Change in total tokens against the previous `0.5.0` v2 release of the same name (trained on the exact same training splits). Lower is better.
 
 | Evaluation | `bn-bpe-58k` | `bn-bpe-28k` |
 |---|---:|---:|
-| Frozen validation, 14,779 texts | +0.28% | +0.20% |
-| Unseen BanglishRev reviews, 10,000 | -0.62% | -0.27% |
-| Ben-10 valid dialect speech, 1,596 | -10.74% | -5.82% |
-| Private internal held-out set (241 records) | -5.02% | -4.91% |
+| Frozen validation, 14,779 texts | -2.80% | -3.10% |
+| Unseen BanglishRev reviews, 10,000 | -2.23% | -4.28% |
+| Extra validation (Wikipedia EN/BN + Pralekha, 50,253 texts) | -5.84% | -5.56% |
+| Ben-10 held-out dialect speech, 259 records | -0.59% | -1.35% |
+| Global Voices Bengali held-out, 1,403 records | -4.66% | -5.64% |
+| Private speech held-out, 47 records | -10.97% | -10.19% |
 
-On frozen validation, the 58k buckets changed by Bangla +0.43%, English
-+0.01%, Banglish +0.07% and code-mixed -0.18%. All are within the 1%/2% bucket
-limits.
-
-No candidate passed the strict rule we set before training, which allowed no
-increase on standard text. After seeing the results, the maintainer accepted
-this release rule instead: standard text may rise at most 0.5% if dialect
-improves at least 5%, and BanglishRev and the private held-out set must not get worse. Both
-models pass it.
+On frozen validation, `bn-bpe-58k` used 2.29% fewer tokens for Bangla, 1.99% fewer for Banglish and 10.78% fewer for English. It used 2.37% more tokens on the 156 code-mixed records because the pre-tokenizer separates punctuation. `bn-bpe-28k` used 2.63% fewer tokens for Bangla, 2.43% fewer for Banglish, 10.15% fewer for English and 0.90% fewer for code-mixed text. Pieces with attached punctuation fell from 13.3% in `0.5.0`, or 4,230 pieces, to 0.02% in `0.6.0`, or nine English contractions.
 
 Caveats:
 
@@ -139,7 +124,7 @@ The same-machine comparison with popular tokenizers is in
 
 ## Limitations
 
-- The training data is Wikipedia-heavy Bangla, sentence-level English, Banglish from social-media comments and dialect and conversational speech transcripts. Domains far from these (legal, medical, code, other scripts) will fragment more.
+- The training data includes mostly Wikipedia for Bangla, sentences for English, social media comments for Banglish and transcripts for dialect and conversational speech. Expect more tokens per word on legal text, medical text, code and other scripts.
 - The code-mixed bucket of the original corpus is small: 4,709 training records and 156 validation records.
 - Better compression and speed do not by themselves mean better downstream accuracy. In our experiments, swapping a banglatok vocabulary into multilingual-E5 did not beat the unchanged model.
 

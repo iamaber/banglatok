@@ -1,6 +1,6 @@
 # Release procedure
 
-Examples below use `X.Y.Z` for the version being released. A local green build is necessary but does not validate the hosted Linux, macOS and Windows wheel matrix.
+Replace `X.Y.Z` with the release version. Run the hosted wheel workflow even if the local build passes. The hosted workflow tests Linux, macOS and Windows wheels.
 
 ## 1. Prepare and review the candidate
 
@@ -23,13 +23,13 @@ go test -race ./...
 go vet ./...
 ```
 
-`python -m build` builds the wheel from the generated sdist. For source changes, verify this path rather than only building directly from a checkout containing ignored artifacts. The archive gate requires native code, the bundled models and demo, type marker, correct version/platform tags and license notices; it rejects excluded data/model/cache paths and unexpected Python runtime dependencies.
+`python -m build` builds the wheel from the generated source archive. Use this build for source changes so ignored files in the checkout cannot hide missing archive contents. `tools/check_dist.py` checks the native code, bundled models, demo model, type marker, version and platform tags, and license notices. It rejects excluded data, model and cache paths, as well as unexpected Python runtime dependencies.
 
 Inference wheel tests use `tests/`; source archives intentionally omit `data/` and `models/`.
 
 ## 2. Run the hosted wheel workflow without publishing
 
-Packaging pull requests run the build-and-test jobs without publishing. For manual dispatch, the workflow must first be available on the repository's default branch. Open **Actions → Build and optionally publish release → Run workflow**, select the reviewed commit/branch, and leave `publish` **false**.
+Packaging pull requests run the build and test jobs without publishing. To run the workflow by hand, it must already exist on the default branch. In GitHub's Actions tab, select **Build and optionally publish release**, then **Run workflow**. Select the reviewed commit or branch and leave `publish` set to `false`.
 
 It builds:
 
@@ -42,7 +42,7 @@ Each wheel has `py3-none` platform tags because the Go/ctypes bridge is independ
 
 Linux uses the verified setup-go toolchain mounted through cibuildwheel's documented `/host` filesystem. macOS sets a deployment target of 14.0. The filename encodes the platform floor; running on a newer CI OS alone does not validate every older OS release. Further deployment testing is welcome before broadening support claims.
 
-Download the `release-distributions` artifact and inspect its sdist and five wheels. The workflow's final validation job runs Twine and the archive gate after all installed-wheel tests pass. Keep that exact artifact set for the release; do not replace a failed artifact with an unrelated local build.
+Download the `release-distributions` artifact and inspect its source archive and five wheels. After the installed wheel tests pass, the final validation job runs Twine and `tools/check_dist.py`. Release those exact files. Do not substitute a local build for a failed artifact.
 
 ## 3. Configure owner-controlled publishing
 
@@ -74,7 +74,7 @@ In a clean environment on each claimed platform:
 uv pip install --only-binary=:all: banglatok==X.Y.Z       # and: python -m pip install ...
 ```
 
-Run `examples/quickstart.py` and `banglatok --list-models` outside the repository checkout. Verify the published metadata, licenses and files. Update public installation instructions only after the release is actually visible and installable. If a release is broken, follow PyPI's yanking procedure and publish a new version rather than silently replacing artifacts.
+Run `examples/quickstart.py` and `banglatok --list-models` outside the checkout. Verify the published metadata, licenses and files. Update the installation instructions after the release is visible and installable. If the release is broken, follow PyPI's yanking procedure and publish a new version. Do not replace the published files.
 
 After changing encoder code, regenerate the profile-guided optimization input with `go run ./tools/pgo_profile -corpus data/processed/train.jsonl -out cmd/bntok-shared/default.pgo src/banglatok/pretrained/*.json`; a stale profile still builds correctly, only less optimized.
 

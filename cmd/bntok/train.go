@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -27,6 +28,11 @@ func train(f *flag.FlagSet, args []string) error {
 	length := f.Int("max-piece-runes", 12, "maximum learned piece length")
 	balanced := f.Bool("balanced", false, "use 25/25/25/25 rather than 40/25/25/10 sentence mixture")
 	mixtureSpec := f.String("mixture", "", "custom bucket weights as 'b1=w1,b2=w2' or 'auto' for equal weights over observed buckets")
+	pretok := f.String("pretok", "", "v3 BPE pre-tokenizer: 'leadspace' or 'unicode-v1'")
+	stage1Vocab := f.Int("stage1-vocab", 0, "optional v3 SuperBPE stage-1 vocabulary size before cross-word stage-2 merges")
+	stage2Length := f.Int("stage2-max-piece-runes", 24, "maximum piece length in runes for stage-2 SuperBPE merges")
+	stage2WordOnly := f.Bool("stage2-word-only", false, "restrict stage-2 SuperBPE merges to letter/word pieces only (no punctuation/digits)")
+	cacheLimit := f.Int("cache-words", 64000, "maximum cached training chunks for v3 models")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -51,23 +57,92 @@ func train(f *flag.FlagSet, args []string) error {
 			}
 		}
 	}
-	counts, mixture, err := corpus.WordCounts(*input, mixture)
-	if err != nil {
-		return err
-	}
-	fmt.Fprintf(os.Stderr, "training on %d distinct words\n", len(counts))
 	started := time.Now()
 	var m tokenizer.Model
-	switch *algorithm {
-	case "unigram":
-		m, err = tokenizer.Train(counts, tokenizer.TrainConfig{VocabSize: *vocab, SeedSize: *seed, MaxPieceRunes: *length, EMIterations: *em, Log: os.Stderr})
-	case "bpe":
-		m, err = tokenizer.TrainBPE(counts, *vocab, *length, os.Stderr)
-	default:
-		return fmt.Errorf("unknown algorithm %q", *algorithm)
-	}
-	if err != nil {
-		return err
+	var err error
+	if *pretok != "" {
+		if *algorithm != "bpe" {
+			return fmt.Errorf("-pretok requires -algorithm bpe")
+		}
+		var counts map[string]float64
+		var rawCounts map[string]int
+		counts, rawCounts, mixture, err = corpus.PreTokenCounts(*input, *pretok, mixture)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "training v3 (%s) on %d distinct chunks\n", *pretok, len(counts))
+		s1Vocab := *vocab
+		if *stage1Vocab > 0 {
+			s1Vocab = *stage1Vocab
+		}
+		m, err = tokenizer.TrainBPEv3(counts, *pretok, s1Vocab, *length, os.Stderr)
+		if err != nil {
+			return err
+		}
+		if *cacheLimit > 0 {
+			pieceSet := make(map[string]struct{}, len(m.Pieces))
+			for _, p := range m.Pieces {
+				pieceSet[p.Text] = struct{}{}
+			}
+			cands := make([]string, 0, len(rawCounts))
+			for w := range rawCounts {
+				if _, ok := pieceSet[w]; ok || len(w) == 0 || len(w) > 1024 {
+					continue
+				}
+				rest := w
+				if rest[0] == ' ' {
+					rest = rest[1:]
+				}
+				if rest == "" || strings.Contains(rest, " ") || rest != tokenizer.Normalize(rest) {
+					continue
+				}
+				cands = append(cands, w)
+			}
+			sort.Slice(cands, func(i, j int) bool {
+				if rawCounts[cands[i]] != rawCounts[cands[j]] {
+					return rawCounts[cands[i]] > rawCounts[cands[j]]
+				}
+				return cands[i] < cands[j]
+			})
+			if len(cands) > *cacheLimit {
+				cands = cands[:*cacheLimit]
+			}
+			m.CacheWords = cands
+		}
+		if *stage1Vocab > 0 && *stage1Vocab < *vocab {
+			stage1Tok, tokErr := tokenizer.New(m)
+			if tokErr != nil {
+				return tokErr
+			}
+			fmt.Fprintf(os.Stderr, "encoding stage-2 SuperBPE sequences (stage1=%d -> target=%d, wordOnly=%v)\n", *stage1Vocab, *vocab, *stage2WordOnly)
+			seqs, seqErr := corpus.WeightedStage1Sequences(*input, stage1Tok, mixture, 64)
+			if seqErr != nil {
+				return seqErr
+			}
+			fmt.Fprintf(os.Stderr, "training stage-2 SuperBPE on %d windows\n", len(seqs))
+			m, err = tokenizer.TrainSuperBPEStage2(m, seqs, *vocab, *stage2Length, *stage2WordOnly, os.Stderr)
+			if err != nil {
+				return err
+			}
+		}
+	} else {
+		var counts map[string]float64
+		counts, mixture, err = corpus.WordCounts(*input, mixture)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "training on %d distinct words\n", len(counts))
+		switch *algorithm {
+		case "unigram":
+			m, err = tokenizer.Train(counts, tokenizer.TrainConfig{VocabSize: *vocab, SeedSize: *seed, MaxPieceRunes: *length, EMIterations: *em, Log: os.Stderr})
+		case "bpe":
+			m, err = tokenizer.TrainBPE(counts, *vocab, *length, os.Stderr)
+		default:
+			return fmt.Errorf("unknown algorithm %q", *algorithm)
+		}
+		if err != nil {
+			return err
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(*out), 0755); err != nil {
 		return err

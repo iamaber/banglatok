@@ -19,14 +19,17 @@ type request struct {
 }
 
 type response struct {
-	Handle      uint64            `json:"handle,omitempty"`
-	Vocabulary  int               `json:"vocabulary,omitempty"`
-	Algorithm   string            `json:"algorithm,omitempty"`
-	Pieces      []string          `json:"pieces,omitempty"`
-	SpaceFusion []int             `json:"space_fusion,omitempty"`
-	Merges      []tokenizer.Merge `json:"merges,omitempty"`
-	Text        string            `json:"text"`
-	Error       string            `json:"error,omitempty"`
+	Handle       uint64            `json:"handle,omitempty"`
+	Vocabulary   int               `json:"vocabulary,omitempty"`
+	Algorithm    string            `json:"algorithm,omitempty"`
+	Version      int               `json:"version,omitempty"`
+	PreTokenizer string            `json:"pre_tokenizer,omitempty"`
+	Stage1Merges int               `json:"stage1_merges,omitempty"`
+	Pieces       []string          `json:"pieces,omitempty"`
+	SpaceFusion  []int             `json:"space_fusion,omitempty"`
+	Merges       []tokenizer.Merge `json:"merges,omitempty"`
+	Text         string            `json:"text"`
+	Error        string            `json:"error,omitempty"`
 }
 
 // Registry owns models until Python closes or finalizes their handles.
@@ -66,7 +69,14 @@ func (r *Registry) call(req request) (response, error) {
 		}
 		r.next++
 		r.models[r.next] = model
-		return response{Handle: r.next, Vocabulary: model.VocabSize(), Algorithm: model.Algorithm()}, nil
+		return response{
+			Handle:       r.next,
+			Vocabulary:   model.VocabSize(),
+			Algorithm:    model.Algorithm(),
+			Version:      model.Version(),
+			PreTokenizer: model.PreTokenizer(),
+			Stage1Merges: model.Stage1Merges(),
+		}, nil
 	}
 	if req.Operation == "normalize" {
 		return response{Text: tokenizer.Normalize(req.Text)}, nil

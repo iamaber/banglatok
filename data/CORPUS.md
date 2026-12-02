@@ -2,7 +2,7 @@
 
 ## Original corpus
 
-Raw files are physically present under `data/raw/`; processed splits are under `data/processed/`. They are ignored by Git to avoid embedding large third-party corpora in source history. `sources.lock.json` records every download URL, exact byte count, and SHA-256; `bntok fetch` recreates matching files or rejects changed upstream content. `bntok prepare` verifies the manifest before reading data.
+The corpus tools store raw files in `data/raw/` and processed splits in `data/processed/`. Git ignores both directories because they contain large third-party datasets. `sources.lock.json` records each download URL, exact byte count and SHA-256 checksum. `bntok fetch` downloads files that match the manifest and rejects changed content. `bntok prepare` verifies the manifest before reading data.
 
 | Source | Included material | Attribution/license evidence |
 |---|---|---|
@@ -12,9 +12,9 @@ Raw files are physically present under `data/raw/`; processed splits are under `
 
 The processed training, validation and test splits are published at [iamaber/banglatok-training-corpus](https://huggingface.co/datasets/iamaber/banglatok-training-corpus), with per-row attribution and a hash manifest. Raw snapshots remain local. The text has not undergone a comprehensive rights or privacy audit. Do not treat the repository's software license as a blanket license for corpus redistribution; the dataset card retains source-specific terms and the limitations above.
 
-Preparation applies NFC and whitespace normalization; excludes text outside 12–2,000 normalized runes, replacement-character corruption, recognizable email addresses, Bangladeshi phone-number patterns, and simple credential assignments. These are conservative heuristic filters, **not complete PII removal**. It preserves punctuation, case, emoji, joiners, spelling variation, and meaningful combining marks in retained text.
+`bntok prepare` applies NFC and whitespace normalization. It discards records shorter than 12 or longer than 2,000 normalized runes. It also excludes records with replacement-character corruption, recognizable email addresses, Bangladeshi phone-number patterns or simple credential assignments. These filters do not remove all personally identifiable information. The tool preserves punctuation, case, emoji, joiners, spelling variation and combining marks in retained text.
 
-Before splitting, paired records and paragraphs of an article form groups. Canonical duplicate keys ignore case, spacing, and punctuation solely for grouping/deduplication. Long texts (at least twelve whitespace words) also use 64-bit bag-of-words SimHash with Hamming distance at most three. This approximate heuristic can both miss variants and over-group common wording; there is no semantic/transliteration deduplication claim. Official test membership wins over validation membership; both win over deterministic 96/2/2 group hashing. Consequently official split sizes change through leakage exclusions and additional held-out groups.
+Before assigning splits, `bntok prepare` groups paired records and paragraphs from the same article. It ignores case, spacing and punctuation when comparing duplicate keys, but keeps them in the output. For records with at least 12 whitespace-separated words, it also compares 64-bit bag-of-words SimHashes with a maximum Hamming distance of three. This approximation can miss variants or group unrelated records that share common wording. The tool does not compare meaning or map between scripts to find duplicates. Official test assignments take precedence over official validation assignments. The tool hashes the remaining groups into training, validation and test splits at 96%, 2% and 2%. The final counts differ from the official counts because the tool excludes records to prevent overlap and assigns additional groups to validation and test.
 
 No synthetic transliteration is generated. BanglaDual is excluded because its upstream sources overlap and natural/synthetic provenance needs further audit. `BanglaTLit-PT.txt` is not double-counted beside its training CSV. Raw licenses and attribution remain in the checksum-locked source files.
 
@@ -26,7 +26,7 @@ No synthetic transliteration is generated. BanglaDual is excluded because its up
 | Code-mixed script proxy | 4,709 | 400,072 |
 | Total | 563,476 | 65,967,860 |
 
-Validation contains 14,779 records; the frozen test split contains 16,712. Test text is checked only for split integrity; reported tokenizer screening uses validation. These are grouped in-domain splits, not fully unseen-source evaluations.
+Validation contains 14,779 records, and the frozen test split contains 16,712. The corpus tools check test records only for split integrity. Reported tokenizer screening uses validation. Both splits contain held-out groups from source datasets used in training.
 
 The small code-mixed bucket is oversampled by the proposed weighted mixture. Additional naturally authored code-mixed and target-domain records are the highest-priority corpus expansion.
 
