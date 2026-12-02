@@ -79,7 +79,6 @@ func train(f *flag.FlagSet, args []string) error {
 		if err != nil {
 			return err
 		}
-		// Attach top non-piece training chunks to CacheWords for fast inference.
 		if *cacheLimit > 0 {
 			pieceSet := make(map[string]struct{}, len(m.Pieces))
 			for _, p := range m.Pieces {

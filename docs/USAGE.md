@@ -67,7 +67,7 @@ tok.decode(ids)                              # 'আমি বাংলায় 
 tok.tokenize("আমি বাংলায় গান গাই।")           # [' আমি', ' বাংলায়', ' গান', ' গাই', '।']
 ```
 
-Load a tokenizer once and reuse it. For bundled models, the loader checks that the precompiled binary matches the JSON model and reads the binary instead of parsing the JSON. A `with Tokenizer.from_pretrained() as tok:` block releases the native model when you exit the block. Otherwise, the tokenizer releases it when Python collects the object.
+Load a tokenizer once and reuse it. For bundled models, banglatok checks that the precompiled binary matches the JSON model and reads the binary instead of parsing the JSON. Use `with Tokenizer.from_pretrained() as tok:` to release the native model when the block ends. Otherwise, banglatok releases it when Python collects the tokenizer.
 
 ## Choosing a model
 
@@ -264,7 +264,7 @@ go run ./cmd/bntok train -algorithm bpe -vocab 384 \
 tok = Tokenizer("models/toy-bpe.json")
 ```
 
-**Trusted inputs.** `Tokenizer(path)` parses the model file into a bounded JSON structure and does not execute its contents. Python loads the `_go` shared library with `ctypes.CDLL` from the installed package. Install banglatok from PyPI or build the wheel yourself. Do not substitute an untrusted `_go` library.
+**Trusted inputs.** `Tokenizer(path)` parses JSON into a bounded Go structure. It does not execute the file's contents. Python loads the `_go` shared library with `ctypes.CDLL` from the installed package. Install banglatok from PyPI or build the wheel yourself. Do not substitute an untrusted `_go` library.
 
 [TRAINING_AND_RESEARCH.md](https://github.com/iamaber/banglatok/blob/main/docs/TRAINING_AND_RESEARCH.md) describes the corpus format, training options and the model contract.
 

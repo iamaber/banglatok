@@ -87,7 +87,6 @@ func TestV3LeadSpaceUnicodeAndSuperBPE(t *testing.T) {
 			t.Fatalf("New(stage1, %s): %v", mode, err)
 		}
 
-		// Build Stage-2 weighted sequences
 		var seqs []WeightedTokens
 		for _, text := range corpusTexts {
 			ids := tok1.Encode(text)
@@ -149,7 +148,6 @@ func TestV3LeadSpaceUnicodeAndSuperBPE(t *testing.T) {
 				if dec != norm {
 					t.Fatalf("%s round-trip failed for %q:\n got: %q\nwant: %q", tc.name, text, dec, norm)
 				}
-				// Verify AppendDecode & DecodedLen match Decode
 				u32 := make([]uint32, len(ids))
 				for i, id := range ids {
 					u32[i] = uint32(id)
@@ -165,7 +163,6 @@ func TestV3LeadSpaceUnicodeAndSuperBPE(t *testing.T) {
 				if dlen != len(abuf) || string(abuf) != norm {
 					t.Fatalf("%s AppendDecode/DecodedLen mismatch for %q: len=%d got=%q want=%q", tc.name, text, dlen, string(abuf), norm)
 				}
-				// Verify AppendEncodeLimit matches prefix of Encode
 				if len(ids) > 2 {
 					lim := loaded.AppendEncodeLimit(nil, text, 2)
 					if len(lim) != 2 || lim[0] != ids[0] || lim[1] != ids[1] {

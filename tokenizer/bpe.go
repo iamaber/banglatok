@@ -144,7 +144,6 @@ func (t *Tokenizer) appendBPEChunk(ids []int, s string) []int {
 	return t.appendBPE(ids, s)
 }
 
-// appendBPESpaced encodes " " + s without allocating a concatenated string.
 func (t *Tokenizer) appendBPESpaced(ids []int, s string) []int {
 	start := len(ids)
 	if id, ok := t.character(' '); ok {
@@ -170,7 +169,6 @@ func (t *Tokenizer) applyStage2BPE(ids []int, start int) []int {
 	if len(word) < 2 {
 		return ids
 	}
-	// Quick scan using stage2HasLeft so sequences with no Stage-2 pairs return immediately.
 	hasLeft := t.stage2HasLeft
 	anyMerge := false
 	for i := 0; i+1 < len(word); i++ {

@@ -2,7 +2,7 @@
 
 [compare_popular.py](compare_popular.py) ran the cross-tokenizer comparison on 2 December 2026 using one thread on an Apple M5 with macOS 27 and Python 3.12. The raw measurements are in [results/popular-comparison.json](results/popular-comparison.json). The separate operations benchmark used the same M5 and an 8-vCPU Linux `x86_64` host with an NVIDIA L4. It measured batches across cores, decoding, token counts, bounded encoding and transfers to the GPU.
 
-On BanglishRev reviews, a dataset neither bundled model trained on:
+Neither bundled model trained on BanglishRev. On those reviews, the benchmark found the following:
 
 - `bn-bpe-58k` emits the fewest tokens among the lossless tokenizers tested. It emits 25% fewer tokens than `o200k_base`, 24% fewer than BanglaBERT, 23% fewer than XLM-R / multilingual-E5 / BGE-M3, 11% fewer than MuRIL and 63% fewer than Qwen3. On Bengali-script reviews, `bn-bpe-58k` uses 1.338 tokens per word and BanglaBERT uses 1.343. Their overall round-trip rates are 100% and 51.1%, respectively.
 - At the same vocabulary size, `bn-bpe-58k` emits 5.0% fewer tokens than SentencePiece Unigram and 4.8% fewer than SentencePiece BPE. For `bn-bpe-28k`, the differences are 4.6% and 5.0%. The SentencePiece baselines used only the original corpus. The comparison does not separate the effects of the added data from those of `unicode-v1` and word-only SuperBPE.
@@ -11,7 +11,7 @@ On BanglishRev reviews, a dataset neither bundled model trained on:
 
 ## Unseen-source BanglishRev product reviews
 
-The benchmark uses 10,000 unique e-commerce reviews from [BanglishRev](https://huggingface.co/datasets/BanglishRev/bangla-english-and-code-mixed-ecommerce-review-dataset), licensed under CC BY-NC-SA 4.0. The report uses a deterministic sample from the first 64 MiB of `reviews v1.json`, with SHA-256 starting `553b8e1e`. The sample totals 1,297,966 UTF-8 bytes, with reviews between 12 and 2,000 characters. Neither bundled model trains on this source. The benchmark groups reviews by script: Bengali only, Latin only and mixed. The Latin group includes English and Banglish.
+The benchmark uses 10,000 unique e-commerce reviews from [BanglishRev](https://huggingface.co/datasets/BanglishRev/bangla-english-and-code-mixed-ecommerce-review-dataset), licensed under CC BY-NC-SA 4.0. The script takes a deterministic sample from the first 64 MiB of `reviews v1.json`, with SHA-256 starting `553b8e1e`. The sample totals 1,297,966 UTF-8 bytes, with reviews between 12 and 2,000 characters. The benchmark groups reviews by script: Bengali only, Latin only and mixed. The Latin group includes English and Banglish.
 
 Speed is MB/s for single calls / batches of 64, median of 5 passes.
 

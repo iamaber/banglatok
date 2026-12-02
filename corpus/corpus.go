@@ -292,8 +292,6 @@ func WeightedStage1Sequences(path string, stage1 *tokenizer.Tokenizer, mixture m
 		if len(buf) < 2 {
 			return nil
 		}
-		// Give each sentence weight proportional to bucket weight / bucket sentences,
-		// matching the equal-sentence-mass convention (scaled by 1/len(buf)).
 		w := weight * 1e6 / float64(bucketCounts[r.Bucket]) / float64(len(buf))
 		var seg []int
 		flush := func() {

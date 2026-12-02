@@ -105,7 +105,6 @@ func PreTokenize(mode, norm string, emit func(hasSpace bool, token string)) {
 			continue
 		}
 		start := i
-		// Fast path: ASCII letters, digits, contractions, and punctuation.
 		if b < utf8.RuneSelf {
 			if (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') {
 				i++

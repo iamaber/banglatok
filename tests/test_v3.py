@@ -1,5 +1,3 @@
-"""Regression tests for Version 3 (native leading-space + unicode-v1 + SuperBPE) models."""
-
 import json
 import tempfile
 import unittest

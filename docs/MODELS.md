@@ -12,7 +12,7 @@ all named `banglatok`; the `bn-bpe-*` names select its models. See the
 
 The vocabulary counts include 4 control IDs and 256 byte-fallback IDs.
 
-Both models replace version 2 models with the same names from releases `0.4.x` and `0.5.0`. Token IDs changed for both models. Re-encode stored IDs before using the new models.
+Both models replace version 2 models with the same names from releases `0.4.x` and `0.5.0`. Token IDs changed for both models. If you stored token IDs, encode the source text again with the new model.
 
 ## Training data
 
@@ -57,7 +57,7 @@ license.
 2. `bntok train -algorithm bpe -pretok unicode-v1` trained each **Version 3**
    model with the default 40/25/25/10 mixture:
    - **Stage 1** learns subwords with native leading spaces. `unicode-v1` separates scripts, digits and punctuation. The maximum piece length is 13 runes. Stage 1 uses 50,000 IDs for `bn-bpe-58k` and 24,000 for `bn-bpe-28k`.
-   - **Stage 2** merges frequent sequences of words but does not merge punctuation or digits into phrases. The `-stage2-word-only` flag restricts phrase merges to words. The maximum piece length is 24 runes. The final vocabularies have 57,925 and 27,760 IDs.
+   - **Stage 2** uses `-stage2-word-only` to merge frequent sequences of words without merging punctuation or digits into phrases. The maximum piece length is 24 runes. The final vocabularies have 57,925 and 27,760 IDs.
    - The 64,000 most frequent non-piece training chunks become load-time cache
      entries without changing token IDs.
 3. `go run ./tools/compile_model src/banglatok/pretrained/*.json` wrote each

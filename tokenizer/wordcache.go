@@ -115,7 +115,6 @@ func (c *wordCache) find(w string) *wordSlot {
 	}
 }
 
-// findBytes looks up b without allocating a Go string.
 func (c *wordCache) findBytes(b []byte) *wordSlot {
 	if c == nil {
 		return nil

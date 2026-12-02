@@ -40,7 +40,7 @@ pieces = tok.tokenize("meetingটা ১০টায়, don't be late 🙂")
 | Why banglatok? | Summary |
 |---|---|
 | Fewer tokens | On unseen BanglishRev reviews, `bn-bpe-58k` emits 25% fewer tokens than GPT-4o's `o200k_base`, 24% fewer than BanglaBERT, 23% fewer than XLM-R / multilingual-E5 / BGE-M3, 11% fewer than MuRIL and 63% fewer than Qwen3. |
-| Lossless round trip | `decode(encode(text))` returns the text after NFC normalization and whitespace collapse and trimming. Unknown characters are encoded as UTF-8 bytes instead of `<unk>`. The tokenizer preserves case, joiners, combining marks and emoji. |
+| Lossless round trip | `decode(encode(text))` returns the normalized text. Normalization applies NFC, collapses runs of whitespace and trims the ends. The tokenizer encodes unknown characters as UTF-8 bytes instead of `<unk>` and preserves case, joiners, combining marks and emoji. |
 | CPU throughput | On one Apple M5 thread, both models encode reviews at 79.6 to 82.0 MB/s, or 91 to 92 MB/s in batches of 64. Throughput reaches 235 MB/s across 10 cores. On one thread, the measured speeds are 1.8 to 2.2 times those of SentencePiece Unigram and 2.1 to 7.3 times those of tiktoken `o200k_base`. |
 | Python package | The package calls the compiled Go library through `ctypes` and ships a `py.typed` marker. Threads can share a tokenizer. The exported Hugging Face `tokenizers` files produce the same token IDs as the native library. |
 
@@ -173,7 +173,7 @@ On all 10 M5 cores, `bn-bpe-58k` encoded batches of 1,024 reviews at 235.3 MB/s 
 | XLM-R / mE5 / BGE-M3 | 2.024 | 1.520 | 1.927 | 98.2% |
 | Qwen3 | 6.282 | 1.504 | 5.323 | 100% |
 
-### 2. Operations & GPU input pipeline (`Apple M5 arm64` vs `Linux x86_64 + NVIDIA L4`)
+### 2. Tokenizer operations and GPU transfer
 
 Tokenization runs on the CPU. The benchmark ran `bn-bpe-58k` on the same 10,000 BanglishRev reviews on a 10-core Apple M5 and an 8-vCPU Linux `x86_64` host with an NVIDIA L4. The Linux host used PyTorch `2.15.0+cu132` and CUDA 13.2. The table reports the median of 10 passes after three warmups. The end-to-end GPU row includes CPU tokenization with `return_tensors="np"`, transfer with `torch.from_numpy(...).to("cuda")` and a `torch.cuda.synchronize()` call.
 
@@ -198,7 +198,7 @@ Tokenization runs on the CPU. The benchmark ran `bn-bpe-58k` on the same 10,000 
 | GPU H2D transfer only, batch 1,024 (`.to("cuda")` + sync) | — | 194.1 MB/s (29.2M tok/s) |
 | End-to-end CPU `return_tensors="np"` + `.to("cuda")` (`NVIDIA L4`) | — | 33.8 MB/s (5.1M tok/s) |
 
-On the NVIDIA L4 host, CPU tokenization with NumPy output reached 68.6 MB/s. The isolated host-to-device copy reached 194.1 MB/s. The combined operation includes both the copy and the work to create PyTorch tensors, and ran at 33.8 MB/s. The [full report](https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md) includes `bn-bpe-28k` results and notes on variation between passes.
+On the NVIDIA L4 host, CPU tokenization with NumPy output reached 68.6 MB/s. The isolated host-to-device copy reached 194.1 MB/s. Together, tokenization, PyTorch tensor creation and GPU transfer ran at 33.8 MB/s. The [full report](https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md) includes `bn-bpe-28k` results and variation between passes.
 
 ### How to read these benchmarks
 
