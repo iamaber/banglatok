@@ -25,7 +25,7 @@ lists learned from:
   private internal training records, written in Latin letters by OpenAI
   gpt-6-luna.
 
-`bn-bpe-28k` additionally learned from:
+The training data for `bn-bpe-28k` also includes:
 
 - Global Voices Bengali articles by their credited authors and translators,
   https://bn.globalvoices.org/. Global Voices original prose is CC BY 3.0 under

@@ -6,18 +6,10 @@ import (
 )
 
 const (
-	// PreTokenizerLeadSpace attaches a leading ASCII space to every
-	// whitespace-delimited word (uniform dummy prefix, stripped on Decode).
 	PreTokenizerLeadSpace = "leadspace"
-
-	// PreTokenizerUnicodeV1 splits normalized text on script transitions
-	// (Bengali / Latin / other letters), max-3-digit numeric runs, and
-	// punctuation/symbols, attaching a single leading space to the chunk
-	// that follows it (uniform dummy prefix on the first chunk).
 	PreTokenizerUnicodeV1 = "unicode-v1"
 )
 
-// ValidPreTokenizer reports whether mode is a supported v3 pre-tokenizer.
 func ValidPreTokenizer(mode string) bool {
 	return mode == PreTokenizerLeadSpace || mode == PreTokenizerUnicodeV1
 }
@@ -72,8 +64,7 @@ func isEnglishContraction(s string) int {
 			if len(s) == 3 {
 				return 3
 			}
-			r, _ := utf8.DecodeRuneInString(s[3:])
-			if classifyRune(r) != clsLatin {
+			if r, _ := utf8.DecodeRuneInString(s[3:]); classifyRune(r) != clsLatin {
 				return 3
 			}
 		}
@@ -82,8 +73,7 @@ func isEnglishContraction(s string) int {
 		if len(s) == 2 {
 			return 2
 		}
-		r, _ := utf8.DecodeRuneInString(s[2:])
-		if classifyRune(r) != clsLatin {
+		if r, _ := utf8.DecodeRuneInString(s[2:]); classifyRune(r) != clsLatin {
 			return 2
 		}
 	}
@@ -91,9 +81,7 @@ func isEnglishContraction(s string) int {
 }
 
 // PreTokenize partitions an already-normalized string norm into contiguous
-// chunks, passing (hasSpace, chunk) to emit. Concatenating (" " if hasSpace)
-// + chunk reproduces " " + norm byte-for-byte for every non-empty normalized
-// string.
+// chunks such that concatenating (" " if hasSpace) + token reproduces " " + norm.
 func PreTokenize(mode, norm string, emit func(hasSpace bool, token string)) {
 	if len(norm) == 0 {
 		return
@@ -107,37 +95,100 @@ func PreTokenize(mode, norm string, emit func(hasSpace bool, token string)) {
 		return
 	}
 
-	// PreTokenizerUnicodeV1
 	hasSpace := true
-	i := 0
-	n := len(norm)
+	i, n := 0, len(norm)
 	for i < n {
-		if norm[i] == ' ' {
+		b := norm[i]
+		if b == ' ' {
 			hasSpace = true
 			i++
 			continue
 		}
 		start := i
-		r, w := utf8.DecodeRuneInString(norm[i:])
-		if !hasSpace && r == '\'' {
-			if clen := isEnglishContraction(norm[i:]); clen > 0 {
-				i += clen
-				emit(false, norm[start:i])
+		// Fast path: ASCII letters, digits, contractions, and punctuation.
+		if b < utf8.RuneSelf {
+			if (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') {
+				i++
+				for i < n {
+					c := norm[i]
+					if (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') {
+						i++
+						continue
+					}
+					if c < utf8.RuneSelf {
+						break
+					}
+					nr, nw := utf8.DecodeRuneInString(norm[i:])
+					if classifyRune(nr) != clsLatin {
+						break
+					}
+					i += nw
+				}
+				emit(hasSpace, norm[start:i])
+				hasSpace = false
 				continue
 			}
+			if b >= '0' && b <= '9' {
+				i++
+				for digits := 1; i < n && digits < 3; digits++ {
+					if c := norm[i]; c >= '0' && c <= '9' {
+						i++
+					} else {
+						break
+					}
+				}
+				emit(hasSpace, norm[start:i])
+				hasSpace = false
+				continue
+			}
+			if !hasSpace && b == '\'' {
+				if clen := isEnglishContraction(norm[i:]); clen > 0 {
+					i += clen
+					emit(false, norm[start:i])
+					continue
+				}
+			}
+			i++
+			emit(hasSpace, norm[start:i])
+			hasSpace = false
+			continue
 		}
+		// Fast path: Bengali block (U+0980..U+09FF is 0xE0 0xA6/0xA7 0x80..0xBF).
+		if b == 0xE0 && i+2 < n && (norm[i+1] == 0xA6 || norm[i+1] == 0xA7) {
+			if norm[i+1] == 0xA7 && norm[i+2] >= 0xA6 && norm[i+2] <= 0xAF {
+				i += 3
+				for digits := 1; i+2 < n && digits < 3; digits++ {
+					if norm[i] == 0xE0 && norm[i+1] == 0xA7 && norm[i+2] >= 0xA6 && norm[i+2] <= 0xAF {
+						i += 3
+					} else {
+						break
+					}
+				}
+				emit(hasSpace, norm[start:i])
+				hasSpace = false
+				continue
+			}
+			i += 3
+			for i+2 < n {
+				c0 := norm[i]
+				if c0 == 0xE0 && (norm[i+1] == 0xA6 || (norm[i+1] == 0xA7 && !(norm[i+2] >= 0xA6 && norm[i+2] <= 0xAF))) {
+					i += 3
+					continue
+				}
+				if c0 == 0xE2 && norm[i+1] == 0x80 && (norm[i+2] == 0x8C || norm[i+2] == 0x8D) {
+					i += 3
+					continue
+				}
+				break
+			}
+			emit(hasSpace, norm[start:i])
+			hasSpace = false
+			continue
+		}
+		r, w := utf8.DecodeRuneInString(norm[i:])
 		cls := classifyRune(r)
 		i += w
 		switch cls {
-		case clsBengali:
-			for i < n && norm[i] != ' ' {
-				nr, nw := utf8.DecodeRuneInString(norm[i:])
-				nc := classifyRune(nr)
-				if nc != clsBengali && nc != clsJoiner {
-					break
-				}
-				i += nw
-			}
 		case clsLatin, clsOtherLetter:
 			for i < n && norm[i] != ' ' {
 				nr, nw := utf8.DecodeRuneInString(norm[i:])
@@ -146,28 +197,12 @@ func PreTokenize(mode, norm string, emit func(hasSpace bool, token string)) {
 				}
 				i += nw
 			}
-		case clsDigitASCII, clsDigitBengali:
-			digits := 1
-			for i < n && norm[i] != ' ' && digits < 3 {
-				nr, nw := utf8.DecodeRuneInString(norm[i:])
-				if classifyRune(nr) != cls {
-					break
-				}
-				i += nw
-				digits++
-			}
-		default:
-			// clsOther / standalone clsJoiner: emit a single rune so
-			// punctuation and symbols never glue onto words or bloat vocab.
 		}
 		emit(hasSpace, norm[start:i])
 		hasSpace = false
 	}
 }
 
-// PieceIsWordOnly reports whether a piece text (ignoring any leading space)
-// contains only letters/Bengali marks/joiners (no punctuation, symbols, or
-// digits). Used to keep Stage-2 SuperBPE merges off punctuation and numbers.
 func PieceIsWordOnly(text string) bool {
 	if len(text) > 0 && text[0] == ' ' {
 		text = text[1:]

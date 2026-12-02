@@ -22,8 +22,56 @@ _WHITESPACE = (
     r"\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}]+"
 )
 
+_LATIN = r"[A-Za-z\x{00AA}\x{00B5}\x{00BA}\x{00C0}-\x{00D6}\x{00D8}-\x{00F6}\x{00F8}-\x{024F}]"
+_BENGALI_START = r"[\x{0980}-\x{09E5}\x{09F0}-\x{09FF}]"
+_BENGALI_CONT = r"[\x{0980}-\x{09E5}\x{09F0}-\x{09FF}\x{200C}\x{200D}]"
+_OTHER_LETTER = r"(?:(?![\x{0980}-\x{09FF}]|" + _LATIN + r")\p{L})"
+_WORD_ATOM = (
+    r"(?:" + _BENGALI_START + _BENGALI_CONT + r"*|" + _LATIN + r"+|" + _OTHER_LETTER + r"+)"
+)
 
-def tokenizer_json(tokens: list[str], merges: list[tuple[int, int]], fusion: list[int]) -> str:
+
+def _v3_pre_tokenizer(pre_tokenizer: str, stage1_merges: int) -> dict[str, object] | None:
+    if pre_tokenizer == "leadspace":
+        if stage1_merges > 0:
+            return None
+        return {
+            "type": "Split",
+            "pattern": {"String": " "},
+            "behavior": "MergedWithNext",
+            "invert": False,
+        }
+    if pre_tokenizer == "unicode-v1":
+        word_branch = (
+            r"(?: ?" + _WORD_ATOM + r")+"
+            if stage1_merges > 0
+            else r" ?" + _WORD_ATOM
+        )
+        regex = (
+            r"(?i:'(?:re|ve|ll|[stmd])(?!" + _LATIN + r"))"
+            r"|" + word_branch +
+            r"| ?[0-9]{1,3}"
+            r"| ?[\x{09E6}-\x{09EF}]{1,3}"
+            r"| ?[\s\S]"
+        )
+        return {
+            "type": "Split",
+            "pattern": {"Regex": regex},
+            "behavior": "Isolated",
+            "invert": False,
+        }
+    raise ValueError(f"unsupported v3 pre-tokenizer {pre_tokenizer!r}")
+
+
+def tokenizer_json(
+    tokens: list[str],
+    merges: list[tuple[int, int]],
+    fusion: list[int],
+    *,
+    version: int = 2,
+    pre_tokenizer: str = "",
+    stage1_merges: int = 0,
+) -> str:
     """Serialize a BPE model; ``tokens`` is the full ID-ordered token list."""
     if len(set(tokens)) != len(tokens):
         raise ValueError("token strings are not unique; the model cannot be exported")
@@ -44,6 +92,24 @@ def tokenizer_json(tokens: list[str], merges: list[tuple[int, int]], fusion: lis
         }
         for i, text in enumerate(tokens[:_SPECIAL_COUNT])
     ]
+    normalizers: list[dict[str, object]] = [
+        {"type": "NFC"},
+        {"type": "Replace", "pattern": {"Regex": _WHITESPACE}, "content": " "},
+        {"type": "Strip", "strip_left": True, "strip_right": True},
+    ]
+    decoders: list[dict[str, object]] = [{"type": "ByteFallback"}, {"type": "Fuse"}]
+    pre_tok: dict[str, object] | None
+    if version == 3:
+        normalizers.append({"type": "Prepend", "prepend": " "})
+        decoders.append({"type": "Strip", "content": " ", "start": 1, "stop": 0})
+        pre_tok = _v3_pre_tokenizer(pre_tokenizer, stage1_merges)
+    else:
+        pre_tok = {
+            "type": "Split",
+            "pattern": {"String": " "},
+            "behavior": "MergedWithNext",
+            "invert": False,
+        }
     document = {
         "version": "1.0",
         "truncation": None,
@@ -51,18 +117,9 @@ def tokenizer_json(tokens: list[str], merges: list[tuple[int, int]], fusion: lis
         "added_tokens": special,
         "normalizer": {
             "type": "Sequence",
-            "normalizers": [
-                {"type": "NFC"},
-                {"type": "Replace", "pattern": {"Regex": _WHITESPACE}, "content": " "},
-                {"type": "Strip", "strip_left": True, "strip_right": True},
-            ],
+            "normalizers": normalizers,
         },
-        "pre_tokenizer": {
-            "type": "Split",
-            "pattern": {"String": " "},
-            "behavior": "MergedWithNext",
-            "invert": False,
-        },
+        "pre_tokenizer": pre_tok,
         "post_processor": {
             "type": "TemplateProcessing",
             "single": [
@@ -85,7 +142,7 @@ def tokenizer_json(tokens: list[str], merges: list[tuple[int, int]], fusion: lis
         },
         "decoder": {
             "type": "Sequence",
-            "decoders": [{"type": "ByteFallback"}, {"type": "Fuse"}],
+            "decoders": decoders,
         },
         "model": {
             "type": "BPE",

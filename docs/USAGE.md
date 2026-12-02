@@ -1,6 +1,6 @@
 # banglatok user guide
 
-banglatok is a fast, lossless subword tokenizer for Bangla, English and Banglish (romanized Bengali). This guide covers installation, the Python API, the `banglatok` command, Hugging Face integration, and recipes for common jobs.
+banglatok is a lossless subword tokenizer for Bangla, English and Banglish, the romanized form of Bengali.
 
 - [Install](#install)
 - [Quick start](#quick-start)
@@ -22,7 +22,7 @@ banglatok is a fast, lossless subword tokenizer for Bangla, English and Banglish
 
 ## Install
 
-We recommend [uv](https://docs.astral.sh/uv/) for fast installs and Python environment management. In a uv project, `uv add` also records dependencies in `pyproject.toml` and exact resolved versions in `uv.lock`; `uv pip install` only installs into an environment. pip remains fully supported.
+Use [uv](https://docs.astral.sh/uv/) or pip to install banglatok. `uv add` records the dependency in `pyproject.toml` and the resolved versions in `uv.lock`. `uv pip install` installs the package into an environment without changing either file.
 
 ```sh
 uv add banglatok                     # add to a uv project (pyproject.toml + uv.lock)
@@ -30,13 +30,13 @@ uv pip install banglatok             # install into the active virtual environme
 uvx banglatok "আমি বাংলা বলি"          # run the command once without installing
 ```
 
-pip works just as well:
+To install with pip:
 
 ```sh
 pip install banglatok
 ```
 
-banglatok has no Python dependencies. Prebuilt wheels cover CPython 3.10–3.15 on:
+banglatok has no Python runtime dependencies. Prebuilt wheels support CPython 3.10 through 3.15 on these platforms:
 
 | Platform | Requirement |
 |---|---|
@@ -44,7 +44,7 @@ banglatok has no Python dependencies. Prebuilt wheels cover CPython 3.10–3.15 
 | macOS x86_64 and arm64 | macOS 14 or newer |
 | Windows x86_64 | Windows 10 or newer |
 
-Elsewhere (Alpine/musl Linux, Windows on ARM, older macOS) the installer builds from source, which needs Go 1.24.9+ and a C compiler; on Windows that compiler is MinGW-w64 GCC. To install the development version from GitHub:
+On platforms without wheels, such as Alpine Linux, Windows on ARM or older macOS releases, the installer builds from source. You need Go 1.24.9 or newer and a C compiler. On Windows, use MinGW-w64 GCC. To install the development version from GitHub:
 
 ```sh
 uv pip install git+https://github.com/iamaber/banglatok
@@ -62,20 +62,16 @@ banglatok --version
 from banglatok import Tokenizer
 
 tok = Tokenizer.from_pretrained()
-ids = tok.encode("আমি বাংলায় গান গাই।")       # [4473, 35655, 32679, 35756, 1101]
+ids = tok.encode("আমি বাংলায় গান গাই।")       # [4587, 13835, 6546, 15019, 1102]
 tok.decode(ids)                              # 'আমি বাংলায় গান গাই।'
-tok.tokenize("আমি বাংলায় গান গাই।")           # ['আমি', ' বাংলায়', ' গান', ' গাই', '।']
+tok.tokenize("আমি বাংলায় গান গাই।")           # [' আমি', ' বাংলায়', ' গান', ' গাই', '।']
 ```
 
-Load a tokenizer once and reuse it; loading takes a fraction of a second, and bundled models read a precomputed binary sidecar, after checking that it matches the JSON model, instead of parsing JSON. `with Tokenizer.from_pretrained() as tok:` releases the native model at the end of the block; otherwise it is released when the object is garbage-collected.
+Load a tokenizer once and reuse it. For bundled models, the loader checks that the precompiled binary matches the JSON model and reads the binary instead of parsing the JSON. A `with Tokenizer.from_pretrained() as tok:` block releases the native model when you exit the block. Otherwise, the tokenizer releases it when Python collects the object.
 
 ## Choosing a model
 
-Two models ship inside the package and load offline:
-
-`banglatok` is the package, import and command name. The `bn-bpe-*` identifiers
-select bundled models, not separate packages. Both models are also
-available on Hugging Face.
+The package includes two models that load offline. The package, import and command are all named `banglatok`. The `bn-bpe-*` names select models, not packages. Both models are also available on Hugging Face.
 
 | Name | Vocabulary | Use it when |
 |---|---:|---|
@@ -102,14 +98,14 @@ the build steps, checksums, full measurements and limitations.
 ```python
 tok.encode("ami bangla boli")                # one text -> list of IDs
 tok.encode_batch(["আমি ভালো আছি", "kemon acho?"])   # many texts in one native call, same order
-tok.decode([4400, 33899, 34413])             # 'ami bangla boli'
-tok.decode_batch([[4400], [4473]])           # ['ami', 'আমি']
+tok.decode([4536, 6705, 11077])              # 'ami bangla boli'
+tok.decode_batch([[4536], [4587]])           # ['ami', 'আমি']
 tok.count_tokens("ami bangla boli")          # 3, without building the list
 ```
 
 ### Normalization
 
-Before tokenizing, text is NFC-normalized, every run of whitespace becomes one space, and leading and trailing whitespace is removed. Nothing else changes: case, Bengali marks, ZWJ/ZWNJ, digits, punctuation and emoji are kept. `decode(encode(text))` returns exactly `normalize(text)`:
+Before tokenizing, banglatok applies NFC normalization, replaces each run of whitespace with one space and removes leading and trailing whitespace. It preserves case, Bengali marks, the zero-width joiner and non-joiner, digits, punctuation and emoji. `decode(encode(text))` returns `normalize(text)`:
 
 ```python
 from banglatok import normalize
@@ -128,33 +124,33 @@ A character that is not in the vocabulary is encoded as its UTF-8 bytes, so ever
 ```python
 from banglatok import BOS_ID, EOS_ID
 
-tok.decode([BOS_ID, 4400, EOS_ID], skip_special_tokens=True)   # 'ami'
+tok.decode([BOS_ID, 4536, EOS_ID], skip_special_tokens=True)   # 'ami'
 ```
 
 ### Decoding
 
-`decode` and `decode_batch` use a binary native interface without JSON round-tripping. `decode_batch` accepts `num_threads` just like `encode_batch` and decodes large batches in parallel. Pass concrete sequences of integers for best performance.
+`decode` and `decode_batch` use the native binary interface without converting the IDs to JSON. Like `encode_batch`, `decode_batch` takes `num_threads` and processes large batches in parallel. Pass lists or other concrete sequences of integers for best performance.
 
 ## Tokens and the vocabulary
 
 ```python
-tok.tokenize("meetingটা ১০টায় 🙂")    # ['meeting', 'টা', ' ১০', 'টায়', ' 🙂']
-tok.id_to_token(4400)                # 'ami'
-tok.token_to_id(" বাংলা")             # 32479
+tok.tokenize("meetingটা ১০টায় 🙂")    # [' meeting', 'টা', ' ১০', 'টায়', ' 🙂']
+tok.id_to_token(4536)                # ' ami'
+tok.token_to_id(" বাংলা")             # 4694
 tok.vocab_size                       # 57925
 vocab = tok.get_vocab()              # {token: id} for every ID
 ```
 
 How token strings look:
 
-- A token that starts with a space, such as `" বাংলা"`, is a *fused* token: one ID for a space plus the token after it. Most spaces disappear into fused tokens.
+- A token that starts with a space, such as `" বাংলা"`, represents a word-initial piece. Version 3 models attach a leading space to each word, and `decode` removes the initial space from the result.
 - `" "` alone is the space character.
 - `"<0xF0>"` is a raw byte, used for characters outside the vocabulary.
-- `"".join(tok.tokenize(text)) == normalize(text)` whenever no byte tokens are involved.
+- `"".join(tok.tokenize(text)).removeprefix(" ") == normalize(text)` whenever no byte tokens are involved.
 
 ## Inputs for a model
 
-Calling the tokenizer returns `input_ids` and `attention_mask`, ready for an encoder or decoder. By default each sequence is wrapped in `<s>` … `</s>`.
+Calling the tokenizer returns `input_ids` and `attention_mask`. By default, the tokenizer adds `<s>` before and `</s>` after each sequence. For example:
 
 ```python
 batch = tok(["আমি ভালো আছি", "hi"], max_length=128, padding=True)
@@ -173,7 +169,7 @@ batch["attention_mask"]     # [[1, 1, 1, 1, 1], [1, 1, 1, 0, 0]]
 | `return_tensors=None` | `"np"` returns `int64` NumPy arrays instead of lists |
 | `return_offsets_mapping=False` | Include `"offset_mapping"` with `(start, end)` character spans in normalized text |
 
-A single string returns flat lists; a list of strings returns nested lists. Convert with `torch.tensor(batch["input_ids"])`, or skip the lists with `return_tensors="np"` (needs NumPy, which banglatok does not install; unequal lengths need `padding`):
+The tokenizer returns flat lists for one string and nested lists for a batch. Use `torch.tensor(batch["input_ids"])` to convert a list to a tensor. To skip the lists, install NumPy and pass `return_tensors="np"`. Enable padding if sequences have different lengths. For example:
 
 ```python
 batch = tok(texts, max_length=128, padding=True, return_tensors="np")
@@ -181,13 +177,11 @@ batch["input_ids"].shape    # (len(texts), longest sequence)
 input_ids = torch.from_numpy(batch["input_ids"])
 ```
 
-Offsets index the *normalized* text, `normalize(text)`, not the string you passed. Normalization applies NFC and collapses and trims whitespace, so offsets differ from input positions whenever it changes the text: for `"আমি   বাংলা"` the fused token `" বাংলা"` spans `(3, 9)` of `"আমি বাংলা"`, while `বাংলা` sits at `(6, 11)` in the input. To align spans with the original string, for example for NER labels, label `normalize(text)` instead.
+Offsets index the normalized text. For example, `"আমি   বাংলা"` becomes `"আমি বাংলা"`. The token `" বাংলা"` spans `(3, 9)` in the normalized text, while `বাংলা` starts at character 6 in the input. For tasks such as named entity recognition, label `normalize(text)` instead of the input string.
 
 ## Hugging Face
 
-The bundled models are on the Hugging Face Hub and work with `transformers` without banglatok installed:
-
-Install this optional integration with `uv pip install transformers` (or `pip install transformers`).
+The bundled models work with `transformers` without installing banglatok. Install `transformers` with `uv pip install transformers` or `pip install transformers`. Then load a model from the Hugging Face Hub:
 
 ```python
 from transformers import AutoTokenizer
@@ -205,7 +199,7 @@ hf = AutoTokenizer.from_pretrained("bn-bpe-58k-hf")
 
 The export produces the same IDs and decoded text as banglatok. Use the native package for offline preprocessing without extra dependencies, and the Hugging Face tokenizer where another library expects one. With the `tokenizers` library alone, set `hf.encode_special_tokens = True` so literal `<s>` in text stays text; `transformers` does this from the saved configuration.
 
-These vocabularies are new: a pretrained encoder such as BanglaBERT or XLM-R was trained with its own vocabulary, so switching it to banglatok means re-initializing and retraining its embeddings. They fit best when you train or continue training a model on them.
+Pretrained encoders such as BanglaBERT and XLM-R use different token IDs. To replace their tokenizer with banglatok, reinitialize and retrain the embeddings.
 
 ## Command line
 
@@ -228,15 +222,15 @@ Without text arguments the command reads standard input line by line. `--model` 
 
 ## Threads and processes
 
-**Threads.** One tokenizer can be shared by any number of threads. Native calls release the GIL, so threads encode in parallel.
+**Threads.** Threads can share one tokenizer. Native calls release Python's global interpreter lock, so threads can encode in parallel.
 
-**Batch workers.** `encode_batch` and `tok(...)` split a large batch (from about 8 KB of text) across native worker threads. `num_threads` sets the limit; without it, the `BANGLATOK_NUM_THREADS` environment variable applies, else every CPU. IDs and their order never depend on it. Pass `num_threads=1` for single-threaded timings, or when you already parallelize across threads or processes:
+**Batch workers.** `encode_batch` and `tok(...)` use native worker threads for batches with about 8 KB of text or more. The worker limit comes from `num_threads`, then `BANGLATOK_NUM_THREADS`, then the number of available CPUs. It does not change the token IDs or their order. Pass `num_threads=1` for single-threaded timings or when you already distribute work across threads or processes:
 
 ```python
 tok.encode_batch(texts, num_threads=4)
 ```
 
-**Processes.** The Go runtime inside banglatok does not survive `fork()`. A process forked after its parent created a tokenizer (or called `normalize`) cannot use banglatok, and any call raises `RuntimeError` instead of hanging. Use the `spawn` or `forkserver` start method and create the tokenizer inside each worker:
+**Processes.** If a parent process creates a tokenizer or calls `normalize` before `fork()`, the child cannot reuse the Go runtime. Calls to banglatok in that child raise `RuntimeError`. Use `spawn` or `forkserver` and create a tokenizer in each worker:
 
 ```python
 import multiprocessing as mp
@@ -270,7 +264,7 @@ go run ./cmd/bntok train -algorithm bpe -vocab 384 \
 tok = Tokenizer("models/toy-bpe.json")
 ```
 
-**Trusted inputs.** `Tokenizer(path)` treats a model file as untrusted data: it is parsed as JSON into a bounded struct and never executed. The `_go` shared library is different: it is loaded with `ctypes.CDLL` from the installed package, so install banglatok from PyPI or build the wheel yourself and do not substitute an untrusted `_go` library.
+**Trusted inputs.** `Tokenizer(path)` parses the model file into a bounded JSON structure and does not execute its contents. Python loads the `_go` shared library with `ctypes.CDLL` from the installed package. Install banglatok from PyPI or build the wheel yourself. Do not substitute an untrusted `_go` library.
 
 [TRAINING_AND_RESEARCH.md](https://github.com/iamaber/banglatok/blob/main/docs/TRAINING_AND_RESEARCH.md) describes the corpus format, training options and the model contract.
 
@@ -302,9 +296,7 @@ To cut one long text to a fixed number of tokens, use `tok(text, max_length=n, a
 
 ### Tokenize a dataset with Hugging Face Datasets
 
-The tokenizer's output is a plain dict of lists, which is exactly what `Dataset.map` expects:
-
-Install the optional library with `uv pip install datasets` (or `pip install datasets`).
+`Dataset.map` accepts the dictionary of lists that the tokenizer returns. Install `datasets` with `uv pip install datasets` or `pip install datasets`. For example:
 
 ```python
 from datasets import Dataset
@@ -338,9 +330,7 @@ source-specific licenses. These terms differ from the package's software license
 
 ### Feed a PyTorch DataLoader
 
-Tokenize inside the collate function, so each batch is padded only to its own longest text:
-
-Install PyTorch with `uv pip install torch` (or `pip install torch`); select a CUDA build using the [PyTorch installer](https://pytorch.org/get-started/locally/) when needed.
+Tokenize in the collate function to pad each batch to its longest sequence. Install PyTorch with `uv pip install torch` or `pip install torch`. For CUDA, select a build with the [PyTorch installer](https://pytorch.org/get-started/locally/). For example:
 
 ```python
 import torch
@@ -363,9 +353,7 @@ With `num_workers > 0`, also pass `multiprocessing_context="spawn"` and create t
 
 ### Train a small language model from scratch
 
-A model trained on banglatok IDs needs only the vocabulary size and the control-token IDs. This example builds a small GPT-2-style model with `transformers` and runs one training step:
-
-Install these optional training dependencies with `uv pip install torch transformers` (or `pip install torch transformers`).
+Set the model's vocabulary size and control token IDs to match the tokenizer. Install the training dependencies with `uv pip install torch transformers` or `pip install torch transformers`. This example runs one training step on a small GPT-2 model:
 
 ```python
 import torch
@@ -392,7 +380,7 @@ loss.backward()
 optimizer.step()
 ```
 
-For real training, tokenize the corpus once with the Datasets guide above and use `transformers.Trainer` or your own loop. To share the model, save the tokenizer next to it with `tok.save_huggingface(output_dir)` so `AutoTokenizer.from_pretrained(output_dir)` works.
+For a full training run, tokenize the corpus once with `Dataset.map` and use `transformers.Trainer` or your own loop. Save the tokenizer next to the model with `tok.save_huggingface(output_dir)` so users can load it with `AutoTokenizer.from_pretrained(output_dir)`.
 
 ## Troubleshooting
 

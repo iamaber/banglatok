@@ -26,6 +26,7 @@ func (t *Tokenizer) initBPE() error {
 	if t.model.Version == 3 && t.model.Stage1Merges > 0 {
 		stage1Count = t.model.Stage1Merges
 		t.stage2Ranks = newMergeTable(len(t.model.Merges) - stage1Count)
+		t.stage2HasLeft = make([]bool, PieceOffset+len(t.model.Pieces))
 	}
 	t.mergeRanks = newMergeTable(stage1Count)
 	t.characters = map[rune]int{}
@@ -57,6 +58,7 @@ func (t *Tokenizer) initBPE() error {
 		table := &t.mergeRanks
 		if rank >= stage1Count {
 			table = &t.stage2Ranks
+			t.stage2HasLeft[PieceOffset+m.Left] = true
 		}
 		if !table.insert(pairKey(PieceOffset+m.Left, PieceOffset+m.Right), uint64(rank)<<32|uint64(PieceOffset+m.Result)) {
 			return fmt.Errorf("duplicate BPE merge")
@@ -164,6 +166,22 @@ func (t *Tokenizer) appendBPESpaced(ids []int, s string) []int {
 }
 
 func (t *Tokenizer) applyStage2BPE(ids []int, start int) []int {
+	word := ids[start:]
+	if len(word) < 2 {
+		return ids
+	}
+	// Quick scan using stage2HasLeft so sequences with no Stage-2 pairs return immediately.
+	hasLeft := t.stage2HasLeft
+	anyMerge := false
+	for i := 0; i+1 < len(word); i++ {
+		if hasLeft[word[i]] && t.stage2Ranks.find(pairKey(word[i], word[i+1])) != noMerge {
+			anyMerge = true
+			break
+		}
+	}
+	if !anyMerge {
+		return ids
+	}
 	return applyBPETable(ids, start, &t.stage2Ranks)
 }
 

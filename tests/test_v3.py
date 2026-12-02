@@ -9,8 +9,6 @@ from banglatok import Tokenizer, normalize
 
 
 def _make_v3_superbpe_model() -> dict[str, object]:
-    """Construct a small valid Version 3 unicode-v1 + Stage-2 SuperBPE model."""
-    # Single-rune alphabet: space, a, m, i, b, n, g, l, y, punctuation
     chars = [" ", "a", "m", "i", "b", "n", "g", "l", "y", "!", "।"]
     pieces: list[dict[str, object]] = [{"text": c, "score": 0.0} for c in chars]
     idx = {c: i for i, c in enumerate(chars)}
@@ -23,7 +21,6 @@ def _make_v3_superbpe_model() -> dict[str, object]:
         merges.append({"left": idx[a], "right": idx[b], "result": idx[res]})
         return res
 
-    # Stage 1 (within-chunk) merges
     sa = add_merge(" ", "a")
     sam = add_merge(sa, "m")
     sami = add_merge(sam, "i")
@@ -31,8 +28,6 @@ def _make_v3_superbpe_model() -> dict[str, object]:
     sba = add_merge(sb, "a")
     sban = add_merge(sba, "n")
     stage1_merges = len(merges)
-
-    # Stage 2 (cross-word SuperBPE) merge: " ami" + " ban" -> " ami ban"
     add_merge(sami, sban)
 
     return {
@@ -65,9 +60,7 @@ class Version3NativeTests(unittest.TestCase):
             "",
         ]
         with Tokenizer(self.model_path) as tok:
-            # Verify Stage-2 SuperBPE merge actually fires across space
             self.assertIn(" ami ban", tok.tokenize("ami ban!"))
-            # Verify punctuation stays unglued
             self.assertEqual(tok.tokenize("ami ban!")[-1], "!")
 
             for text in samples:
@@ -89,9 +82,7 @@ class Version3NativeTests(unittest.TestCase):
                 self.assertEqual(len(ids), len(offsets))
                 self.assertEqual(offsets[0], (0, 0))
                 self.assertEqual(offsets[-1], (0, 0))
-                # Non-empty content spans must end at len(norm)
                 self.assertEqual(offsets[-2][1], len(norm))
-                # Reconstruct normalized text from unique non-zero spans
                 reconstructed = ""
                 prev_end = 0
                 for start, end in offsets[1:-1]:
@@ -100,15 +91,34 @@ class Version3NativeTests(unittest.TestCase):
                         prev_end = end
                 self.assertEqual(reconstructed, norm)
 
-            # Text pairs also align offsets independently for A and B
             pair = tok("ami ban!", text_pair="ami!", return_offsets_mapping=True)
             self.assertEqual(pair["offset_mapping"][0], (0, 0))
             self.assertEqual(pair["offset_mapping"][-1], (0, 0))
 
-    def test_save_huggingface_rejected_cleanly(self) -> None:
+    def test_save_huggingface_matches_native_ids(self) -> None:
+        try:
+            from tokenizers import Tokenizer as HFTokenizer
+        except ImportError:
+            self.skipTest("tokenizers is not installed")
+
+        hf_dir = Path(self._tmp.name) / "hf"
+        samples = [
+            "ami bangla!",
+            "ami ban!",
+            "🚀 ami ban।",
+            "500ami ban1234",
+            "  ami\tban\n",
+            "",
+        ]
         with Tokenizer(self.model_path) as tok:
-            with self.assertRaises(ValueError):
-                tok.save_huggingface(Path(self._tmp.name) / "hf")
+            tok.save_huggingface(hf_dir)
+            hf = HFTokenizer.from_file(str(hf_dir / "tokenizer.json"))
+            hf.encode_special_tokens = True
+            for text in samples:
+                want = tok.encode(text)
+                got = hf.encode(text, add_special_tokens=False).ids
+                self.assertEqual(got, want, f"ID mismatch for {text!r}")
+                self.assertEqual(hf.decode(got, skip_special_tokens=False), normalize(text))
 
 
 if __name__ == "__main__":

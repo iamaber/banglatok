@@ -84,12 +84,15 @@ class PretrainedTests(unittest.TestCase):
     def test_concurrent_vocabulary_initialization(self) -> None:
         expected_tokens = self.models["bn-bpe-28k"].tokenize("আমি বাংলায় গান গাই।")
         with Tokenizer.from_pretrained("bn-bpe-28k") as tok:
+            space_id = tok.token_to_id(" ")
+            self.assertIsNotNone(space_id)
+            assert space_id is not None
 
             def worker(_: int) -> tuple[list[str], int | None, str]:
                 return (
                     tok.tokenize("আমি বাংলায় গান গাই।"),
                     tok.token_to_id("আমি"),
-                    tok.id_to_token(36),
+                    tok.id_to_token(space_id),
                 )
 
             with ThreadPoolExecutor(max_workers=8) as pool:
@@ -108,10 +111,13 @@ class PretrainedTests(unittest.TestCase):
             self.assertEqual(tok.id_to_token(token_id), token)
             self.assertEqual(tok.token_to_id(token), token_id)
         text = "আমি বাংলায় গান গাই। ami banglay gaan gai"
-        self.assertEqual("".join(tok.tokenize(text)), text)
-        self.assertEqual(tok.tokenize("\U00010000"), ["<0xF0>", "<0x90>", "<0x80>", "<0x80>"])
+        self.assertEqual("".join(tok.tokenize(text)).removeprefix(" "), text)
+        self.assertEqual(tok.tokenize("\U00010000"), [" ", "<0xF0>", "<0x90>", "<0x80>", "<0x80>"])
         self.assertEqual(tok.id_to_token(PAD_ID), "<pad>")
-        self.assertEqual(tok.token_to_id(" "), 36)
+        space_id = tok.token_to_id(" ")
+        self.assertIsNotNone(space_id)
+        assert space_id is not None
+        self.assertEqual(tok.id_to_token(space_id), " ")
         self.assertIsNone(tok.token_to_id("no such token here"))
         with self.assertRaises(ValueError):
             tok.id_to_token(tok.vocab_size)
@@ -209,7 +215,7 @@ class CommandLineTests(unittest.TestCase):
             "আমি বাংলা বলি\n",
         )
         record = json.loads(self.run_cli("--json", "-m", "bn-bpe-28k", "ami"))
-        self.assertEqual("".join(record["tokens"]), "ami")
+        self.assertEqual("".join(record["tokens"]).removeprefix(" "), "ami")
         self.assertEqual(self.run_cli("--list-models"), "bn-bpe-28k\nbn-bpe-58k\n")
         lines = ["আমি বাংলা বলি", "ami bangla boli"]
         stdin_text = "\n".join(lines) + "\n"

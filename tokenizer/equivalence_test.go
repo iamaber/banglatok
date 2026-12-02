@@ -83,20 +83,36 @@ func TestMergeTableMatchesMap(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := map[uint64]uint64{}
-		for rank, merge := range m.Merges {
-			want[pairKey(PieceOffset+merge.Left, PieceOffset+merge.Right)] = uint64(rank)<<32 | uint64(PieceOffset+merge.Result)
+		stage1 := len(m.Merges)
+		if m.Version == 3 && m.Stage1Merges > 0 {
+			stage1 = m.Stage1Merges
 		}
-		for key, merge := range want {
+		want1 := map[uint64]uint64{}
+		want2 := map[uint64]uint64{}
+		for rank, merge := range m.Merges {
+			key := pairKey(PieceOffset+merge.Left, PieceOffset+merge.Right)
+			val := uint64(rank)<<32 | uint64(PieceOffset+merge.Result)
+			if rank < stage1 {
+				want1[key] = val
+			} else {
+				want2[key] = val
+			}
+		}
+		for key, merge := range want1 {
 			if got := tok.mergeRanks.find(key); got != merge {
-				t.Fatalf("%s: pair %x = %x, want %x", path, key, got, merge)
+				t.Fatalf("%s: stage1 pair %x = %x, want %x", path, key, got, merge)
+			}
+		}
+		for key, merge := range want2 {
+			if got := tok.stage2Ranks.find(key); got != merge {
+				t.Fatalf("%s: stage2 pair %x = %x, want %x", path, key, got, merge)
 			}
 		}
 		rng := rand.New(rand.NewSource(1))
 		limit := PieceOffset + len(m.Pieces)
 		for range 1_000_000 {
 			left, right := rng.Intn(limit), rng.Intn(limit)
-			merge, ok := want[pairKey(left, right)]
+			merge, ok := want1[pairKey(left, right)]
 			if !ok {
 				merge = noMerge
 			}
@@ -140,7 +156,7 @@ func TestBPEMatchesReference(t *testing.T) {
 	for name, load := range models {
 		t.Run(name, func(t *testing.T) {
 			m := load(t)
-			m.CacheWords, m.SpaceFusion, m.Version = nil, nil, 1
+			m.CacheWords, m.SpaceFusion, m.PreTokenizer, m.Stage1Merges, m.Version = nil, nil, "", 0, 1
 			tok, err := New(m)
 			if err != nil {
 				t.Fatal(err)
@@ -329,7 +345,10 @@ func TestStreamSafeNFCEncodeLimit(t *testing.T) {
 func TestBundledCacheWordsConcatenate(t *testing.T) {
 	for _, path := range bundledModels {
 		m := readModel(t, path)
-		words := append([]string{"́", "া", "্", "‍", "a", "ক"}, m.CacheWords...)
+		words := []string{"́", "া", "্", "‍", "a", "ক"}
+		for _, w := range m.CacheWords {
+			words = append(words, strings.TrimPrefix(w, " "))
+		}
 		for _, p := range m.Pieces {
 			if !strings.Contains(p.Text, " ") && Normalize(p.Text) == p.Text {
 				words = append(words, p.Text)

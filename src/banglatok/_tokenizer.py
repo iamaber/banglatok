@@ -149,7 +149,7 @@ def _sequence_offsets(
             pending_count = 0
             pending_expected = 0
 
-    for token_id in ids:
+    for idx, token_id in enumerate(ids):
         if token_id < _BYTE_OFFSET:
             flush_pending()
             offsets.append((0, 0))
@@ -159,7 +159,8 @@ def _sequence_offsets(
             if not first_text_seen:
                 first_text_seen = True
                 if strip_leading_space and byte == 0x20:
-                    offsets.append((0, 0))
+                    has_next = any(tid >= _BYTE_OFFSET for tid in ids[idx + 1 :])
+                    offsets.append((0, 1) if has_next else (0, 0))
                     continue
             if byte < 0x80:
                 flush_pending()
@@ -184,6 +185,10 @@ def _sequence_offsets(
                 first_text_seen = True
                 if strip_leading_space and tok_text[0] == " ":
                     span -= 1
+                    if span == 0:
+                        has_next = any(tid >= _BYTE_OFFSET for tid in ids[idx + 1 :])
+                        offsets.append((0, 1) if has_next else (0, 0))
+                        continue
             offsets.append((pos, pos + span))
             pos += span
             continue
@@ -401,10 +406,15 @@ class Tokenizer:
 
         if self.algorithm != "bpe":
             raise ValueError("Hugging Face export supports BPE models only")
-        if self._native.version == 3:
-            raise ValueError("Hugging Face export is not yet supported for version 3 models")
         _, fusion = self._native.vocabulary()
-        document = tokenizer_json(self._vocabulary(), self._native.merges(), fusion)
+        document = tokenizer_json(
+            self._vocabulary(),
+            self._native.merges(),
+            fusion,
+            version=self._native.version,
+            pre_tokenizer=self._native.pre_tokenizer,
+            stage1_merges=self._native.stage1_merges,
+        )
         target = Path(directory)
         target.mkdir(parents=True, exist_ok=True)
         (target / "tokenizer.json").write_text(document, encoding="utf-8")
@@ -708,7 +718,8 @@ class Tokenizer:
                     pieces, fusion = self._native.vocabulary()
                     tokens = [SPECIAL_TOKENS[i] for i in range(_BYTE_OFFSET)]
                     tokens += [f"<0x{b:02X}>" for b in range(256)]
-                    tokens[_SPACE_ID] = " "
+                    if self._native.version != 3 or " " not in pieces:
+                        tokens[_SPACE_ID] = " "
                     tokens += pieces
                     tokens += [" " + tokens[base] for base in fusion]
                     if len(tokens) != self.vocab_size:

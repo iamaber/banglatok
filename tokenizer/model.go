@@ -44,6 +44,7 @@ type Tokenizer struct {
 	trie            []node
 	mergeRanks      mergeTable
 	stage2Ranks     mergeTable
+	stage2HasLeft   []bool
 	characters      map[rune]int
 	denseCharacters []int32
 	cache           *wordCache
@@ -453,6 +454,12 @@ func (t *Tokenizer) Algorithm() string { return t.model.Algorithm }
 
 // Version reports the model format version (1, 2, or 3).
 func (t *Tokenizer) Version() int { return t.model.Version }
+
+// PreTokenizer reports the v3 pre-tokenizer mode, or "" for v1/v2.
+func (t *Tokenizer) PreTokenizer() string { return t.model.PreTokenizer }
+
+// Stage1Merges reports the Stage-1 merge boundary for v3 SuperBPE models, or 0.
+func (t *Tokenizer) Stage1Merges() int { return t.model.Stage1Merges }
 
 // Merges returns a copy of the BPE merge rules in rank order; Unigram has none.
 func (t *Tokenizer) Merges() []Merge { return append([]Merge(nil), t.model.Merges...) }
