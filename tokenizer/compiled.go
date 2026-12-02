@@ -10,6 +10,8 @@ import (
 	"math"
 	"os"
 	"strings"
+
+	"github.com/iamaber/banglatok/internal/atomicfile"
 )
 
 const compiledMagic = "BNTOKBIN"
@@ -35,7 +37,7 @@ func WriteCompiled(path string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(CompiledPath(path), b, 0644)
+	return atomicfile.Write(CompiledPath(path), b, 0644)
 }
 
 func compile(source []byte) ([]byte, error) {
@@ -108,12 +110,12 @@ func (r *compiledReader) u64() uint64 {
 // count reads a length whose items take at least size bytes each, so a
 // corrupt count cannot force a huge allocation.
 func (r *compiledReader) count(size int) int {
-	n := int(r.u32())
-	if n > len(r.data)/size {
+	n := uint64(r.u32())
+	if n > uint64(len(r.data)/size) {
 		r.bad = true
 		return 0
 	}
-	return n
+	return int(n)
 }
 
 func (r *compiledReader) str() string {
@@ -130,6 +132,43 @@ func (r *compiledReader) u32s() []uint32 {
 	}
 	r.data = r.data[4*len(out):]
 	return out
+}
+
+func hasCompiledMagic(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	var magic [len(compiledMagic)]byte
+	n, _ := io.ReadFull(f, magic[:])
+	return n == len(compiledMagic) && string(magic[:]) == compiledMagic
+}
+
+func loadCompiledFile(path string) (*Tokenizer, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return parseCompiledStandalone(b)
+}
+
+func parseCompiledStandalone(b []byte) (*Tokenizer, error) {
+	if len(b) < compiledHeader || string(b[:len(compiledMagic)]) != compiledMagic ||
+		binary.LittleEndian.Uint32(b[len(compiledMagic):]) != compiledVersion {
+		return nil, fmt.Errorf("unsupported compiled model")
+	}
+	sums, payload := b[len(compiledMagic)+4:compiledHeader], b[compiledHeader:]
+	payloadOK := make(chan bool, 1)
+	go func() {
+		sum := sha256.Sum256(payload)
+		payloadOK <- bytes.Equal(sums[sha256.Size:], sum[:])
+	}()
+	t, err := decodeCompiled(payload)
+	if !<-payloadOK {
+		return nil, fmt.Errorf("corrupt compiled model")
+	}
+	return t, err
 }
 
 func loadSidecar(path string) (*Tokenizer, error) {

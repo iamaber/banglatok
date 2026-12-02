@@ -6,6 +6,7 @@ import (
 	"io"
 	"math"
 	"math/bits"
+	"slices"
 	"sort"
 	"unicode/utf8"
 )
@@ -154,7 +155,10 @@ func (t *Tokenizer) appendBPE(ids []int, s string) []int {
 	for i := 0; i+1 < len(word); i++ {
 		merges[i] = t.merge(word[i], word[i+1])
 	}
-	for len(word) > 1 {
+	for steps := 0; len(word) > 1; steps++ {
+		if steps == longBPESteps && len(word) > longBPEThreshold && len(word) <= math.MaxInt32 {
+			return t.appendBPELong(ids, start, len(word))
+		}
 		p, ok := bestMerge(merges[:len(word)-1])
 		if !ok {
 			break
@@ -210,6 +214,136 @@ func bestMerge(merges []uint64) (int, bool) {
 	return int(uint32(first)), first>>32 != noMerge>>32
 }
 
+const (
+	longBPEThreshold = 256
+	longBPESteps     = 16
+)
+
+func (t *Tokenizer) appendBPELong(ids []int, start, wordLen int) []int {
+	const deadNode = -2
+	word := ids[start : start+wordLen]
+	n := len(word)
+	prev := make([]int32, n)
+	next := make([]int32, n)
+	h := make([]uint64, 0, n)
+	for i := range n {
+		prev[i] = int32(i - 1)
+		next[i] = int32(i + 1)
+	}
+	next[n-1] = -1
+	for i := 0; i+1 < n; i++ {
+		if m := t.merge(word[i], word[i+1]); m != noMerge {
+			h = append(h, m&^math.MaxUint32|uint64(i))
+		}
+	}
+	bpeHeapInit(h)
+	var batch []uint64
+	var merged []int
+	for len(h) > 0 {
+		// Apply every occurrence of the lowest rank, left to right, before any
+		// pair it creates competes; a new pair never repeats the current rank.
+		rank := h[0] >> 32
+		batch = batch[:0]
+		for len(h) > 0 && h[0]>>32 == rank {
+			var entry uint64
+			h, entry = bpeHeapPop(h)
+			batch = append(batch, entry)
+		}
+		slices.Sort(batch)
+		merged = merged[:0]
+		for _, entry := range batch {
+			pos := int(uint32(entry))
+			if prev[pos] == deadNode {
+				continue
+			}
+			right := int(next[pos])
+			if right < 0 {
+				continue
+			}
+			m := t.merge(word[pos], word[right])
+			if m>>32 != rank {
+				continue
+			}
+			word[pos] = int(uint32(m))
+			after := next[right]
+			next[pos] = after
+			if after >= 0 {
+				prev[after] = int32(pos)
+			}
+			prev[right] = deadNode
+			merged = append(merged, pos)
+		}
+		for _, pos := range merged {
+			if left := int(prev[pos]); left >= 0 {
+				if lm := t.merge(word[left], word[pos]); lm != noMerge {
+					h = bpeHeapPush(h, lm&^math.MaxUint32|uint64(left))
+				}
+			}
+			if after := int(next[pos]); after >= 0 {
+				if rm := t.merge(word[pos], word[after]); rm != noMerge {
+					h = bpeHeapPush(h, rm&^math.MaxUint32|uint64(pos))
+				}
+			}
+		}
+	}
+	out := 0
+	for i := 0; i >= 0; i = int(next[i]) {
+		word[out] = word[i]
+		out++
+	}
+	return ids[:start+out]
+}
+
+func bpeHeapInit(h []uint64) {
+	for i := len(h)/2 - 1; i >= 0; i-- {
+		bpeHeapDown(h, i)
+	}
+}
+
+func bpeHeapPush(h []uint64, v uint64) []uint64 {
+	h = append(h, v)
+	i := len(h) - 1
+	for i > 0 {
+		p := (i - 1) / 2
+		if h[p] <= h[i] {
+			break
+		}
+		h[p], h[i] = h[i], h[p]
+		i = p
+	}
+	return h
+}
+
+func bpeHeapPop(h []uint64) ([]uint64, uint64) {
+	v := h[0]
+	last := len(h) - 1
+	h[0] = h[last]
+	h = h[:last]
+	if len(h) > 0 {
+		bpeHeapDown(h, 0)
+	}
+	return h, v
+}
+
+func bpeHeapDown(h []uint64, i int) {
+	n := len(h)
+	for {
+		left := 2*i + 1
+		if left >= n {
+			return
+		}
+		smallest := left
+		if right := left + 1; right < n && h[right] < h[left] {
+			smallest = right
+		}
+		if h[i] <= h[smallest] {
+			return
+		}
+		h[i], h[smallest] = h[smallest], h[i]
+		i = smallest
+	}
+}
+
 type pairItem struct {
 	pair     [2]int
 	count    float64
@@ -261,23 +395,27 @@ func TrainBPE(counts map[string]float64, vocab, maxPieceRunes int, log io.Writer
 		}
 	}
 	totals := map[[2]int]float64{}
-	members := map[[2]int]map[int]bool{}
+	members := map[[2]int]map[int]struct{}{}
 	revisions := map[[2]int]int{}
 	done := map[[2]int]bool{}
-	local := func(ids []int) map[[2]int]int {
-		out := map[[2]int]int{}
+	countPairs := func(out map[[2]int]int, ids []int) {
+		clear(out)
 		for i := 0; i+1 < len(ids); i++ {
 			out[[2]int{ids[i], ids[i+1]}]++
 		}
-		return out
 	}
+	before := map[[2]int]int{}
+	after := map[[2]int]int{}
+	changed := map[[2]int]struct{}{}
+	var affected []int
 	for i, ids := range words {
-		for p, n := range local(ids) {
+		countPairs(before, ids)
+		for p, n := range before {
 			totals[p] += float64(n) * freq[i]
 			if members[p] == nil {
-				members[p] = map[int]bool{}
+				members[p] = map[int]struct{}{}
 			}
-			members[p][i] = true
+			members[p][i] = struct{}{}
 		}
 	}
 	h := &pairHeap{}
@@ -296,6 +434,7 @@ func TrainBPE(counts map[string]float64, vocab, maxPieceRunes int, log io.Writer
 		text := m.Pieces[p[0]].Text + m.Pieces[p[1]].Text
 		if utf8.RuneCountInString(text) > maxPieceRunes {
 			done[p] = true
+			delete(members, p)
 			continue
 		}
 		result, ok := index[text]
@@ -306,38 +445,48 @@ func TrainBPE(counts map[string]float64, vocab, maxPieceRunes int, log io.Writer
 		}
 		m.Merges = append(m.Merges, Merge{p[0], p[1], result})
 		done[p] = true
-		affected := make([]int, 0, len(members[p]))
+		affected = affected[:0]
 		for i := range members[p] {
 			affected = append(affected, i)
 		}
+		delete(members, p)
 		sort.Ints(affected)
-		changed := map[[2]int]bool{}
+		clear(changed)
 		for _, i := range affected {
 			old := words[i]
-			before := local(old)
-			afterIDs := make([]int, 0, len(old))
+			countPairs(before, old)
+			out := 0
 			for j := 0; j < len(old); j++ {
 				if j+1 < len(old) && old[j] == p[0] && old[j+1] == p[1] {
-					afterIDs = append(afterIDs, result)
+					old[out] = result
 					j++
 				} else {
-					afterIDs = append(afterIDs, old[j])
+					old[out] = old[j]
 				}
+				out++
 			}
+			afterIDs := old[:out]
 			words[i] = afterIDs
-			after := local(afterIDs)
-			for q, n := range before {
-				totals[q] -= float64(n) * freq[i]
-				delete(members[q], i)
-				changed[q] = true
-			}
-			for q, n := range after {
-				totals[q] += float64(n) * freq[i]
-				if members[q] == nil {
-					members[q] = map[int]bool{}
+			countPairs(after, afterIDs)
+			for q, nb := range before {
+				totals[q] -= float64(nb) * freq[i]
+				changed[q] = struct{}{}
+				if after[q] == 0 {
+					if mset := members[q]; mset != nil {
+						delete(mset, i)
+						if len(mset) == 0 {
+							delete(members, q)
+						}
+					}
 				}
-				members[q][i] = true
-				changed[q] = true
+			}
+			for q, na := range after {
+				totals[q] += float64(na) * freq[i]
+				changed[q] = struct{}{}
+				if members[q] == nil {
+					members[q] = map[int]struct{}{}
+				}
+				members[q][i] = struct{}{}
 			}
 		}
 		for q := range changed {

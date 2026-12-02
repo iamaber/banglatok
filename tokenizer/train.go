@@ -79,19 +79,22 @@ func Train(counts map[string]float64, c TrainConfig) (Model, error) {
 	}
 	normalize()
 	for round := 0; ; round++ {
+		m := Model{Version: 1, Algorithm: "unigram", Normalization: Normalization, Pieces: pieces}
+		t, err := New(m)
+		if err != nil {
+			return Model{}, err
+		}
 		var expected []float64
 		for iteration := 0; iteration < c.EMIterations; iteration++ {
-			m := Model{Version: 1, Algorithm: "unigram", Normalization: Normalization, Pieces: pieces}
-			t, err := New(m)
-			if err != nil {
-				return Model{}, err
-			}
 			var loss float64
 			expected, loss = t.unigramExpectation(words)
 			for i := range pieces {
 				pieces[i].Score = expected[i]
 			}
 			normalize()
+			for i := range pieces {
+				t.model.Pieces[i].Score = pieces[i].Score
+			}
 			if c.Log != nil {
 				fmt.Fprintf(c.Log, "round=%d em=%d pieces=%d negative_log_likelihood=%.3f\n", round, iteration, len(pieces), loss)
 			}

@@ -59,7 +59,10 @@ def _use_in_forked_child(tok: Tokenizer) -> None:
         lambda: tok.encode("ami"),
         lambda: tok.encode(cast(Any, None)),
         lambda: tok.count_tokens("ami"),
+        lambda: tok.count_tokens_batch(["ami"]),
         lambda: tok.encode_batch(["ami"]),
+        lambda: tok.decode([36]),
+        lambda: tok.decode_batch([[36]]),
         lambda: tok(["ami"], padding=True),
         lambda: Tokenizer.from_pretrained(),
     ]
@@ -252,6 +255,34 @@ class TokenizerTests(unittest.TestCase):
             self.assertEqual(same["attention_mask"].shape, (2, len(tok("ab")["input_ids"])))
             empty = tok([], padding=True, return_tensors="np")
             self.assertEqual(empty["input_ids"].shape, (0, 0))
+            left_np = tok(
+                ["আমি ভালো আছি", "hi"],
+                padding=True,
+                padding_side="left",
+                return_tensors="np",
+                return_offsets_mapping=True,
+            )
+            self.assertEqual(left_np["input_ids"].dtype, numpy.int64)
+            self.assertEqual(left_np["offset_mapping"].shape, (*left_np["input_ids"].shape, 2))
+            self.assertEqual(left_np["attention_mask"][1, 0], 0)
+            pair_np = tok(
+                ["আমি ভালো", "hi"],
+                ["তুমি কেমন আছো?", "bye"],
+                padding=True,
+                padding_side="left",
+                return_tensors="np",
+                return_offsets_mapping=True,
+            )
+            self.assertEqual(pair_np["offset_mapping"].shape, (*pair_np["input_ids"].shape, 2))
+            for pair in (None, ["", ""]):
+                blank = tok(
+                    ["", ""],
+                    pair,
+                    add_special_tokens=False,
+                    return_tensors="np",
+                    return_offsets_mapping=True,
+                )
+                self.assertEqual(blank["offset_mapping"].shape, (2, 0, 2))
             with self.assertRaisesRegex(ValueError, "needs padding"):
                 tok(["a", "আমি ভালো আছি"], return_tensors="np")
 
@@ -381,6 +412,99 @@ class TokenizerTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(RuntimeError, "tokenizer is closed"):
                 action()
+
+    def test_count_and_decode_batch(self) -> None:
+        with Tokenizer.from_pretrained("bn-bpe-28k") as tok:
+            expected_ids = tok.encode_batch(MIXED)
+            self.assertEqual(tok.count_tokens_batch(MIXED), [len(ids) for ids in expected_ids])
+            self.assertEqual(
+                tok.count_tokens_batch(MIXED, num_threads=2), [len(ids) for ids in expected_ids]
+            )
+            self.assertEqual(tok.count_tokens_batch([]), [])
+            decoded = tok.decode_batch(expected_ids, num_threads=2)
+            self.assertEqual(decoded, [normalize(t) for t in MIXED])
+            with_special = [[BOS_ID, *ids, EOS_ID, PAD_ID] for ids in expected_ids]
+            self.assertEqual(
+                tok.decode_batch(with_special, skip_special_tokens=True, num_threads=2),
+                [normalize(t) for t in MIXED],
+            )
+            self.assertEqual(tok.decode_batch([]), [])
+            with self.assertRaises(ValueError):
+                tok.decode([-1])
+            with self.assertRaises(ValueError):
+                tok.decode([1 << 40])
+            with self.assertRaises(TypeError):
+                tok.decode_batch(cast(Any, "not a batch"))
+
+    def test_left_padding_pairs_and_offsets(self) -> None:
+        with Tokenizer.from_pretrained("bn-bpe-28k") as tok:
+            texts = ["আমি ভালো আছি, তুমি কেমন আছো?", "hi"]
+            right = tok(texts, padding=True)
+            left = tok(texts, padding=True, padding_side="left")
+            width = len(right["input_ids"][0])
+            pad_n = width - len(tok("hi")["input_ids"])
+            self.assertEqual(left["input_ids"][0], right["input_ids"][0])
+            self.assertEqual(left["input_ids"][1], [PAD_ID] * pad_n + tok("hi")["input_ids"])
+            self.assertEqual(left["attention_mask"][1], [0] * pad_n + [1] * (width - pad_n))
+            with self.assertRaisesRegex(ValueError, "padding_side"):
+                tok(texts, padding=True, padding_side=cast(Any, "center"))
+            pair = tok("আমি ভালো", "ami valo", return_offsets_mapping=True)
+            a_ids = tok.encode("আমি ভালো")
+            b_ids = tok.encode("ami valo")
+            self.assertEqual(pair["input_ids"], [BOS_ID, *a_ids, EOS_ID, EOS_ID, *b_ids, EOS_ID])
+            self.assertEqual(pair["offset_mapping"][0], (0, 0))
+            self.assertEqual(pair["offset_mapping"][-1], (0, 0))
+            trunc_pair = tok("আমি ভালো আছি অনেক", "ami valo achi onek", max_length=6)
+            self.assertEqual(len(trunc_pair["input_ids"]), 6)
+            self.assertEqual(trunc_pair["input_ids"][0], BOS_ID)
+            self.assertEqual(trunc_pair["input_ids"][2:4], [EOS_ID, EOS_ID])
+            self.assertEqual(trunc_pair["input_ids"][-1], EOS_ID)
+            batch_pairs = tok(
+                ["আমি ভালো", "hi"],
+                ["তুমি কেমন আছো?", "bye"],
+                padding=True,
+                padding_side="left",
+                return_offsets_mapping=True,
+            )
+            self.assertEqual(len(batch_pairs["input_ids"]), 2)
+            self.assertEqual(len(batch_pairs["input_ids"][0]), len(batch_pairs["input_ids"][1]))
+            self.assertEqual(batch_pairs["input_ids"][1][0], PAD_ID)
+            self.assertEqual(batch_pairs["offset_mapping"][1][0], (0, 0))
+            fallback = tok("\U00010000", add_special_tokens=False, return_offsets_mapping=True)
+            self.assertEqual(fallback["offset_mapping"], [(0, 1)] * 4)
+            with self.assertRaises(TypeError):
+                tok("a", cast(Any, ["b"]))
+            with self.assertRaises(ValueError):
+                tok(["a", "b"], ["c"])
+            with self.assertRaisesRegex(ValueError, "num_threads"):
+                tok([], [], num_threads=0)
+            with self.assertRaisesRegex(MemoryError, "encoded batch is too large"):
+                tok(["a"], ["b"], max_length=2**31, padding="max_length")
+            zero_budget = tok("আমি ভালো " * 200, "ami valo " * 200, max_length=4)
+            self.assertEqual(zero_budget["input_ids"], [BOS_ID, EOS_ID, EOS_ID, EOS_ID])
+            with self.assertRaises(TypeError):
+                tok(cast(Any, [None]), ["b"], max_length=4)
+            bounded_pair = tok("আমি ভালো " * 200, "ami valo " * 200, max_length=12)
+            self.assertEqual(len(bounded_pair["input_ids"]), 12)
+            self.assertEqual(bounded_pair["input_ids"][0], BOS_ID)
+            self.assertEqual(bounded_pair["input_ids"][-1], EOS_ID)
+
+    def test_encode_one_caps_buffer_and_handles_nfc_expansion(self) -> None:
+        with Tokenizer(self.path) as tok:
+            # U+09DC (3 UTF-8 bytes) expands under NFC to U+09A1 U+09BC (6 UTF-8 bytes),
+            # yielding more byte-fallback IDs than input UTF-8 bytes.
+            expanding = "\u09dc" * 600
+            ids = tok.encode(expanding)
+            self.assertEqual(len(ids), 6 * 600)
+            self.assertEqual(tok.decode(ids), normalize(expanding))
+            self.assertEqual(tok.encode_batch([expanding]), [ids])
+            huge = "\U00010000" * ((_native._MAX_KEPT_IDS // 4) + 128)
+            huge_ids = tok.encode(huge)
+            self.assertEqual(len(huge_ids), 4 * ((_native._MAX_KEPT_IDS // 4) + 128))
+            buf = tok._native._buffers.one
+            self.assertIsNotNone(buf)
+            assert buf is not None
+            self.assertLessEqual(buf.size, _native._MAX_KEPT_IDS)
 
     def test_forgotten_handle_is_released(self) -> None:
         native = _native.NativeHandle(str(self.path))

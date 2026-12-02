@@ -35,6 +35,7 @@ class DistributionTests(unittest.TestCase):
                 "go.mod",
                 "go.sum",
                 "tokenizer/model.go",
+                "internal/atomicfile/atomicfile.go",
                 "internal/native/native.go",
                 "cmd/bntok-shared/main.go",
                 "cmd/bntok-shared/default.pgo",

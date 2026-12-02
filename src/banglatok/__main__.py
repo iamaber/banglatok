@@ -4,9 +4,32 @@ import argparse
 import io
 import json
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 
 from . import DEFAULT_MODEL, Tokenizer, __version__, available_models
+
+
+def _stdin_batches() -> Iterator[list[str]]:
+    """Yield the complete lines available so far, so piped input is batched
+    but a line is answered as soon as it arrives."""
+    read1 = getattr(getattr(sys.stdin, "buffer", None), "read1", None)
+    if read1 is None:
+        for line in sys.stdin:
+            yield [line.rstrip("\r\n")]
+        return
+    pending = bytearray()
+    while data := read1(1 << 16):
+        pending += data
+        # Hold a trailing '\r' across reads in case the next chunk starts with '\n'.
+        limit = len(pending) - 1 if pending.endswith(b"\r") else len(pending)
+        end = max(pending.rfind(b"\n", 0, limit), pending.rfind(b"\r", 0, limit))
+        if end < 0:
+            continue
+        ready = bytes(pending[: end + 1])
+        del pending[: end + 1]
+        yield [line.decode("utf-8") for line in ready.splitlines()]
+    if pending:
+        yield [line.decode("utf-8") for line in bytes(pending).splitlines()]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -20,15 +43,27 @@ def main(argv: Sequence[str] | None = None) -> int:
         "-m",
         "--model",
         default=DEFAULT_MODEL,
-        help=f"bundled model name or path to a JSON model (default: {DEFAULT_MODEL})",
+        help=f"bundled model name or path to a JSON or .bntok model (default: {DEFAULT_MODEL})",
     )
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--ids", action="store_true", help="print token IDs only")
     output.add_argument("--count", action="store_true", help="print the token count only")
     output.add_argument("--json", action="store_true", help="print JSON with tokens and IDs")
+    output.add_argument(
+        "--decode",
+        action="store_true",
+        help="decode whitespace-separated token IDs to text",
+    )
+    parser.add_argument(
+        "--skip-special-tokens",
+        action="store_true",
+        help="skip control IDs (<pad>, <unk>, <s>, </s>) when used with --decode",
+    )
     parser.add_argument("--list-models", action="store_true", help="list bundled models")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = parser.parse_args(argv)
+    if args.skip_special_tokens and not args.decode:
+        parser.error("--skip-special-tokens requires --decode")
     # Bangla must survive pipes and redirects on Windows, whose default is a legacy code page.
     for stream in (sys.stdin, sys.stdout):
         if isinstance(stream, io.TextIOWrapper):
@@ -40,20 +75,45 @@ def main(argv: Sequence[str] | None = None) -> int:
         tokenizer = Tokenizer.from_pretrained(args.model)
     else:
         tokenizer = Tokenizer(args.model)
-    lines = [" ".join(args.text)] if args.text else (line.rstrip("\n") for line in sys.stdin)
+    batches = iter([[" ".join(args.text)]]) if args.text else _stdin_batches()
     with tokenizer:
-        for line in lines:
-            if args.count:
-                print(tokenizer.count_tokens(line))
-                continue
-            ids = tokenizer.encode(line)
-            if args.ids:
-                print(" ".join(map(str, ids)))
-            elif args.json:
-                tokens = [tokenizer.id_to_token(i) for i in ids]
-                print(json.dumps({"ids": ids, "tokens": tokens}, ensure_ascii=False))
+        for chunk in batches:
+            if args.decode:
+                try:
+                    id_rows = [[int(part) for part in line.split()] for line in chunk]
+                    decoded = tokenizer.decode_batch(
+                        id_rows, skip_special_tokens=args.skip_special_tokens
+                    )
+                except ValueError as error:
+                    for line in chunk:
+                        try:
+                            row_ids = [int(part) for part in line.split()]
+                            text = tokenizer.decode(
+                                row_ids, skip_special_tokens=args.skip_special_tokens
+                            )
+                        except ValueError as row_error:
+                            sys.stdout.flush()
+                            print(f"banglatok: cannot decode: {row_error}", file=sys.stderr)
+                            return 2
+                        print(text)
+                    sys.stdout.flush()
+                    print(f"banglatok: cannot decode: {error}", file=sys.stderr)
+                    return 2
+                for text in decoded:
+                    print(text)
+            elif args.count:
+                for count in tokenizer.count_tokens_batch(chunk):
+                    print(count)
             else:
-                print(" | ".join(tokenizer.id_to_token(i) for i in ids))
+                for ids in tokenizer.encode_batch(chunk):
+                    if args.ids:
+                        print(" ".join(map(str, ids)))
+                    elif args.json:
+                        tokens = [tokenizer.id_to_token(i) for i in ids]
+                        print(json.dumps({"ids": ids, "tokens": tokens}, ensure_ascii=False))
+                    else:
+                        print(" | ".join(tokenizer.id_to_token(i) for i in ids))
+            sys.stdout.flush()
     return 0
 
 

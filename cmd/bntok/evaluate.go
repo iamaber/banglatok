@@ -114,13 +114,17 @@ func evaluate(f *flag.FlagSet, args []string) error {
 		m.P50 = m.lengths[(len(m.lengths)-1)*50/100]
 		m.P95 = m.lengths[(len(m.lengths)-1)*95/100]
 		m.P99 = m.lengths[(len(m.lengths)-1)*99/100]
-		m.Fertility = float64(m.baseTokens-m.SpaceTokens) / float64(m.Words)
-		m.SequenceTokensPerWord = float64(m.Tokens) / float64(m.Words)
+		if m.Words > 0 {
+			m.Fertility = float64(m.baseTokens-m.SpaceTokens) / float64(m.Words)
+			m.SequenceTokensPerWord = float64(m.Tokens) / float64(m.Words)
+		}
 		m.TruncationRate = float64(m.Truncated) / float64(m.Examples)
 		m.FallbackRate = float64(m.FallbackTokens) / float64(max(1, m.baseTokens-m.SpaceTokens))
 		m.UsedIDs = len(m.used)
 		m.VocabUtilization = float64(m.UsedIDs) / float64(t.VocabSize())
-		m.MBPerSecond = float64(m.Bytes) / 1e6 / m.EncodeSeconds
+		if m.EncodeSeconds > 0 {
+			m.MBPerSecond = float64(m.Bytes) / 1e6 / m.EncodeSeconds
+		}
 	}
 	return writeJSON(os.Stdout, map[string]any{"vocabulary": t.VocabSize(), "buckets": results, "round_trip_failures": 0, "max_tokens": *limit, "special_tokens": *special, "unknown_tokens": 0})
 }

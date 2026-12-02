@@ -5,7 +5,7 @@ on:
     paths:
       - 'src/**'
       - 'tokenizer/**'
-      - 'internal/native/**'
+      - 'internal/**'
       - 'cmd/bntok-shared/**'
       - 'tests/**'
       - 'tools/**'

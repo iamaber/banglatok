@@ -46,6 +46,36 @@ func TestTrainingGolden(t *testing.T) {
 	}
 }
 
+// Huge and tiny counts make float sums depend on the order of the incremental
+// pair-count updates. Every product is exact, so FMA cannot change the result.
+func TestTrainBPEIncrementalCountsGolden(t *testing.T) {
+	rng := rand.New(rand.NewSource(0))
+	counts := map[string]float64{}
+	for range 60 {
+		w := make([]byte, 2+rng.Intn(6))
+		for i := range w {
+			w[i] = "abcd"[rng.Intn(4)]
+		}
+		if rng.Intn(3) == 0 {
+			counts[string(w)] = float64(1+rng.Intn(7)) * (1 << 52)
+		} else {
+			counts[string(w)] = float64(1+rng.Intn(15)) / 4
+		}
+	}
+	m, err := TrainBPE(counts, PieceOffset+40, 8, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "5e778214c3728704e9c732b2af1b72acb17038e076ff16f4cf7934d6d3179a09"
+	if got := fmt.Sprintf("%x", sha256.Sum256(data)); got != want {
+		t.Fatalf("serialized model hash = %s, want %s", got, want)
+	}
+}
+
 func TestSamplingGolden(t *testing.T) {
 	tok := testModel(t)
 	rng := rand.New(rand.NewSource(947))

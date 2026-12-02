@@ -28,6 +28,7 @@ type Layout struct {
 	MaxLength int  // keep at most this many IDs per row, controls included; 0 keeps all
 	Special   bool // wrap each row in <s> ... </s>
 	Width     int  // 0: unpadded rows; -1: pad to the longest row; n: pad to n
+	LeftPad   bool
 }
 
 // Batch holds encoded IDs until Write copies them out in Layout order.
@@ -58,9 +59,39 @@ func (r *Registry) EncodeBatch(handle uint64, text string, lengths []uint32, thr
 	return encodeBatch(model, texts, Threads(threads), layout)
 }
 
+func (r *Registry) CountBatch(handle uint64, text string, lengths []uint32, threads int) error {
+	model, err := r.model(handle)
+	if err != nil {
+		return err
+	}
+	texts, ok := splitBytes(text, lengths)
+	if !ok {
+		return ErrBatchLengths
+	}
+	counts := make([]int, len(texts))
+	chunks, _ := encodeChunks(model, texts, counts, Threads(threads), 0)
+	releaseChunks(chunks)
+	for i, n := range counts {
+		lengths[i] = uint32(n)
+	}
+	return nil
+}
+
 func encodeBatch(model *tokenizer.Tokenizer, texts []string, threads int, layout Layout) (*Batch, error) {
 	b := &Batch{counts: make([]int, len(texts)), layout: layout}
-	b.chunks, b.workers = encodeChunks(model, texts, b.counts, threads)
+	limit := 0
+	if layout.MaxLength > 0 {
+		reserve := 0
+		if layout.Special {
+			reserve = 2
+		}
+		limit = layout.MaxLength - reserve
+		if limit == 0 {
+			// Rows hold only control IDs, and limit 0 would mean no limit.
+			texts = make([]string, len(texts))
+		}
+	}
+	b.chunks, b.workers = encodeChunks(model, texts, b.counts, threads, limit)
 	size := 0
 	for i := range b.counts {
 		n := b.row(i)
@@ -132,8 +163,14 @@ func (b *Batch) Write(out []uint32, rows []uint32) {
 		for i := c.first; i < c.last; i++ {
 			raw := ids[:b.counts[i]]
 			ids = ids[len(raw):]
-			row := out[starts[i]:]
 			n := int(rows[i])
+			rowStart := starts[i]
+			if b.layout.Width != 0 && b.layout.LeftPad {
+				pad := b.width - n
+				clear(out[rowStart : rowStart+pad])
+				rowStart += pad
+			}
+			row := out[rowStart:]
 			if b.layout.Special {
 				row[0], row[n-1] = bosID, eosID
 				raw = raw[:n-2]
@@ -144,7 +181,7 @@ func (b *Batch) Write(out []uint32, rows []uint32) {
 			for j, id := range raw {
 				row[j] = uint32(id)
 			}
-			if b.layout.Width != 0 {
+			if b.layout.Width != 0 && !b.layout.LeftPad {
 				clear(out[starts[i]+n : starts[i]+b.width])
 			}
 		}

@@ -31,12 +31,12 @@ class Response(TypedDict, total=False):
     error: str
 
 
-# Status codes returned by bntok_encode_into and bntok_encode_batch instead of an ID count.
 _CLOSED = -1
 _TOO_LARGE = -4
-# Per-thread batch buffers grow to at most this many IDs; larger batches use
-# a native allocation for the call.
+_DECODE_INVALID_ID = -5
+_DECODE_INVALID_UTF8 = -6
 _MAX_KEPT_IDS = 1 << 20
+_MAX_KEPT_BYTES = 1 << 20
 _MAX_PAYLOAD = 2**31 - 1
 # Batch worker limit; more workers than CPUs only add scheduling.
 _MAX_THREADS = 1024
@@ -70,8 +70,46 @@ def library() -> ctypes.CDLL:
     lib.bntok_call.restype = ctypes.c_void_p
     lib.bntok_free.argtypes = [ctypes.c_void_p]
     lib.bntok_free.restype = None
+    # bntok_encode_into omits argtypes to avoid per-call ctypes from_param
+    # overhead on the single-text hot path; callers pass pre-boxed _handle_arg.
     lib.bntok_encode_into.restype = ctypes.c_longlong
+    lib.bntok_encode_batch.argtypes = [
+        ctypes.c_ulonglong,
+        ctypes.c_char_p,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_longlong,
+        ctypes.c_int,
+        ctypes.c_longlong,
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
     lib.bntok_encode_batch.restype = ctypes.c_longlong
+    lib.bntok_count_batch.argtypes = [
+        ctypes.c_ulonglong,
+        ctypes.c_char_p,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_int,
+    ]
+    lib.bntok_count_batch.restype = ctypes.c_longlong
+    lib.bntok_decode_batch.argtypes = [
+        ctypes.c_ulonglong,
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    lib.bntok_decode_batch.restype = ctypes.c_longlong
     return lib
 
 
@@ -130,17 +168,27 @@ class _IDs:
         self.size = size
 
 
+class _Bytes:
+    def __init__(self, size: int) -> None:
+        self.buf = (ctypes.c_char * size)()
+        self.view = memoryview(self.buf).cast("B")
+        self.size = size
+
+
 class _Buffers(threading.local):
     """Per-thread output buffers, because ctypes releases the GIL during native calls."""
 
     def __init__(self) -> None:
         self.one = _IDs(1024)
         self.batch: _IDs | None = _IDs(1024)
+        self.decoded: _Bytes | None = _Bytes(4096)
 
 
-def _encode_error(status: int) -> ValueError:
+def _encode_error(status: int) -> Exception:
     if status == _CLOSED:
         return ValueError("unknown or closed tokenizer handle")
+    if status == _TOO_LARGE:
+        return MemoryError("encoded output is too large")
     return ValueError("encode input exceeds 2 GiB")
 
 
@@ -150,6 +198,18 @@ def _batch_error(status: int) -> Exception:
     if status == _TOO_LARGE:
         return MemoryError("encoded batch is too large")
     return RuntimeError("invalid native batch request")
+
+
+def _decode_error(status: int) -> Exception:
+    if status == _CLOSED:
+        return ValueError("unknown or closed tokenizer handle")
+    if status == _TOO_LARGE:
+        return MemoryError("decoded batch is too large")
+    if status == _DECODE_INVALID_ID:
+        return ValueError("invalid or reserved token ID")
+    if status == _DECODE_INVALID_UTF8:
+        return ValueError("token sequence is not valid UTF-8")
+    return RuntimeError("invalid native decode request")
 
 
 class NativeHandle:
@@ -164,6 +224,8 @@ class NativeHandle:
         self.algorithm = response.get("algorithm", "")
         self._encode_into = self._lib.bntok_encode_into
         self._encode_batch = self._lib.bntok_encode_batch
+        self._count_batch = self._lib.bntok_count_batch
+        self._decode_batch = self._lib.bntok_decode_batch
         self._buffers = _Buffers()
         self._finalizer = weakref.finalize(self, release, self._lib, self._handle)
 
@@ -197,8 +259,15 @@ class NativeHandle:
         ids = self._buffers.one
         count: int = self._encode_into(self._handle_arg, data, len(data), ids.ids, ids.size)
         if count > ids.size:
-            ids = self._buffers.one = _IDs(max(count, min(2 * ids.size, _MAX_PAYLOAD)))
+            if count > _MAX_PAYLOAD:
+                raise MemoryError("encoded output is too large")
+            if count <= _MAX_KEPT_IDS:
+                ids = self._buffers.one = _IDs(min(max(count, 2 * ids.size), _MAX_KEPT_IDS))
+            else:
+                ids = _IDs(count)
             count = self._encode_into(self._handle_arg, data, len(data), ids.ids, ids.size)
+            if count > ids.size:
+                raise ValueError("native encoder returned an inconsistent ID count")
         if count < 0:
             self.check_open()
             raise _encode_error(count)
@@ -222,6 +291,7 @@ class NativeHandle:
         *,
         max_length: int = 0,
         special: bool = False,
+        left_pad: bool = False,
         width: int = 0,
     ) -> T:
         """Encode ``data`` cut into texts of ``lengths[i]`` bytes.
@@ -229,7 +299,7 @@ class NativeHandle:
         ``build`` receives the uint32 IDs and, in ``lengths``, each row's
         unpadded length. Rows are truncated to ``max_length`` IDs (0 keeps all),
         wrapped in ``<s>``/``</s>`` with ``special`` and padded to ``width``
-        (-1: the longest row, 0: unpadded).
+        (-1: the longest row, 0: unpadded), on the left when ``left_pad`` is set.
         """
         if 4 * len(lengths) + len(data) > _MAX_PAYLOAD:
             raise ValueError("encode input exceeds 2 GiB")
@@ -239,30 +309,22 @@ class NativeHandle:
         # Borrow the buffer so a re-entrant call on this thread cannot overwrite it.
         out, buffers.batch = buffers.batch or _IDs(1024), None
         allocated = ctypes.c_void_p()
+        flags = (1 if special else 0) | (2 if left_pad else 0)
         size: int = self._encode_batch(
-            self._handle_arg,
+            self._handle,
             data,
             len(data),
-            ctypes.c_void_p(lengths.buffer_info()[0]),
+            lengths.buffer_info()[0] if len(lengths) else None,
             len(lengths),
             threads,
-            ctypes.c_longlong(max_length),
-            special,
-            ctypes.c_longlong(width),
+            max_length,
+            flags,
+            width,
             out.ids,
             out.size,
             ctypes.byref(allocated),
         )
-        # Every row emits at most one ID per UTF-8 byte plus the two specials.
-        # A fixed width is exact; padding to the longest row can repeat the
-        # longest row's size across every row.
-        if width > 0:
-            limit = width * len(lengths)
-        elif width < 0:
-            limit = (len(data) + 2) * len(lengths)
-        else:
-            limit = len(data) + 2 * len(lengths)
-        if allocated.value is not None and not 0 <= size <= limit:
+        if allocated.value is not None and not 0 <= size <= _MAX_PAYLOAD:
             self._lib.bntok_free(allocated)
             raise ValueError("native batch returned an inconsistent ID count")
         if allocated.value is None:
@@ -280,6 +342,76 @@ class NativeHandle:
             if size <= _MAX_KEPT_IDS:
                 out = _IDs(min(max(size, 2 * out.size), _MAX_KEPT_IDS))
             buffers.batch = out
+
+    def count_rows(self, data: bytes, lengths: "array[int]", threads: int) -> list[int]:
+        if 4 * len(lengths) + len(data) > _MAX_PAYLOAD:
+            raise ValueError("encode input exceeds 2 GiB")
+        status: int = self._count_batch(
+            self._handle,
+            data,
+            len(data),
+            lengths.buffer_info()[0] if len(lengths) else None,
+            len(lengths),
+            threads,
+        )
+        if status < 0:
+            self.check_open()
+            raise _batch_error(status)
+        return lengths.tolist()
+
+    def decode_rows(
+        self,
+        ids: "array[int]",
+        lengths: "array[int]",
+        *,
+        skip_special: bool,
+        threads: int,
+    ) -> list[str]:
+        _check_process()
+        if len(ids) > _MAX_PAYLOAD or len(lengths) > _MAX_PAYLOAD:
+            raise ValueError("decode input exceeds 2 GiB")
+        buffers = self._buffers
+        out, buffers.decoded = buffers.decoded or _Bytes(4096), None
+        allocated = ctypes.c_void_p()
+        size: int = self._decode_batch(
+            self._handle,
+            ids.buffer_info()[0] if len(ids) else None,
+            len(ids),
+            lengths.buffer_info()[0] if len(lengths) else None,
+            len(lengths),
+            int(skip_special),
+            threads,
+            out.buf,
+            out.size,
+            ctypes.byref(allocated),
+        )
+        if allocated.value is None:
+            try:
+                if size < 0:
+                    self.check_open()
+                    raise _decode_error(size)
+                raw = out.view[:size].tobytes()
+            finally:
+                buffers.decoded = out
+        else:
+            try:
+                if not 0 <= size <= _MAX_PAYLOAD:
+                    raise ValueError("native decode returned an inconsistent byte count")
+                raw = ctypes.string_at(allocated.value, size)
+            finally:
+                self._lib.bntok_free(allocated)
+                if size <= _MAX_KEPT_BYTES:
+                    out = _Bytes(min(max(size, 2 * out.size), _MAX_KEPT_BYTES))
+                buffers.decoded = out
+        if len(lengths) == 1:
+            return [raw.decode("utf-8")]
+        results: list[str] = []
+        start = 0
+        for n in lengths:
+            end = start + n
+            results.append(raw[start:end].decode("utf-8"))
+            start = end
+        return results
 
     def decode(self, ids: list[int]) -> str:
         return call(self._lib, {"op": "decode", "handle": self._handle, "ids": ids})["text"]

@@ -8,6 +8,8 @@ import (
 	"os"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/iamaber/banglatok/internal/atomicfile"
 )
 
 // IDs 0..3 are reserved; 4..259 are literal UTF-8 bytes, never text aliases.
@@ -121,11 +123,18 @@ func newOwned(m Model) (*Tokenizer, error) {
 	return t, nil
 }
 
-// Load reads a JSON model. A compiled sidecar (see CompiledPath) replaces
-// parsing and cache segmentation when it matches the JSON bytes exactly.
+// Load reads a JSON model or a standalone compiled .bntok model, detecting
+// the format by magic bytes. For JSON models, a compiled sidecar (see
+// CompiledPath) replaces parsing and cache segmentation when it matches the JSON
+// bytes exactly.
 func Load(path string) (*Tokenizer, error) {
-	if t, err := loadSidecar(path); err == nil {
-		return t, nil
+	if hasCompiledMagic(path) {
+		return loadCompiledFile(path)
+	}
+	if CompiledPath(path) != path {
+		if t, err := loadSidecar(path); err == nil {
+			return t, nil
+		}
 	}
 	source, err := os.ReadFile(path)
 	if err != nil {
@@ -181,7 +190,7 @@ func (m Model) Save(path string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, b, 0644)
+	return atomicfile.Write(path, b, 0644)
 }
 
 // Encode returns deterministic IDs. Version 2 can fuse a space with the first
@@ -206,6 +215,27 @@ func (t *Tokenizer) AppendEncode(dst []int, text string) []int {
 	return t.appendNormalized(dst, Normalize(text), &scratch)
 }
 
+// AppendEncodeLimit appends up to limit IDs of text to dst (limit <= 0 encodes
+// the full text). Output is identical to Encode(text)[:min(len, limit)].
+func (t *Tokenizer) AppendEncodeLimit(dst []int, text string, limit int) []int {
+	if limit <= 0 {
+		return t.AppendEncode(dst, text)
+	}
+	if dst == nil {
+		capHint := min(len(text)/4, limit) + 8
+		dst = make([]int, 0, capHint)
+	}
+	var scratch []viterbiState
+	if t.model.Algorithm != "bpe" {
+		var local [128]viterbiState
+		scratch = local[:]
+	}
+	if ids, ok := t.appendIfNormalizedLimit(dst, text, &scratch, limit); ok {
+		return ids
+	}
+	return t.appendNormalizedLimit(dst, Normalize(text), &scratch, limit)
+}
+
 // appendIfNormalized encodes text only when it is already in Normalize form,
 // skipping a full normalization pass for the common case.
 func (t *Tokenizer) appendIfNormalized(dst []int, s string, scratch *[]viterbiState) ([]int, bool) {
@@ -221,6 +251,31 @@ func (t *Tokenizer) appendIfNormalized(dst []int, s string, scratch *[]viterbiSt
 			return dst, false
 		}
 		ids = t.appendWord(ids, first, w, c, scratch)
+		s = s[min(n+1, len(s)):]
+	}
+	return ids, true
+}
+
+func (t *Tokenizer) appendIfNormalizedLimit(dst []int, s string, scratch *[]viterbiState, limit int) ([]int, bool) {
+	ids, first := dst, len(dst)
+	for len(s) > 0 {
+		n := indexSpace(s)
+		if n == 0 {
+			return dst, false
+		}
+		trailingSpace := n == len(s)-1
+		w := s[:n]
+		c := t.cache.find(w)
+		if c == nil && !alreadyNormalized(w) {
+			return dst, false
+		}
+		ids = t.appendWord(ids, first, w, c, scratch)
+		if len(ids)-first >= limit {
+			return ids[:first+limit], true
+		}
+		if trailingSpace {
+			return dst, false
+		}
 		s = s[min(n+1, len(s)):]
 	}
 	return ids, true
@@ -245,6 +300,19 @@ func (t *Tokenizer) appendNormalized(dst []int, s string, scratch *[]viterbiStat
 	for len(s) > 0 {
 		w, rest, _ := strings.Cut(s, " ")
 		ids = t.appendWord(ids, first, w, t.cache.find(w), scratch)
+		s = rest
+	}
+	return ids
+}
+
+func (t *Tokenizer) appendNormalizedLimit(dst []int, s string, scratch *[]viterbiState, limit int) []int {
+	ids, first := dst, len(dst)
+	for len(s) > 0 {
+		w, rest, _ := strings.Cut(s, " ")
+		ids = t.appendWord(ids, first, w, t.cache.find(w), scratch)
+		if len(ids)-first >= limit {
+			return ids[:first+limit]
+		}
 		s = rest
 	}
 	return ids
@@ -323,6 +391,75 @@ func (t *Tokenizer) Decode(ids []int) (string, error) {
 		return "", fmt.Errorf("token sequence is not valid UTF-8")
 	}
 	return b.String(), nil
+}
+
+// ErrInvalidTokenID indicates a reserved or out-of-range token ID during decode.
+var ErrInvalidTokenID = fmt.Errorf("invalid or reserved token ID")
+
+// ErrInvalidUTF8 indicates a decoded byte sequence is not valid UTF-8.
+var ErrInvalidUTF8 = fmt.Errorf("token sequence is not valid UTF-8")
+
+// ErrDecodeSize indicates a decoded sequence exceeds the caller's byte budget.
+var ErrDecodeSize = fmt.Errorf("decoded batch is too large")
+
+// DecodedLen computes the exact UTF-8 byte length of ids without allocating,
+// returning ErrDecodeSize early if it would exceed limit.
+func (t *Tokenizer) DecodedLen(ids []uint32, skipSpecial bool, limit int) (int, error) {
+	total := 0
+	base := uint32(PieceOffset + len(t.model.Pieces))
+	vocab := uint32(t.VocabSize())
+	for _, id := range ids {
+		if skipSpecial && id < ByteOffset {
+			continue
+		}
+		add := 0
+		if id >= base && id < vocab {
+			add = 1
+			id = uint32(t.model.SpaceFusion[id-base])
+		}
+		switch {
+		case id >= ByteOffset && id < PieceOffset:
+			add++
+		case id >= PieceOffset && id < base:
+			add += len(t.model.Pieces[id-PieceOffset].Text)
+		default:
+			return 0, fmt.Errorf("%w %d", ErrInvalidTokenID, id)
+		}
+		if add > limit-total {
+			return 0, ErrDecodeSize
+		}
+		total += add
+	}
+	return total, nil
+}
+
+// AppendDecode appends decoded UTF-8 bytes for uint32 token IDs to dst.
+// Reserved control IDs (< ByteOffset) are skipped when skipSpecial is true.
+func (t *Tokenizer) AppendDecode(dst []byte, ids []uint32, skipSpecial bool) ([]byte, error) {
+	start := len(dst)
+	base := uint32(PieceOffset + len(t.model.Pieces))
+	vocab := uint32(t.VocabSize())
+	for _, id := range ids {
+		if skipSpecial && id < ByteOffset {
+			continue
+		}
+		if id >= base && id < vocab {
+			dst = append(dst, ' ')
+			id = uint32(t.model.SpaceFusion[id-base])
+		}
+		switch {
+		case id >= ByteOffset && id < PieceOffset:
+			dst = append(dst, byte(id-ByteOffset))
+		case id >= PieceOffset && id < base:
+			dst = append(dst, t.model.Pieces[id-PieceOffset].Text...)
+		default:
+			return dst[:start], fmt.Errorf("%w %d", ErrInvalidTokenID, id)
+		}
+	}
+	if !utf8.Valid(dst[start:]) {
+		return dst[:start], ErrInvalidUTF8
+	}
+	return dst, nil
 }
 
 func (t *Tokenizer) VocabSize() int {

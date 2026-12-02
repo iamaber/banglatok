@@ -58,6 +58,72 @@ func TestCompiledMatchesJSON(t *testing.T) {
 	}
 }
 
+func TestLoadStandaloneCompiled(t *testing.T) {
+	fused := smallBPE(t)
+	fused.Version, fused.SpaceFusion = 2, []int{PieceOffset, ByteOffset + 0xf0}
+	fused.CacheWords = []string{"abab", "aaaa", "আমি"}
+	jsonPath := writeCompiledModel(t, fused)
+	binPath := CompiledPath(jsonPath)
+	plain, err := Load(jsonPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := encodeAll(plain)
+	if err := os.Remove(jsonPath); err != nil {
+		t.Fatal(err)
+	}
+	standalone, err := Load(binPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := encodeAll(standalone); !reflect.DeepEqual(got, want) {
+		t.Fatalf("standalone mismatch: %v != %v", got, want)
+	}
+	raw, err := os.ReadFile(binPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw[len(raw)-1] ^= 1
+	if err := os.WriteFile(binPath, raw, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(binPath); err == nil {
+		t.Fatal("accepted corrupt standalone .bntok")
+	}
+}
+
+func TestLoadDetectsFormatByMagic(t *testing.T) {
+	m := smallBPE(t)
+	dir := t.TempDir()
+	jsonWithBntokExt := filepath.Join(dir, "model.bntok")
+	if err := m.Save(jsonWithBntokExt); err != nil {
+		t.Fatal(err)
+	}
+	loadedJSON, err := Load(jsonWithBntokExt)
+	if err != nil {
+		t.Fatalf("Load JSON with .bntok suffix: %v", err)
+	}
+	// Compile from a .json copy, rename compiled sidecar to .dat, and verify Load reads it.
+	jsonPath := filepath.Join(dir, "model.json")
+	if err := m.Save(jsonPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteCompiled(jsonPath); err != nil {
+		t.Fatal(err)
+	}
+	compiledDat := filepath.Join(dir, "compiled.dat")
+	if err := os.Rename(CompiledPath(jsonPath), compiledDat); err != nil {
+		t.Fatal(err)
+	}
+	loadedBin, err := Load(compiledDat)
+	if err != nil {
+		t.Fatalf("Load compiled with .dat suffix: %v", err)
+	}
+	if !reflect.DeepEqual(encodeAll(loadedJSON), encodeAll(loadedBin)) {
+		t.Fatal("magic-detected JSON vs compiled encoding mismatch")
+	}
+}
+
 func TestCompiledRejectsDamage(t *testing.T) {
 	m := smallBPE(t)
 	m.CacheWords = []string{"abab", "aaaa"}

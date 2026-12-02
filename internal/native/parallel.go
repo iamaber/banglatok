@@ -29,17 +29,14 @@ func Threads(n int) int {
 	return n
 }
 
-// encodeChunks encodes texts with up to threads workers. Chunks hold IDs in
-// input order and counts[i] receives the ID count of texts[i]. It returns the
-// worker count used; callers must pass the chunks to releaseChunks.
-func encodeChunks(model *tokenizer.Tokenizer, texts []string, counts []int, threads int) ([]chunk, int) {
+func encodeChunks(model *tokenizer.Tokenizer, texts []string, counts []int, threads, limit int) ([]chunk, int) {
 	chunks, workers := split(texts, threads)
 	parallel(chunks, workers, func(c *chunk) {
 		c.buffer = scratch.Get().(*[]int)
 		ids := (*c.buffer)[:0]
 		for i := c.first; i < c.last; i++ {
 			start := len(ids)
-			ids = model.AppendEncode(ids, texts[i])
+			ids = model.AppendEncodeLimit(ids, texts[i], limit)
 			counts[i] = len(ids) - start
 		}
 		c.ids = ids
