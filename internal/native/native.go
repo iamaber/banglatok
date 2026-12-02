@@ -22,6 +22,7 @@ type response struct {
 	Handle      uint64            `json:"handle,omitempty"`
 	Vocabulary  int               `json:"vocabulary,omitempty"`
 	Algorithm   string            `json:"algorithm,omitempty"`
+	Version     int               `json:"version,omitempty"`
 	Pieces      []string          `json:"pieces,omitempty"`
 	SpaceFusion []int             `json:"space_fusion,omitempty"`
 	Merges      []tokenizer.Merge `json:"merges,omitempty"`
@@ -66,7 +67,12 @@ func (r *Registry) call(req request) (response, error) {
 		}
 		r.next++
 		r.models[r.next] = model
-		return response{Handle: r.next, Vocabulary: model.VocabSize(), Algorithm: model.Algorithm()}, nil
+		return response{
+			Handle:     r.next,
+			Vocabulary: model.VocabSize(),
+			Algorithm:  model.Algorithm(),
+			Version:    model.Version(),
+		}, nil
 	}
 	if req.Operation == "normalize" {
 		return response{Text: tokenizer.Normalize(req.Text)}, nil

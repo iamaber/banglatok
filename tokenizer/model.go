@@ -25,6 +25,8 @@ type Model struct {
 	Version       int      `json:"version"`
 	Algorithm     string   `json:"algorithm"`
 	Normalization string   `json:"normalization"`
+	PreTokenizer  string   `json:"pre_tokenizer,omitempty"`
+	Stage1Merges  int      `json:"stage1_merges,omitempty"`
 	Pieces        []Piece  `json:"pieces"`
 	Merges        []Merge  `json:"merges,omitempty"`
 	CacheWords    []string `json:"cache_words,omitempty"`
@@ -41,6 +43,7 @@ type Tokenizer struct {
 	model           Model
 	trie            []node
 	mergeRanks      mergeTable
+	stage2Ranks     mergeTable
 	characters      map[rune]int
 	denseCharacters []int32
 	cache           *wordCache
@@ -59,14 +62,24 @@ func newOwned(m Model) (*Tokenizer, error) {
 	if uint64(len(m.Pieces))+uint64(len(m.SpaceFusion)) > math.MaxUint32-PieceOffset {
 		return nil, fmt.Errorf("vocabulary exceeds 32-bit token IDs")
 	}
-	if (m.Version != 1 && m.Version != 2) || (m.Algorithm != "unigram" && m.Algorithm != "bpe") || m.Normalization != Normalization {
+	if (m.Version != 1 && m.Version != 2 && m.Version != 3) || (m.Algorithm != "unigram" && m.Algorithm != "bpe") || m.Normalization != Normalization {
 		return nil, fmt.Errorf("unsupported model contract")
 	}
 	if len(m.SpaceFusion) > 0 && (m.Version != 2 || m.Algorithm != "bpe") {
 		return nil, fmt.Errorf("space fusion requires version 2 BPE")
 	}
+	if m.Version == 3 {
+		if m.Algorithm != "bpe" || !ValidPreTokenizer(m.PreTokenizer) || len(m.SpaceFusion) > 0 {
+			return nil, fmt.Errorf("version 3 requires BPE, valid pre_tokenizer, and no space_fusion")
+		}
+		if m.Stage1Merges < 0 || m.Stage1Merges > len(m.Merges) {
+			return nil, fmt.Errorf("invalid stage1_merges %d", m.Stage1Merges)
+		}
+	} else if m.PreTokenizer != "" || m.Stage1Merges != 0 {
+		return nil, fmt.Errorf("pre_tokenizer and stage1_merges require version 3")
+	}
 	for _, word := range m.CacheWords {
-		if word == "" || len(word) > 1024 || strings.Contains(word, " ") || word != Normalize(word) {
+		if !validCacheChunk(m.Version, word) {
 			return nil, fmt.Errorf("invalid cache word")
 		}
 	}
@@ -158,7 +171,11 @@ func loadJSON(source []byte) (*Tokenizer, []uint32, []uint32, error) {
 	ids, ends := make([]uint32, 0, 2*len(words)), make([]uint32, len(words))
 	var buffer []int
 	for i, word := range words {
-		buffer = t.AppendEncode(buffer[:0], word)
+		if m.Version == 3 {
+			buffer = t.appendBPEChunk(buffer[:0], word)
+		} else {
+			buffer = t.AppendEncode(buffer[:0], word)
+		}
 		for _, id := range buffer {
 			ids = append(ids, uint32(id))
 		}
@@ -169,13 +186,30 @@ func loadJSON(source []byte) (*Tokenizer, []uint32, []uint32, error) {
 	return t, ids, ends, nil
 }
 
+func validCacheChunk(version int, word string) bool {
+	if word == "" || len(word) > 1024 {
+		return false
+	}
+	if version == 3 {
+		rest := word
+		if rest[0] == ' ' {
+			rest = rest[1:]
+		}
+		if rest == "" || strings.Contains(rest, " ") {
+			return false
+		}
+		return rest == Normalize(rest)
+	}
+	return !strings.Contains(word, " ") && word == Normalize(word)
+}
+
 // cacheWords lists vocabulary strings and optional training words, never
 // caller text. Load computes their actual segmentation rather than assuming
 // that every learned piece wins against competing Unigram paths or BPE ranks.
 func cacheWords(m Model) []string {
 	words := make([]string, 0, len(m.Pieces)+len(m.CacheWords))
 	for _, piece := range m.Pieces {
-		if !strings.Contains(piece.Text, " ") && piece.Text == Normalize(piece.Text) {
+		if validCacheChunk(m.Version, piece.Text) {
 			words = append(words, piece.Text)
 		}
 	}
@@ -204,6 +238,9 @@ func (t *Tokenizer) AppendEncode(dst []int, text string) []int {
 	if dst == nil {
 		dst = make([]int, 0, len(text)/4+8)
 	}
+	if t.model.Version == 3 {
+		return t.appendV3(dst, Normalize(text), 0)
+	}
 	var scratch []viterbiState
 	if t.model.Algorithm != "bpe" {
 		var local [128]viterbiState
@@ -225,6 +262,9 @@ func (t *Tokenizer) AppendEncodeLimit(dst []int, text string, limit int) []int {
 		capHint := min(len(text)/4, limit) + 8
 		dst = make([]int, 0, capHint)
 	}
+	if t.model.Version == 3 {
+		return t.appendV3(dst, Normalize(text), limit)
+	}
 	var scratch []viterbiState
 	if t.model.Algorithm != "bpe" {
 		var local [128]viterbiState
@@ -234,6 +274,51 @@ func (t *Tokenizer) AppendEncodeLimit(dst []int, text string, limit int) []int {
 		return ids
 	}
 	return t.appendNormalizedLimit(dst, Normalize(text), &scratch, limit)
+}
+
+func (t *Tokenizer) appendV3(dst []int, norm string, limit int) []int {
+	if len(norm) == 0 {
+		return dst
+	}
+	ids, first := dst, len(dst)
+	earlyStop := limit > 0 && t.model.Stage1Merges == 0
+	stopped := false
+	var stackBuf [128]byte
+	stackBuf[0] = ' '
+	PreTokenize(t.model.PreTokenizer, norm, func(hasSpace bool, tok string) {
+		if stopped {
+			return
+		}
+		var c *wordSlot
+		if !hasSpace {
+			c = t.cache.find(tok)
+		} else if 1+len(tok) <= len(stackBuf) {
+			copy(stackBuf[1:], tok)
+			c = t.cache.findBytes(stackBuf[:1+len(tok)])
+		} else {
+			c = t.cache.find(" " + tok)
+		}
+		if c != nil {
+			for _, id := range t.cache.ids[c.ids : c.ids+c.count] {
+				ids = append(ids, int(id))
+			}
+		} else if hasSpace {
+			ids = t.appendBPESpaced(ids, tok)
+		} else {
+			ids = t.appendBPEChunk(ids, tok)
+		}
+		if earlyStop && len(ids)-first >= limit {
+			ids = ids[:first+limit]
+			stopped = true
+		}
+	})
+	if t.model.Stage1Merges > 0 {
+		ids = t.applyStage2BPE(ids, first)
+		if limit > 0 && len(ids)-first > limit {
+			ids = ids[:first+limit]
+		}
+	}
+	return ids
 }
 
 // appendIfNormalized encodes text only when it is already in Normalize form,
@@ -366,6 +451,9 @@ func (t *Tokenizer) Vocabulary() (pieces []string, spaceFusion []int) {
 // Algorithm reports "unigram" or "bpe".
 func (t *Tokenizer) Algorithm() string { return t.model.Algorithm }
 
+// Version reports the model format version (1, 2, or 3).
+func (t *Tokenizer) Version() int { return t.model.Version }
+
 // Merges returns a copy of the BPE merge rules in rank order; Unigram has none.
 func (t *Tokenizer) Merges() []Merge { return append([]Merge(nil), t.model.Merges...) }
 
@@ -387,10 +475,14 @@ func (t *Tokenizer) Decode(ids []int) (string, error) {
 			return "", fmt.Errorf("invalid or reserved token ID %d", id)
 		}
 	}
-	if !utf8.ValidString(b.String()) {
+	out := b.String()
+	if !utf8.ValidString(out) {
 		return "", fmt.Errorf("token sequence is not valid UTF-8")
 	}
-	return b.String(), nil
+	if t.model.Version == 3 && len(out) > 0 && out[0] == ' ' {
+		out = out[1:]
+	}
+	return out, nil
 }
 
 // ErrInvalidTokenID indicates a reserved or out-of-range token ID during decode.
@@ -408,6 +500,8 @@ func (t *Tokenizer) DecodedLen(ids []uint32, skipSpecial bool, limit int) (int, 
 	total := 0
 	base := uint32(PieceOffset + len(t.model.Pieces))
 	vocab := uint32(t.VocabSize())
+	firstByteChecked := false
+	stripLeadingSpace := false
 	for _, id := range ids {
 		if skipSpecial && id < ByteOffset {
 			continue
@@ -419,11 +513,24 @@ func (t *Tokenizer) DecodedLen(ids []uint32, skipSpecial bool, limit int) (int, 
 		}
 		switch {
 		case id >= ByteOffset && id < PieceOffset:
+			if !firstByteChecked {
+				firstByteChecked = true
+				stripLeadingSpace = t.model.Version == 3 && byte(id-ByteOffset) == ' '
+			}
 			add++
 		case id >= PieceOffset && id < base:
-			add += len(t.model.Pieces[id-PieceOffset].Text)
+			text := t.model.Pieces[id-PieceOffset].Text
+			if !firstByteChecked && len(text) > 0 {
+				firstByteChecked = true
+				stripLeadingSpace = t.model.Version == 3 && text[0] == ' '
+			}
+			add += len(text)
 		default:
 			return 0, fmt.Errorf("%w %d", ErrInvalidTokenID, id)
+		}
+		if stripLeadingSpace {
+			add--
+			stripLeadingSpace = false
 		}
 		if add > limit-total {
 			return 0, ErrDecodeSize
@@ -458,6 +565,10 @@ func (t *Tokenizer) AppendDecode(dst []byte, ids []uint32, skipSpecial bool) ([]
 	}
 	if !utf8.Valid(dst[start:]) {
 		return dst[:start], ErrInvalidUTF8
+	}
+	if t.model.Version == 3 && len(dst) > start && dst[start] == ' ' {
+		copy(dst[start:], dst[start+1:])
+		dst = dst[:len(dst)-1]
 	}
 	return dst, nil
 }

@@ -114,3 +114,52 @@ func (c *wordCache) find(w string) *wordSlot {
 		}
 	}
 }
+
+// findBytes looks up b without allocating a Go string.
+func (c *wordCache) findBytes(b []byte) *wordSlot {
+	if c == nil {
+		return nil
+	}
+	h := c.hashBytes(b)
+	mask := uint64(len(c.slots) - 1)
+	for i := h >> c.shift; ; i = (i + 1) & mask {
+		s := &c.slots[i]
+		if s.length == 0 {
+			return nil
+		}
+		if s.hash == uint32(h) && int(s.length) == len(b) && c.word(s) == string(b) {
+			return s
+		}
+	}
+}
+
+func (c *wordCache) hashBytes(b []byte) uint64 {
+	n := len(b)
+	var x, y uint64
+	seed := c.seed[0]
+	switch {
+	case n > 16:
+		for p := b; len(p) > 16; p = p[16:] {
+			seed = mix(load64Bytes(p)^c.seed[1], load64Bytes(p[8:])^seed)
+		}
+		x, y = load64Bytes(b[n-16:]), load64Bytes(b[n-8:])
+	case n >= 8:
+		x, y = load64Bytes(b), load64Bytes(b[n-8:])
+	case n >= 4:
+		x, y = uint64(load32Bytes(b)), uint64(load32Bytes(b[n-4:]))
+	case n > 0:
+		x = uint64(b[0])<<16 | uint64(b[n>>1])<<8 | uint64(b[n-1])
+	}
+	return mix(mix(x^c.seed[1], y^seed)^c.seed[2], uint64(n)^c.seed[1])
+}
+
+func load64Bytes(b []byte) uint64 {
+	_ = b[7]
+	return uint64(b[0]) | uint64(b[1])<<8 | uint64(b[2])<<16 | uint64(b[3])<<24 |
+		uint64(b[4])<<32 | uint64(b[5])<<40 | uint64(b[6])<<48 | uint64(b[7])<<56
+}
+
+func load32Bytes(b []byte) uint32 {
+	_ = b[3]
+	return uint32(b[0]) | uint32(b[1])<<8 | uint32(b[2])<<16 | uint32(b[3])<<24
+}
