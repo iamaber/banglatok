@@ -42,15 +42,10 @@ def _v3_pre_tokenizer(pre_tokenizer: str, stage1_merges: int) -> dict[str, objec
             "invert": False,
         }
     if pre_tokenizer == "unicode-v1":
-        word_branch = (
-            r"(?: ?" + _WORD_ATOM + r")+"
-            if stage1_merges > 0
-            else r" ?" + _WORD_ATOM
-        )
+        word_branch = r"(?: ?" + _WORD_ATOM + r")+" if stage1_merges > 0 else r" ?" + _WORD_ATOM
         regex = (
             r"(?i:'(?:re|ve|ll|[stmd])(?!" + _LATIN + r"))"
-            r"|" + word_branch +
-            r"| ?[0-9]{1,3}"
+            r"|" + word_branch + r"| ?[0-9]{1,3}"
             r"| ?[\x{09E6}-\x{09EF}]{1,3}"
             r"| ?[\s\S]"
         )
