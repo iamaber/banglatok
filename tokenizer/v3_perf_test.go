@@ -45,7 +45,6 @@ func TestWordSlotSizeAndHashSpaced(t *testing.T) {
 			t.Fatalf("findSpaced(%q) = %v, want %v", tok, s2, s1)
 		}
 	}
-	// Check every length 0..64 for hashSpaced == hash(" " + tok).
 	alpha := strings.Repeat("aক0!", 20)
 	for n := 0; n <= 64; n++ {
 		tok := alpha[:n]
@@ -93,28 +92,20 @@ func TestCompactAndWideMergeTable(t *testing.T) {
 		if want := []int{PieceOffset + 5}; !reflect.DeepEqual(got, want) {
 			t.Fatalf("applyBPETable = %v, want %v", got, want)
 		}
+
+		prefix := make([]int, 80)
+		for i := range prefix {
+			prefix[i] = PieceOffset + 9
+		}
+		seq = append(append([]int(nil), prefix...), PieceOffset+1, PieceOffset+2, PieceOffset+4)
+		got = applyBPETable(seq, 0, tbl)
+		if want := append(prefix, PieceOffset+5); !reflect.DeepEqual(got, want) {
+			t.Fatalf("applyBPETable large island = %v, want %v", got, want)
+		}
 	}
 }
 
-// TestStage2BarrierFixedPoint verifies Stage-2 barrier closure even when a
-// higher-rank Stage-2 merge produces an existing piece that feeds into a
-// lower-rank Stage-2 merge (requiring fixed-point propagation beyond 1 pass).
 func TestStage2BarrierFixedPoint(t *testing.T) {
-	// Pieces:
-	// 0:" ", 1:"a", 2:"b", 3:"w", 4:"x",
-	// 5:" a", 6:" b", 7:" w", 8:" x",
-	// 9:" a b" (created in Stage-1 or Stage-2),
-	// 10:" w a b", 11:" w a b x"
-	// Stage-1 merges (0..4):
-	//   0: " " + "a" -> " a" (5)
-	//   1: " " + "b" -> " b" (6)
-	//   2: " " + "w" -> " w" (7)
-	//   3: " " + "x" -> " x" (8)
-	//   4: " a" + " b" -> " a b" (9)  [so piece 9 is already available before Stage-2]
-	// Stage-2 merges (5..7):
-	//   5: " w" (7) + " a b" (9) -> " w a b" (10)
-	//   6: " a" (5) + " b" (6) -> " a b" (9)      [higher rank creates piece 9!]
-	//   7: " w a b" (10) + " x" (8) -> " w a b x" (11)
 	m := Model{
 		Version:       3,
 		Algorithm:     "bpe",
@@ -137,7 +128,6 @@ func TestStage2BarrierFixedPoint(t *testing.T) {
 	}
 	text := "w a b x w a b x"
 	got := tok.Encode(text)
-	// Reference: Stage-1 per chunk, then full-slice Stage-2 without barriers.
 	var ref []int
 	PreTokenize(m.PreTokenizer, text, func(hasSpace bool, chunk string) {
 		if hasSpace {
@@ -164,6 +154,29 @@ func TestStage2BarrierFixedPoint(t *testing.T) {
 	}
 }
 
+func TestV3LargeNoMatchIsland(t *testing.T) {
+	tok, err := Load(bundledModels[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	const n = 4000
+	text := strings.Repeat("ami ", n-1) + "ami"
+	full := tok.Encode(text)
+	if len(full) != n {
+		t.Fatalf("full length = %d, want %d", len(full), n)
+	}
+	dst := make([]int, 0, len(full))
+	allocs := testing.AllocsPerRun(5, func() {
+		dst = tok.AppendEncodeLimit(dst[:0], text, 1)
+	})
+	if !reflect.DeepEqual(dst, full[:1]) {
+		t.Fatalf("limited = %v, want %v", dst, full[:1])
+	}
+	if allocs != 0 {
+		t.Fatalf("unmergeable island allocated with a reusable destination: %g allocs", allocs)
+	}
+}
+
 func TestV3FastPathAndLimitEdgeCases(t *testing.T) {
 	tok, err := Load(bundledModels[0])
 	if err != nil {
@@ -179,6 +192,8 @@ func TestV3FastPathAndLimitEdgeCases(t *testing.T) {
 		"a\u0301 b\u0301",
 		"don's\u0301 test",
 		"don're\u0301 test",
+		"x'sa\u0323",
+		"x'rea\u0323 more words",
 		"don't\u00a0stop",
 		"don't they're I'm we've you'll it's I'd",
 		"12345 ১২৩৪৫ 123\u09be meetingটা 500টাকা",
@@ -198,14 +213,12 @@ func TestV3FastPathAndLimitEdgeCases(t *testing.T) {
 		if !reflect.DeepEqual(got, want) && len(got)+len(want) > 0 {
 			t.Fatalf("Encode(%+q):\n got: %v\nwant: %v", text, got, want)
 		}
-		// Check rollback preserves caller prefix in dst.
 		prefix := []int{1, 2}
 		gotPrefixed := tok.AppendEncode(append([]int(nil), prefix...), text)
 		wantPrefixed := append(append([]int(nil), prefix...), want...)
 		if !reflect.DeepEqual(gotPrefixed, wantPrefixed) {
 			t.Fatalf("AppendEncode prefix(%+q): got %v, want %v", text, gotPrefixed, wantPrefixed)
 		}
-		// Check AppendEncodeLimit for every limit 1..len(want)+2.
 		for lim := 1; lim <= len(want)+2; lim++ {
 			wantLim := want
 			if len(wantLim) > lim {
@@ -216,7 +229,6 @@ func TestV3FastPathAndLimitEdgeCases(t *testing.T) {
 				t.Fatalf("AppendEncodeLimit(%+q, %d):\n got: %v\nwant: %v", text, lim, gotLim, wantLim)
 			}
 		}
-		// Round-trip Decode and AppendDecode.
 		dec, err := tok.Decode(got)
 		if err != nil || dec != Normalize(text) {
 			t.Fatalf("Decode(%+q): %q, %v (want %q)", text, dec, err, Normalize(text))
@@ -237,7 +249,6 @@ func TestDecodeFastPathEdgeCases(t *testing.T) {
 	if err != nil {
 		t.Skip(err)
 	}
-	// Leading special tokens + leading space byte or piece.
 	spaceByte := uint32(ByteOffset + ' ')
 	aByte := uint32(ByteOffset + 'a')
 	for _, tc := range []struct {
@@ -308,7 +319,6 @@ func TestValidationFullEquivalence(t *testing.T) {
 	}
 	defer f.Close()
 
-	// Reference full v3 encoder: Normalize + PreTokenize + appendBPE + full-slice Stage-2.
 	refEncode := func(text string) []int {
 		norm := Normalize(text)
 		if len(norm) == 0 {
@@ -342,7 +352,6 @@ func TestValidationFullEquivalence(t *testing.T) {
 		if err := json.Unmarshal(scanner.Bytes(), &record); err != nil {
 			t.Fatal(err)
 		}
-		// Check raw text equivalence and normalized text equivalence.
 		norm := Normalize(record.Text)
 		want := refEncode(record.Text)
 		ids = tok.AppendEncode(ids[:0], record.Text)
@@ -373,7 +382,6 @@ func TestValidationFullEquivalence(t *testing.T) {
 		t.Fatal("empty corpus")
 	}
 
-	// Long concatenated document: verify exact AppendEncodeLimit for EVERY limit 1..128.
 	longDoc := strings.Join(sampleNorm, " ")
 	full := tok.Encode(longDoc)
 	if len(full) < 200 {
@@ -444,6 +452,7 @@ func FuzzV3EncodeMatchesNormalizeFirst(f *testing.F) {
 	toks := []*Tokenizer{buildSuper(PreTokenizerUnicodeV1), buildSuper(PreTokenizerLeadSpace)}
 	for _, s := range []string{
 		"", " ", "আমি বাংলায় গান গাই।", "don's\u0301", "don're\u0301",
+		"x'sa\u0323", "x'rea\u0323 more words",
 		"a\u0301 b", "123\u09be", "ক\u09c7\u09be", "  a  b\tc ", "\xff বাংলা",
 		"x" + strings.Repeat("\u09be", 31) + " ",
 	} {

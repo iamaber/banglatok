@@ -1,5 +1,3 @@
-"""Build a platform wheel with the Go shared library and CPython Stable ABI shim."""
-
 import os
 import shutil
 import subprocess

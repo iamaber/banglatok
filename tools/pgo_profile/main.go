@@ -1,7 +1,7 @@
 // Command pgo_profile writes the CPU profile used for profile-guided
 // optimization of the shared library. It loads each model through the native
-// registry and exercises single-text encode as well as batch encode, count,
-// and decode calls over a JSONL corpus:
+// registry. It encodes single texts and profiles batch encoding, counting, and
+// decoding on a JSONL corpus. For example:
 //
 //	go run ./tools/pgo_profile -corpus data/processed/train.jsonl \
 //	  -out cmd/bntok-shared/default.pgo src/banglatok/pretrained/*.json

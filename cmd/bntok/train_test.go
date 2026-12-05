@@ -17,19 +17,19 @@ func TestSelectV3CacheWords(t *testing.T) {
 		{Text: " kept"},
 	}
 	rawCounts := map[string]int{
-		"already":                 100, // excluded: already in pieces
-		" kept":                   90,  // excluded: already in pieces
-		"":                        80,  // invalid: empty
-		" ":                       70,  // invalid: space only
-		"two words":               60,  // invalid: internal space
-		" two words":              55,  // invalid: internal space after leading space
-		"cafe\u0301":              50,  // invalid: unnormalized NFD
-		strings.Repeat("a", 1025): 45,  // invalid: > 1024 bytes
-		" zebra":                  10,  // tie with " alpha"
-		" alpha":                  10,  // tie -> sorts before " zebra"
-		"বাংলা":                   25,  // highest valid count
-		" বাংলা":                  15,  // second highest valid count
-		strings.Repeat("b", 1024): 5,   // valid: exactly 1024 bytes
+		"already":                 100,
+		" kept":                   90,
+		"":                        80,
+		" ":                       70,
+		"two words":               60,
+		" two words":              55,
+		"cafe\u0301":              50,
+		strings.Repeat("a", 1025): 45,
+		" zebra":                  10,
+		" alpha":                  10,
+		"বাংলা":                   25,
+		" বাংলা":                  15,
+		strings.Repeat("b", 1024): 5,
 	}
 
 	got := selectV3CacheWords(pieces, rawCounts, 3)

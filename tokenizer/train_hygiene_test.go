@@ -8,8 +8,6 @@ import (
 	"unicode/utf8"
 )
 
-// referenceUnigramExpectation is the unoptimized per-word-allocating baseline
-// used to assert bit-for-bit identical EM E-step outputs.
 func referenceUnigramExpectation(t *Tokenizer, words []word) ([]float64, float64) {
 	pieces := t.model.Pieces
 	expected := make([]float64, len(pieces))
@@ -96,7 +94,7 @@ func unigramHygieneFixture(tb testing.TB) (*Tokenizer, []word) {
 		"bhalobashi":               6.0,
 		"kemon":                    7.5,
 		"acho":                     8.0,
-		strings.Repeat("বাংলা", 6): 1.5, // 90 bytes (> 64-byte stack threshold)
+		strings.Repeat("বাংলা", 6): 1.5,
 	}
 	input, valid := prepareTrainingInput(counts)
 	if !valid {
@@ -175,7 +173,6 @@ func TestUnigramSampleExact(t *testing.T) {
 		}
 	}
 
-	// Exercise the >32-choice overflow path in appendUnigramSample.
 	pieces := make([]Piece, 0, 40)
 	for n := 1; n <= 40; n++ {
 		pieces = append(pieces, Piece{Text: strings.Repeat("a", n), Score: -float64(n) * 0.1})
@@ -201,7 +198,6 @@ func TestUnigramSampleExact(t *testing.T) {
 
 func TestUnigramExpectationLowAllocs(t *testing.T) {
 	tok, words := unigramHygieneFixture(t)
-	// Replicate words to simulate a real corpus; allocations must stay O(1) not O(len(words)).
 	many := make([]word, 0, len(words)*20)
 	for range 20 {
 		many = append(many, words...)

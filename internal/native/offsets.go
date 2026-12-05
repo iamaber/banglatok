@@ -15,8 +15,6 @@ const (
 	minOffsetsChunkIDs    = 512
 )
 
-// offsetTable caches per-piece rune lengths and space-fusion metadata for a
-// loaded tokenizer handle so ComputeOffsets needs no allocations per token.
 type offsetTable struct {
 	pieceRuneLens    []int32
 	pieceStartsSpace []bool
@@ -62,8 +60,6 @@ func utf8SeqLen(lead uint32) int {
 	return 4
 }
 
-// sequenceOffsets writes (start, end) character spans in normalized text for
-// each ID in ids into out (which must have length >= 2*len(ids)).
 func (t *offsetTable) sequenceOffsets(ids []uint32, out []int32) error {
 	var pos int32
 	pendingCount := 0
@@ -221,17 +217,6 @@ type offsetsChunk struct {
 	err         error
 }
 
-// ComputeOffsets computes (start, end) character spans in normalized text for
-// every token ID in ids and writes 2*len(ids) int32 values to out.
-//
-// When width > 0, ids is a padded matrix of len(rowLengths) rows of stride
-// width and rowLengths[i] holds row i's unpadded length. When width == 0, ids
-// is ragged and rowLengths[i] is row i's length.
-//
-// When splitLengths != nil, each row represents a text pair whose first
-// segment has splitLengths[i] tokens (excluding special tokens). If special is
-// true, each unpadded row has layout [BOS, A..., EOS, EOS, B..., EOS];
-// otherwise [A..., B...].
 func (r *Registry) ComputeOffsets(
 	handle uint64,
 	ids []uint32,

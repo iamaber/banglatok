@@ -216,8 +216,6 @@ class _IDs:
 
 
 class _Offsets:
-    """A reusable int32 (start, end) offset output buffer."""
-
     def __init__(self, size: int) -> None:
         self.buf = (ctypes.c_int32 * size)()
         self.view = memoryview(self.buf).cast("B").cast("i")
@@ -385,11 +383,13 @@ class NativeHandle:
     ) -> T:
         """Encode ``data`` cut into texts of ``lengths[i]`` bytes.
 
-        ``build`` receives the uint32 IDs memoryview, its native pointer address,
-        and in ``lengths`` each row's unpadded length. Rows are truncated to
-        ``max_length`` IDs (0 keeps all), wrapped in ``<s>``/``</s>`` with
-        ``special`` and padded to ``width`` (-1: the longest row, 0: unpadded),
-        on the left when ``left_pad`` is set.
+        ``build`` receives a view of the uint32 IDs, a pointer to the IDs,
+        and the unpadded row lengths in ``lengths``.
+
+        The encoder truncates rows to ``max_length`` IDs unless it is zero.
+        It adds ``<s>`` and ``</s>`` when ``special`` is true. A ``width`` of
+        -1 pads to the longest row. A ``width`` of 0 skips padding. Set
+        ``left_pad`` to pad on the left.
         """
         if 4 * len(lengths) + len(data) > _MAX_PAYLOAD:
             raise ValueError("encode input exceeds 2 GiB")
@@ -448,10 +448,6 @@ class NativeHandle:
         left_pad: bool = False,
         width: int = 0,
     ) -> T:
-        """Encode paired sequences in Go with longest-first truncation and padding.
-
-        ``build`` receives ``(ids_view, ids_ptr, row_lengths, first_lengths)``.
-        """
         if (
             4 * len(lengths_a) + len(data_a) > _MAX_PAYLOAD
             or 4 * len(lengths_b) + len(data_b) > _MAX_PAYLOAD
@@ -519,7 +515,6 @@ class NativeHandle:
         threads: int,
         out_ptr: int,
     ) -> None:
-        """Compute (start, end) int32 offsets into caller-owned buffer ``out_ptr``."""
         if total_ids == 0 or not len(row_lengths):
             return
         flags = (1 if special else 0) | (2 if left_pad else 0)
@@ -553,7 +548,6 @@ class NativeHandle:
         special: bool,
         threads: int,
     ) -> list[list[tuple[int, int]]]:
-        """Compute per-row ``[(start, end), ...]`` offsets in Go."""
         count = len(row_lengths)
         if count == 0:
             return []

@@ -461,7 +461,6 @@ class TokenizerTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "needs padding"):
                     tok(["a", "আমি ভালো আছি"], return_tensors="pt")
 
-                # Decode & decode_batch on PyTorch tensors
                 self.assertEqual(
                     tok.decode_batch(got_pt["input_ids"], skip_special_tokens=True),
                     [normalize(t) for t in texts],
@@ -524,7 +523,6 @@ class TokenizerTests(unittest.TestCase):
                 tok.decode_batch(batch_np.astype(numpy.int32), skip_special_tokens=True),
                 expected,
             )
-            # Non-contiguous & read-only views
             rev = batch_np[::-1]
             self.assertEqual(
                 tok.decode_batch(rev, skip_special_tokens=True),
@@ -535,7 +533,6 @@ class TokenizerTests(unittest.TestCase):
             self.assertEqual(tok.decode_batch(ro, skip_special_tokens=True), expected)
             self.assertEqual(tok.decode(ro[0], skip_special_tokens=True), expected[0])
 
-            # Single decode on various integer arrays & scalar types
             ids0 = tok.encode(texts[0])
             for arr_in in (
                 numpy.asarray(ids0, dtype=numpy.int64),
@@ -550,7 +547,6 @@ class TokenizerTests(unittest.TestCase):
             ):
                 self.assertEqual(tok.decode(cast(Any, arr_in)), expected[0])
 
-            # Mixed list of 1D arrays and array("I")
             rows_mixed = [
                 numpy.asarray(tok.encode(texts[0]), dtype=numpy.int64),
                 array("I", tok.encode(texts[1])),
@@ -559,11 +555,9 @@ class TokenizerTests(unittest.TestCase):
             ]
             self.assertEqual(tok.decode_batch(cast(Any, rows_mixed)), expected)
 
-            # Empty 2D NumPy shapes
             self.assertEqual(tok.decode_batch(numpy.empty((0, 5), dtype=numpy.int64)), [])
             self.assertEqual(tok.decode_batch(numpy.empty((3, 0), dtype=numpy.int64)), ["", "", ""])
 
-            # Strict error semantics: bool, float, str, bytes, negative, > uint32
             for bad_1d in (
                 [True],
                 [False],
@@ -805,7 +799,6 @@ class TokenizerTests(unittest.TestCase):
             self.assertEqual(len(bounded_pair["input_ids"]), 12)
             self.assertEqual(bounded_pair["input_ids"][0], BOS_ID)
             self.assertEqual(bounded_pair["input_ids"][-1], EOS_ID)
-            # Tie-breaker: equal lengths with odd excess trim the first sequence by 1 more.
             a_eq = tok.encode("আমি ভালো আছি")
             b_eq = tok.encode("আমি ভালো আছি")
             self.assertEqual(len(a_eq), len(b_eq))
@@ -820,7 +813,6 @@ class TokenizerTests(unittest.TestCase):
                 )
                 self.assertEqual(tie["input_ids"], a_eq[: len(a_eq) - 1] + b_eq)
                 self.assertEqual(len(tie["offset_mapping"]), odd_budget)
-            # Multi-threaded pairs match single-threaded pairs identically.
             pa = ["আমি ভালো আছি।", "hi", "", "বাংলা বলি " * 20] * 30
             pb = ["ami valo asi", "bye", "ok", "bangla boli " * 20] * 30
             for pad_mode, left in (

@@ -68,18 +68,15 @@ func makeV3TestModel(t *testing.T) *tokenizer.Tokenizer {
 }
 
 func TestComputeOffsetsV1V2V3(t *testing.T) {
-	// v2 space fusion: piece, ASCII byte, and multi-byte UTF-8 lead byte.
 	v2 := makeV2FusedModel(t)
 	r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: v2}}
 	base := uint32(tokenizer.PieceOffset + 2)
-	// Sequence: BOS, "a", fused(" a"), fused(" x"), fused(" \xF0"), \x90, \x80, \x80, EOS
-	// Normalized text: "a a x \U00010000" (runes: 0:'a', 1:' ', 2:'a', 3:' ', 4:'x', 5:' ', 6:U+10000)
 	ids := []uint32{
 		bosID,
-		tokenizer.PieceOffset, // "a" -> (0, 1)
-		base + 0,              // " a" -> (1, 3)
-		base + 1,              // " x" -> (3, 5)
-		base + 2,              // " \xF0" -> (5, 7)
+		tokenizer.PieceOffset,
+		base + 0,
+		base + 1,
+		base + 2,
 		tokenizer.ByteOffset + 0x90,
 		tokenizer.ByteOffset + 0x80,
 		tokenizer.ByteOffset + 0x80,
@@ -104,7 +101,6 @@ func TestComputeOffsetsV1V2V3(t *testing.T) {
 		t.Fatalf("v2 offsets = %v, want %v", out, want)
 	}
 
-	// v3 virtual leading space stripping
 	v3 := makeV3TestModel(t)
 	r3 := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: v3}}
 	for _, text := range []string{"ami ban!", "🚀 ami ban!", "ami", ""} {
@@ -131,7 +127,6 @@ func TestComputeOffsetsV1V2V3(t *testing.T) {
 		}
 	}
 
-	// v3 standalone leading space byte with/without following content
 	spaceOnly := []uint32{bosID, tokenizer.ByteOffset + ' ', eosID}
 	outSpaceOnly := make([]int32, 2*len(spaceOnly))
 	if err := r3.ComputeOffsets(1, spaceOnly, []uint32{3}, nil, 0, false, true, 1, outSpaceOnly); err != nil {
@@ -178,7 +173,6 @@ func TestComputeOffsetsParallelAndErrors(t *testing.T) {
 		}
 	}
 
-	// Error cases
 	if err := r.ComputeOffsets(99, nil, nil, nil, 0, false, false, 1, nil); err == nil {
 		t.Fatal("expected error for unknown handle")
 	}
@@ -225,7 +219,6 @@ func TestEncodePairBatchAndOffsets(t *testing.T) {
 				width = len(out) / len(textsA)
 			}
 
-			// Verify IDs against reference
 			reserve := 0
 			if layout.Special {
 				reserve = 4
@@ -287,12 +280,10 @@ func TestEncodePairBatchAndOffsets(t *testing.T) {
 				pos += stride
 			}
 
-			// Verify pair offsets
 			gotOffsets := make([]int32, 2*len(out))
 			if err := r.ComputeOffsets(1, out, rows, firstLens, width, layout.LeftPad, layout.Special, threads, gotOffsets); err != nil {
 				t.Fatalf("pair offsets layout %+v: %v", layout, err)
 			}
-			// Compare against serial single-segment ComputeOffsets
 			pos = 0
 			for i := range textsA {
 				stride := int(rows[i])
@@ -319,7 +310,6 @@ func TestEncodePairBatchAndOffsets(t *testing.T) {
 		}
 	}
 
-	// Concurrent pair encoding + offsets
 	var wg sync.WaitGroup
 	for w := range 6 {
 		wg.Add(1)

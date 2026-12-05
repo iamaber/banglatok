@@ -105,10 +105,6 @@ func bntok_encode_batch(handle C.ulonglong, data *C.char, length C.int, lengths 
 	return C.longlong(size)
 }
 
-// bntok_encode_pair_batch encodes count text pairs (dataA, dataB) with byte
-// lengths (lengthsA, lengthsB). On success, lengthsA is overwritten with each
-// row's unpadded length and lengthsB with each row's first-segment length.
-//
 //export bntok_encode_pair_batch
 func bntok_encode_pair_batch(
 	handle C.ulonglong,
@@ -159,9 +155,6 @@ func bntok_encode_pair_batch(
 	return C.longlong(size)
 }
 
-// bntok_offsets_batch computes (start, end) character offsets in normalized
-// text for every token ID in ids and writes 2*totalIDs int32 values to out.
-//
 //export bntok_offsets_batch
 func bntok_offsets_batch(
 	handle C.ulonglong,

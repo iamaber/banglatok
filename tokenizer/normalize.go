@@ -189,7 +189,6 @@ func alreadyNormalized(s string) bool {
 	return previous != ' '
 }
 
-// alreadyNormalizedNoSpace proves that s contains no spaces and Normalize(s) == s.
 func alreadyNormalizedNoSpace(s string) bool {
 	if len(s) == 0 {
 		return false

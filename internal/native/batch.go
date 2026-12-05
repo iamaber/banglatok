@@ -206,7 +206,6 @@ func (b *Batch) Release() {
 	b.chunks = nil
 }
 
-// PairBatch holds encoded text pairs until Write packs them out in Layout order.
 type PairBatch struct {
 	chunks  []chunk
 	slices  [][]int
@@ -252,9 +251,6 @@ func truncatePairLengths(la, lb, budget int) (int, int) {
 	return la, lb
 }
 
-// EncodePairBatch encodes len(lengthsA) text pairs (textA[i], textB[i]) using
-// longest-first truncation when layout.MaxLength > 0, wrapping each pair as
-// <s> A </s> </s> B </s> when layout.Special is true.
 func (r *Registry) EncodePairBatch(
 	handle uint64,
 	textA string, lengthsA []uint32,
@@ -361,12 +357,8 @@ func encodePairBatch(model *tokenizer.Tokenizer, textsA, textsB []string, thread
 	return b, nil
 }
 
-// Size is the total number of IDs Write needs, padding included.
 func (b *PairBatch) Size() int { return b.size }
 
-// Write fills out (len >= Size) with packed pair rows, rows[i] with row i's
-// unpadded length, and (if non-nil) firstLengths[i] with len(A) for row i,
-// then releases scratch buffers.
 func (b *PairBatch) Write(out []uint32, rows []uint32, firstLengths []uint32) {
 	reserve := 0
 	if b.layout.Special {
@@ -469,7 +461,6 @@ func (b *PairBatch) Write(out []uint32, rows []uint32, firstLengths []uint32) {
 	b.Release()
 }
 
-// Release returns scratch buffers; the PairBatch must not be used afterwards.
 func (b *PairBatch) Release() {
 	releaseChunks(b.chunks)
 	b.chunks = nil

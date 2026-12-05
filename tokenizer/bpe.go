@@ -21,9 +21,6 @@ type Merge struct {
 // denseRunes covers Latin, Bengali and general punctuation with a slice lookup.
 const denseRunes = 0x2100
 
-// Stage-2 SuperBPE barrier flags per token ID: an adjacent pair (a, b) with
-// stage2Flags[a]&s2EndLeft == 0 || stage2Flags[b]&s2StartRight == 0 is a
-// mathematically exact barrier that no Stage-2 merge can ever cross.
 const (
 	s2EndLeft uint8 = 1 << iota
 	s2StartRight
@@ -82,9 +79,6 @@ func (t *Tokenizer) initBPE() error {
 	if reachable != len(t.model.Pieces) {
 		return fmt.Errorf("BPE vocabulary contains unreachable pieces")
 	}
-	// Propagate Stage-2 barrier flags to exact fixed point in reverse merge
-	// order: if a Stage-2 result can end a Left operand, its Right child can
-	// too; if it can start a Right operand, its Left child can too.
 	if len(t.stage2Flags) > 0 {
 		s2Merges := t.model.Merges[stage1Count:]
 		flags := t.stage2Flags
@@ -111,16 +105,11 @@ func pairKey(left, right int) uint64 {
 	return uint64(uint32(left))<<32 | uint64(uint32(right))
 }
 
-// noMerge and noMerge32 sort after every packed merge.
 const (
 	noMerge   = math.MaxUint64
 	noMerge32 = math.MaxUint32
 )
 
-// mergeTable maps a packed ID pair to rank | result ID with linear-probing
-// open addressing. Key 0 marks an empty slot; no pair of real IDs packs to 0.
-// Models with vocabSize <= 65536 and len(merges) <= 65535 use compact 8-byte
-// slots (slots32); larger models fall back to 16-byte slots (slots).
 type mergeTable struct {
 	slots32 []mergeSlot32
 	slots   []mergeSlot
@@ -253,16 +242,16 @@ func (t *Tokenizer) appendRunesAsTokens(ids []int, s string) []int {
 			i++
 			continue
 		}
-		// Fast path for 3-byte UTF-8 runes in U+0800..U+0FFF (covers Bengali and danda).
-		if b == 0xE0 && i+2 < len(s) && s[i+1]&0xE0 == 0xA0 && s[i+2]&0xC0 == 0x80 {
-			r := rune(s[i+1]&0x3f)<<6 | rune(s[i+2]&0x3f)
-			if id := dense[r]; id >= 0 {
-				ids = append(ids, PieceOffset+int(id))
-			} else {
-				ids = append(ids, ByteOffset+int(b), ByteOffset+int(s[i+1]), ByteOffset+int(s[i+2]))
+		if b == 0xE0 {
+			if r, ok := decodeThreeBytes(s[i:]); ok {
+				if id := dense[r]; id >= 0 {
+					ids = append(ids, PieceOffset+int(id))
+				} else {
+					ids = append(ids, ByteOffset+int(b), ByteOffset+int(s[i+1]), ByteOffset+int(s[i+2]))
+				}
+				i += 3
+				continue
 			}
-			i += 3
-			continue
 		}
 		r, w := utf8.DecodeRuneInString(s[i:])
 		if id, ok := t.character(r); ok {
@@ -289,8 +278,6 @@ func (t *Tokenizer) appendBPESpaced(ids []int, s string) []int {
 	return applyBPETable(ids, start, &t.mergeRanks)
 }
 
-// flushStage2Island applies Stage-2 merges in-place on ids[start:end] and
-// returns the new end index (<= end) without touching ids[end:].
 func flushStage2Island(ids []int, start, end int, table *mergeTable) int {
 	n := end - start
 	if n <= 1 {
@@ -313,11 +300,6 @@ func flushStage2Island(ids []int, start, end int, table *mergeTable) int {
 	return applyBPETableRange(ids, start, end, table)
 }
 
-// advanceStage2 incorporates newly appended Stage-1 tokens in ids[oldLen:] into
-// the streaming Stage-2 barrier state machine.
-// On entry and exit:
-//   - ids[:pending] are finalized Stage-2 tokens that no future token can merge with.
-//   - ids[pending:] is the current open Stage-2 island (every token has s2EndLeft).
 func (t *Tokenizer) advanceStage2(ids []int, pending, oldLen int) ([]int, int) {
 	flags := t.stage2Flags
 	table := &t.stage2Ranks
@@ -341,7 +323,6 @@ func (t *Tokenizer) advanceStage2(ids []int, pending, oldLen int) ([]int, int) {
 	return ids[:w], pending
 }
 
-// finishStage2 flushes any remaining open Stage-2 island at EOF.
 func (t *Tokenizer) finishStage2(ids []int, pending int) []int {
 	if len(ids)-pending > 1 {
 		end := flushStage2Island(ids, pending, len(ids), &t.stage2Ranks)
@@ -388,16 +369,29 @@ func applyBPETableRange32(ids []int, start, end int, table *mergeTable) int {
 		}
 		return end
 	}
-	// merges[i] packs rank<<16 | result for the pair at i, so the minimum is
-	// the next merge and equal values mark its occurrences.
 	var local [64]uint32
 	merges := local[:]
-	if len(word) > len(merges) {
-		merges = make([]uint32, len(word))
-	}
 	best := uint32(noMerge32)
-	p := 0
-	for i := 0; i+1 < len(word); i++ {
+	p, i := 0, 0
+	if len(word) > len(merges) {
+		for ; i+1 < len(word); i++ {
+			best = table.find32(word[i], word[i+1])
+			if best != noMerge32 {
+				break
+			}
+		}
+		if best == noMerge32 {
+			return end
+		}
+		merges = make([]uint32, len(word))
+		for j := range merges[:i] {
+			merges[j] = noMerge32
+		}
+		merges[i] = best
+		p = i
+		i++
+	}
+	for ; i+1 < len(word); i++ {
 		m := table.find32(word[i], word[i+1])
 		merges[i] = m
 		if m < best {
@@ -467,12 +461,27 @@ func applyBPETableRange64(ids []int, start, end int, table *mergeTable) int {
 	}
 	var local [64]uint64
 	merges := local[:]
-	if len(word) > len(merges) {
-		merges = make([]uint64, len(word))
-	}
 	best := uint64(noMerge)
-	p := 0
-	for i := 0; i+1 < len(word); i++ {
+	p, i := 0, 0
+	if len(word) > len(merges) {
+		for ; i+1 < len(word); i++ {
+			best = table.find(pairKey(word[i], word[i+1]))
+			if best != noMerge {
+				break
+			}
+		}
+		if best == noMerge {
+			return end
+		}
+		merges = make([]uint64, len(word))
+		for j := range merges[:i] {
+			merges[j] = noMerge
+		}
+		merges[i] = best
+		p = i
+		i++
+	}
+	for ; i+1 < len(word); i++ {
 		m := table.find(pairKey(word[i], word[i+1]))
 		merges[i] = m
 		if m < best {
@@ -531,8 +540,6 @@ func applyBPETableRange64(ids []int, start, end int, table *mergeTable) int {
 	return start + len(word)
 }
 
-// bestMerge32 returns the position of the lowest-ranked 32-bit merge, the first
-// one if several share that rank, without a data-dependent branch.
 func bestMerge32(merges []uint32) (int, bool) {
 	first := uint64(0xffff)<<32 | math.MaxUint32
 	for i, m := range merges {

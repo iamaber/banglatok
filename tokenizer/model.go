@@ -345,29 +345,18 @@ func (t *Tokenizer) AppendEncodeLimit(dst []int, text string, limit int) []int {
 	return t.appendNormalizedLimit(dst, Normalize(text), &scratch, limit)
 }
 
-// nextBoundarySafe reports whether s[i:] cannot modify the normalization or
-// pre-tokenization of the already-completed chunks in s[:i].
-func nextBoundarySafe(s string, i int) bool {
-	if i >= len(s) {
-		return true
-	}
-	b := s[i]
+func hasNFCBoundaryBefore(s string) bool {
+	b := s[0]
 	if b < utf8.RuneSelf {
 		return true
 	}
-	var r rune
-	if b == 0xE0 && i+2 < len(s) && s[i+1]&0xE0 == 0xA0 && s[i+2]&0xC0 == 0x80 {
-		r = rune(s[i+1]&0x3f)<<6 | rune(s[i+2]&0x3f)
-	} else {
-		r, _ = utf8.DecodeRuneInString(s[i:])
+	r, ok := decodeThreeBytes(s)
+	if !ok {
+		r, _ = utf8.DecodeRuneInString(s)
 	}
 	return nfcFlags(r)&nfcBoundaryBefore != 0
 }
 
-// appendV3IfNormalized encodes v3 text in a single pass when text is already in
-// Normalize form (or up to limit when early-stopping at a safe boundary).
-// Returns (dst, false) on any normalization or whitespace violation so the
-// caller falls back to Normalize(text) + appendV3.
 func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) ([]int, bool) {
 	n := len(text)
 	if n == 0 {
@@ -458,7 +447,6 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) ([]i
 		return ids, true
 	}
 
-	// PreTokenizerUnicodeV1 fused single-pass loop.
 	hasSpace := true
 	i := 0
 	for i < n {
@@ -584,7 +572,6 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) ([]i
 			}
 		}
 
-		// Cache lookup with zero-copy leading space for start > 0.
 		var c *wordSlot
 		if !hasSpace {
 			c = cache.find(text[start:i])
@@ -640,7 +627,7 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) ([]i
 		} else {
 			tok := text[start:i]
 			if !triviallyNorm {
-				if !alreadyNormalized(tok) || (!hasSpace && !nextBoundarySafe(tok, 0)) {
+				if !alreadyNormalized(tok) || (!hasSpace && !hasNFCBoundaryBefore(tok)) {
 					return dst, false
 				}
 			}
@@ -654,19 +641,14 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) ([]i
 			}
 		}
 		hasSpace = false
-		if limit > 0 {
+		canStopAtRunEnd := limit > 0 && (i == n || text[i] == ' ')
+		if canStopAtRunEnd {
+			finalized := len(ids)
 			if useStage2 {
-				if pending-first >= limit {
-					if nextBoundarySafe(text, i) {
-						return ids[:first+limit], true
-					}
-					return dst, false
-				}
-			} else if len(ids)-first >= limit {
-				if nextBoundarySafe(text, i) {
-					return ids[:first+limit], true
-				}
-				return dst, false
+				finalized = pending
+			}
+			if finalized-first >= limit {
+				return ids[:first+limit], true
 			}
 		}
 	}
@@ -994,8 +976,8 @@ func (t *Tokenizer) AppendDecode(dst []byte, ids []uint32, skipSpecial bool) ([]
 	return t.AppendDecodeLimit(dst, ids, skipSpecial, math.MaxInt)
 }
 
-// AppendDecodeLimit decodes ids in a single pass, returning ErrDecodeSize
-// before writing past limit bytes.
+// AppendDecodeLimit decodes ids in a single pass. It returns ErrDecodeSize
+// before appending more than limit bytes.
 func (t *Tokenizer) AppendDecodeLimit(dst []byte, ids []uint32, skipSpecial bool, limit int) ([]byte, error) {
 	if limit < 0 {
 		return dst, ErrDecodeSize

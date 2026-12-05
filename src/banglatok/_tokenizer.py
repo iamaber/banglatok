@@ -102,12 +102,6 @@ def _torch_to_u32_buffer(tensor: Any) -> tuple[Any, int, int]:
 
 
 def _pack_1d_buffer(ids: Sequence[int]) -> tuple[Any, int, int, list[Any] | None]:
-    """Pack a 1D integer sequence or array into a contiguous uint32 buffer.
-
-    Returns ``(owner, ptr, count, py_values)`` where ``owner`` keeps the backing
-    memory alive and ``py_values`` is non-None when Python-level ``bool`` values
-    still need validation.
-    """
     if isinstance(ids, (str, bytes, bytearray)):
         raise TypeError("token IDs must be integers")
     if isinstance(ids, array):
@@ -758,8 +752,7 @@ class Tokenizer:
             )
 
         data, lengths, resolved_threads = self._batch(
-            [texts] if single else texts,  # type: ignore[list-item]
-            num_threads,
+            [texts] if isinstance(texts, str) else texts, num_threads
         )
         return self._native.encode_rows(
             data,

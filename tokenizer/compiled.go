@@ -155,19 +155,21 @@ func hasCompiledMagic(path string) bool {
 	return n == len(compiledMagic) && string(magic[:]) == compiledMagic
 }
 
+type ownedCompiledBytes []byte
+
+func (b ownedCompiledBytes) text() string {
+	return unsafe.String(unsafe.SliceData(b), len(b))
+}
+
 func loadCompiledFile(path string) (*Tokenizer, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	return parseCompiledStandaloneOwned(b, true)
+	return ownedCompiledBytes(b).standalone()
 }
 
-func parseCompiledStandalone(b []byte) (*Tokenizer, error) {
-	return parseCompiledStandaloneOwned(b, false)
-}
-
-func parseCompiledStandaloneOwned(b []byte, owned bool) (*Tokenizer, error) {
+func (b ownedCompiledBytes) standalone() (*Tokenizer, error) {
 	if len(b) < compiledHeader || string(b[:len(compiledMagic)]) != compiledMagic ||
 		binary.LittleEndian.Uint32(b[len(compiledMagic):]) != compiledVersion {
 		return nil, fmt.Errorf("unsupported compiled model")
@@ -178,7 +180,7 @@ func parseCompiledStandaloneOwned(b []byte, owned bool) (*Tokenizer, error) {
 		sum := sha256.Sum256(payload)
 		payloadOK <- bytes.Equal(sums[sha256.Size:], sum[:])
 	}()
-	t, err := decodeCompiled(payload, owned)
+	t, err := decodeCompiled(payload.text())
 	if !<-payloadOK {
 		return nil, fmt.Errorf("corrupt compiled model")
 	}
@@ -195,14 +197,14 @@ func loadSidecar(path string) (*Tokenizer, error) {
 		return nil, err
 	}
 	defer f.Close()
-	return parseCompiledOwned(b, bufio.NewReaderSize(f, 256<<10), true)
+	return ownedCompiledBytes(b).withSource(bufio.NewReaderSize(f, 256<<10))
 }
 
 func parseCompiled(b []byte, source io.Reader) (*Tokenizer, error) {
-	return parseCompiledOwned(b, source, false)
+	return ownedCompiledBytes(bytes.Clone(b)).withSource(source)
 }
 
-func parseCompiledOwned(b []byte, source io.Reader, owned bool) (*Tokenizer, error) {
+func (b ownedCompiledBytes) withSource(source io.Reader) (*Tokenizer, error) {
 	if len(b) < compiledHeader || string(b[:len(compiledMagic)]) != compiledMagic ||
 		binary.LittleEndian.Uint32(b[len(compiledMagic):]) != compiledVersion {
 		return nil, fmt.Errorf("unsupported compiled model")
@@ -218,7 +220,7 @@ func parseCompiledOwned(b []byte, source io.Reader, owned bool) (*Tokenizer, err
 		sum := sha256.Sum256(payload)
 		payloadOK <- bytes.Equal(sums[sha256.Size:], sum[:])
 	}()
-	t, err := decodeCompiled(payload, owned)
+	t, err := decodeCompiled(payload.text())
 	sourceMatches, payloadMatches := <-sourceOK, <-payloadOK
 	if !sourceMatches || !payloadMatches {
 		return nil, fmt.Errorf("stale or corrupt compiled model")
@@ -226,15 +228,7 @@ func parseCompiledOwned(b []byte, source io.Reader, owned bool) (*Tokenizer, err
 	return t, err
 }
 
-func decodeCompiled(payload []byte, owned bool) (*Tokenizer, error) {
-	var data string
-	if owned {
-		// Safe: payload comes from an exclusively owned os.ReadFile buffer that
-		// is never mutated or returned to callers.
-		data = unsafe.String(unsafe.SliceData(payload), len(payload))
-	} else {
-		data = string(payload)
-	}
+func decodeCompiled(data string) (*Tokenizer, error) {
 	r := &compiledReader{data: data}
 	m := Model{Version: int(r.u32()), Algorithm: r.str(), Normalization: r.str()}
 	m.Pieces = make([]Piece, r.count(12))

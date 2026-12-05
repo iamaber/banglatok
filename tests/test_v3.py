@@ -92,7 +92,6 @@ class Version3NativeTests(unittest.TestCase):
             pair = tok("ami ban!", text_pair="ami!", return_offsets_mapping=True)
             self.assertEqual(pair["offset_mapping"][0], (0, 0))
             self.assertEqual(pair["offset_mapping"][-1], (0, 0))
-            # Verify v3 offsets for padded pairs and NumPy output match list output.
             batch_pair = tok(
                 ["ami ban!", "ami"],
                 text_pair=["ami!", "🚀 ami ban!"],

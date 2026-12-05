@@ -18,17 +18,10 @@ type wordCache struct {
 }
 
 const (
-	// slotBoundaryBefore marks words whose first non-space rune has NFC
-	// BoundaryBefore, so a cache hit after another chunk without an intervening
-	// space cannot compose or reorder across the chunk boundary.
 	slotBoundaryBefore uint16 = 1 << 15
 	slotCountMask      uint16 = slotBoundaryBefore - 1
 )
 
-// wordSlot is 16 bytes (4 per cache line). A slot is empty when length == 0;
-// cached words are 1..1024 bytes. When count == 1, ids stores the single token
-// ID inline so hits skip the c.ids array lookup; otherwise ids is the start
-// offset in c.ids.
 type wordSlot struct {
 	hash   uint32
 	word   uint32
@@ -117,8 +110,6 @@ func (c *wordCache) hash(w string) uint64 {
 	return mix(mix(a^c.seed[1], b^seed)^c.seed[2], uint64(n)^c.seed[1])
 }
 
-// hashSpaced computes the exact same hash as hash(" " + tok) without allocating
-// or copying tok into a temporary buffer.
 func (c *wordCache) hashSpaced(tok string) uint64 {
 	m := len(tok)
 	n := m + 1
@@ -203,7 +194,6 @@ func (c *wordCache) find(w string) *wordSlot {
 	}
 }
 
-// findSpaced looks up " " + tok without allocating or copying tok.
 func (c *wordCache) findSpaced(tok string) *wordSlot {
 	if c == nil || len(tok) >= 1024 {
 		return nil

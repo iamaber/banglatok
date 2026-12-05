@@ -8,7 +8,6 @@ import (
 
 const unigramByteFallbackScore = -30
 
-// matches walks flat sorted trie edges; learned pieces always end on rune boundaries.
 func (t *Tokenizer) matches(s string, start int, visit func(end, id int)) {
 	n := t.trieRoot[s[start]]
 	if n < 0 {

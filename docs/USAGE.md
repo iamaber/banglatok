@@ -67,7 +67,7 @@ tok.decode(ids)                              # 'আমি বাংলায় 
 tok.tokenize("আমি বাংলায় গান গাই।")           # [' আমি', ' বাংলায়', ' গান', ' গাই', '।']
 ```
 
-Load a tokenizer once and reuse it. Bundled models load directly from their precompiled `.bntok` binary without re-parsing JSON. Use `with Tokenizer.from_pretrained() as tok:` to release the native model when the block ends. Otherwise, banglatok releases it when Python collects the tokenizer.
+Load a tokenizer once and reuse it. For bundled models, banglatok reads the precompiled `.bntok` file without parsing JSON. Use `with Tokenizer.from_pretrained() as tok:` to release the native model when the block ends. Otherwise, banglatok releases it when Python collects the tokenizer.
 
 ## Choosing a model
 
@@ -129,7 +129,7 @@ tok.decode([BOS_ID, 4536, EOS_ID], skip_special_tokens=True)   # 'ami'
 
 ### Decoding
 
-`decode` and `decode_batch` use the native binary interface without converting the IDs to JSON. Like `encode_batch`, `decode_batch` takes `num_threads` and processes large batches in parallel. Pass lists, `array("I")`, 1D/2D NumPy integer arrays, or PyTorch integer tensors for fast decoding.
+`decode` and `decode_batch` pass token IDs to the native library without converting them to JSON. `decode_batch` takes `num_threads` and processes large batches in parallel. For one sequence, pass a list, an `array("I")`, a one-dimensional NumPy integer array, or a one-dimensional PyTorch integer tensor. For a batch, pass a sequence of those rows, a two-dimensional NumPy integer array, or a two-dimensional PyTorch integer tensor.
 
 ## Tokens and the vocabulary
 
@@ -169,7 +169,7 @@ batch["attention_mask"]     # [[1, 1, 1, 1, 1], [1, 1, 1, 0, 0]]
 | `return_tensors=None` | `"np"` returns `int64` NumPy arrays and `"pt"` returns `int64` PyTorch tensors instead of lists |
 | `return_offsets_mapping=False` | Include `"offset_mapping"` with `(start, end)` character spans in normalized text |
 
-The tokenizer returns flat lists for one string and nested lists for a batch. To skip Python lists, pass `return_tensors="np"` (requires NumPy) or `return_tensors="pt"` (requires PyTorch). Enable padding if sequences have different lengths. For example:
+The tokenizer returns flat lists for one string and nested lists for a batch. For arrays, install NumPy and pass `return_tensors="np"`. For tensors, install PyTorch and pass `return_tensors="pt"`. Enable padding if sequences have different lengths. For example:
 
 ```python
 batch = tok(texts, max_length=128, padding=True, return_tensors="pt")
@@ -406,7 +406,7 @@ Everything is importable from `banglatok`.
 | `decode(ids, skip_special_tokens=False)` / `decode_batch(batch, skip_special_tokens=False, num_threads=None)` | Normalized text (native binary path) |
 | `count_tokens(text)` / `count_tokens_batch(texts, num_threads=None)` | `len(encode(text))`, without building ID lists |
 | `tokenize(text)` | Token strings |
-| `tok(texts, text_pair=None, add_special_tokens=True, max_length=None, padding=False, padding_side="right", num_threads=None, return_tensors=None, return_offsets_mapping=False)` | `{"input_ids", "attention_mask"}` (plus `"offset_mapping"` when requested) as lists, NumPy arrays, or PyTorch tensors |
+| `tok(texts, text_pair=None, add_special_tokens=True, max_length=None, padding=False, padding_side="right", num_threads=None, return_tensors=None, return_offsets_mapping=False)` | `input_ids` and `attention_mask`, plus `offset_mapping` if requested. Values are lists, NumPy arrays, or PyTorch tensors. |
 | `id_to_token(id)`, `token_to_id(token)`, `get_vocab()` | Vocabulary lookups |
 | `vocab_size`, `algorithm`, `closed` | Properties |
 | `save_huggingface(directory)` | Write a Hugging Face tokenizer with identical IDs (BPE models) |
