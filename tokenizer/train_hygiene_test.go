@@ -239,3 +239,62 @@ func BenchmarkUnigramSample(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkUnigramNew(b *testing.B) {
+	m := readModel(b, "../src/banglatok/data/demo-unigram.json")
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		if _, err := New(m); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkUnigramEncode(b *testing.B) {
+	tok, err := Load("../src/banglatok/data/demo-unigram.json")
+	if err != nil {
+		b.Fatal(err)
+	}
+	const text = "আমি বাংলায় গান গাই। ami banglay gaan gai! আমার সোনার বাংলা।"
+	buf := make([]int, 0, 128)
+	b.ReportAllocs()
+	b.SetBytes(int64(len(text)))
+	b.ResetTimer()
+	for b.Loop() {
+		buf = tok.AppendEncode(buf[:0], text)
+	}
+}
+
+func TestUnigramFlatTrieAndDecodeLimit(t *testing.T) {
+	tok, err := Load("../src/banglatok/data/demo-unigram.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	samples := []string{
+		"",
+		"আমি বাংলায় গান গাই।",
+		"ami banglay gaan gai!",
+		"বাংলাদেশ আমার ভালোবাসা 😀",
+	}
+	for _, s := range samples {
+		ids := tok.Encode(s)
+		want, err := tok.Decode(ids)
+		if err != nil {
+			t.Fatalf("Decode(%q): %v", s, err)
+		}
+		u32 := make([]uint32, len(ids))
+		for i, id := range ids {
+			u32[i] = uint32(id)
+		}
+		got, err := tok.AppendDecodeLimit(nil, u32, false, len(want))
+		if err != nil || string(got) != want {
+			t.Fatalf("AppendDecodeLimit exact(%q): got=%q err=%v want=%q", s, got, err, want)
+		}
+		if len(want) > 0 {
+			if _, err := tok.AppendDecodeLimit(nil, u32, false, len(want)-1); err != ErrDecodeSize {
+				t.Fatalf("AppendDecodeLimit under(%q): got err=%v want ErrDecodeSize", s, err)
+			}
+		}
+	}
+}

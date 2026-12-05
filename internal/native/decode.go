@@ -93,9 +93,39 @@ func (r *Registry) DecodeBatch(handle uint64, ids []uint32, counts []uint32, ski
 				}
 			}
 		}
+		maxBytesPerID := int64(model.MaxDecodedBytesPerID())
 		for i := c.first; i < c.last; i++ {
 			n := int(counts[i])
+			if n == 0 {
+				b.lengths[i] = 0
+				continue
+			}
 			rowIDs := ids[pos : pos+n]
+			worstCase := int64(n) * maxBytesPerID
+			if worstCase <= math.MaxInt32 && reserveBudget(worstCase) {
+				start := len(out)
+				out = slices.Grow(out, min(int(worstCase), max(n*12, 64)))
+				var rowErr error
+				out, rowErr = model.AppendDecodeLimit(out, rowIDs, skipSpecial, math.MaxInt32)
+				if rowErr != nil {
+					if errors.Is(rowErr, tokenizer.ErrDecodeSize) {
+						rowErr = ErrBatchSize
+					}
+					c.err = rowErr
+					c.bytes = out
+					return
+				}
+				actual := int64(len(out) - start)
+				localBudget += worstCase - actual
+				if localBudget > 2*budgetBlock {
+					excess := localBudget - budgetBlock
+					remaining.Add(excess)
+					localBudget = budgetBlock
+				}
+				b.lengths[i] = int(actual)
+				pos += n
+				continue
+			}
 			rowBytes, err := model.DecodedLen(rowIDs, skipSpecial, math.MaxInt32)
 			if err != nil {
 				if errors.Is(err, tokenizer.ErrDecodeSize) {

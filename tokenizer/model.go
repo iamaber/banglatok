@@ -1,11 +1,13 @@
 package tokenizer
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"math"
 	"math/bits"
 	"os"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -33,15 +35,19 @@ type Model struct {
 	SpaceFusion   []int    `json:"space_fusion,omitempty"`
 }
 
-type node struct {
-	next map[byte]int
-	id   int
+type trieNode struct {
+	id        int32
+	edgeStart uint32
+	edgeEnd   uint32
 }
 
 // Tokenizer is immutable after construction and safe for concurrent Encode calls.
 type Tokenizer struct {
 	model           Model
-	trie            []node
+	trieNodes       []trieNode
+	trieEdgeBytes   []byte
+	trieEdgeChild   []int32
+	trieRoot        [256]int32
 	mergeRanks      mergeTable
 	stage2Ranks     mergeTable
 	stage2Flags     []uint8
@@ -49,6 +55,7 @@ type Tokenizer struct {
 	denseCharacters []int32
 	cache           *wordCache
 	spaceFusion     []int
+	maxPieceBytes   int
 }
 
 func New(m Model) (*Tokenizer, error) {
@@ -85,9 +92,6 @@ func newOwned(m Model) (*Tokenizer, error) {
 		}
 	}
 	t := &Tokenizer{model: m}
-	if m.Algorithm != "bpe" {
-		t.trie = []node{{id: -1}}
-	}
 	if len(m.SpaceFusion) > 0 {
 		base := PieceOffset + len(m.Pieces)
 		t.spaceFusion = make([]int, base)
@@ -103,41 +107,97 @@ func newOwned(m Model) (*Tokenizer, error) {
 	if m.Algorithm == "bpe" {
 		seen = make(map[string]struct{}, len(m.Pieces))
 	}
+	maxPieceLen := 1
 	for i, p := range m.Pieces {
 		if p.Text == "" || !utf8.ValidString(p.Text) || math.IsNaN(p.Score) || math.IsInf(p.Score, 0) || p.Score > 0 {
 			return nil, fmt.Errorf("invalid piece %d", i)
+		}
+		if len(p.Text) > maxPieceLen {
+			maxPieceLen = len(p.Text)
 		}
 		if seen != nil {
 			if _, ok := seen[p.Text]; ok {
 				return nil, fmt.Errorf("duplicate piece %q", p.Text)
 			}
 			seen[p.Text] = struct{}{}
-			continue
 		}
-		n := 0
-		for j := range len(p.Text) {
-			if t.trie[n].next == nil {
-				t.trie[n].next = make(map[byte]int)
-			}
-			v, ok := t.trie[n].next[p.Text[j]]
-			if !ok {
-				v = len(t.trie)
-				t.trie[n].next[p.Text[j]] = v
-				t.trie = append(t.trie, node{id: -1})
-			}
-			n = v
-		}
-		if t.trie[n].id >= 0 {
-			return nil, fmt.Errorf("duplicate piece %q", p.Text)
-		}
-		t.trie[n].id = i
+	}
+	if len(m.SpaceFusion) > 0 {
+		t.maxPieceBytes = maxPieceLen + 1
+	} else {
+		t.maxPieceBytes = maxPieceLen
 	}
 	if m.Algorithm == "bpe" {
 		if err := t.initBPE(); err != nil {
 			return nil, err
 		}
+	} else if err := t.initUnigramTrie(); err != nil {
+		return nil, err
 	}
 	return t, nil
+}
+
+func (t *Tokenizer) initUnigramTrie() error {
+	for i := range t.trieRoot {
+		t.trieRoot[i] = -1
+	}
+	pieces := t.model.Pieces
+	if len(pieces) == 0 {
+		t.trieNodes = []trieNode{{id: -1}}
+		return nil
+	}
+	order := make([]int, len(pieces))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortFunc(order, func(a, b int) int {
+		return cmp.Compare(pieces[a].Text, pieces[b].Text)
+	})
+	for i := 1; i < len(order); i++ {
+		if pieces[order[i]].Text == pieces[order[i-1]].Text {
+			return fmt.Errorf("duplicate piece %q", pieces[order[i]].Text)
+		}
+	}
+	type buildTask struct {
+		nodeIdx int32
+		lo, hi  int
+		depth   int
+	}
+	t.trieNodes = make([]trieNode, 1, len(pieces)+1)
+	t.trieNodes[0] = trieNode{id: -1}
+	t.trieEdgeBytes = make([]byte, 0, len(pieces))
+	t.trieEdgeChild = make([]int32, 0, len(pieces))
+	queue := make([]buildTask, 1, len(pieces)+1)
+	queue[0] = buildTask{nodeIdx: 0, lo: 0, hi: len(order), depth: 0}
+	for head := 0; head < len(queue); head++ {
+		task := queue[head]
+		lo, hi, depth := task.lo, task.hi, task.depth
+		if len(pieces[order[lo]].Text) == depth {
+			t.trieNodes[task.nodeIdx].id = int32(order[lo])
+			lo++
+		}
+		edgeStart := uint32(len(t.trieEdgeBytes))
+		for lo < hi {
+			b := pieces[order[lo]].Text[depth]
+			subHi := lo + 1
+			for subHi < hi && pieces[order[subHi]].Text[depth] == b {
+				subHi++
+			}
+			child := int32(len(t.trieNodes))
+			t.trieNodes = append(t.trieNodes, trieNode{id: -1})
+			t.trieEdgeBytes = append(t.trieEdgeBytes, b)
+			t.trieEdgeChild = append(t.trieEdgeChild, child)
+			queue = append(queue, buildTask{nodeIdx: child, lo: lo, hi: subHi, depth: depth + 1})
+			lo = subHi
+		}
+		t.trieNodes[task.nodeIdx].edgeStart = edgeStart
+		t.trieNodes[task.nodeIdx].edgeEnd = uint32(len(t.trieEdgeBytes))
+	}
+	root := t.trieNodes[0]
+	for e := root.edgeStart; e < root.edgeEnd; e++ {
+		t.trieRoot[t.trieEdgeBytes[e]] = t.trieEdgeChild[e]
+	}
+	return nil
 }
 
 // Load reads a JSON model or a standalone compiled .bntok model, detecting
@@ -931,18 +991,29 @@ func (t *Tokenizer) DecodedLen(ids []uint32, skipSpecial bool, limit int) (int, 
 // AppendDecode appends decoded UTF-8 bytes for uint32 token IDs to dst.
 // Reserved control IDs (< ByteOffset) are skipped when skipSpecial is true.
 func (t *Tokenizer) AppendDecode(dst []byte, ids []uint32, skipSpecial bool) ([]byte, error) {
+	return t.AppendDecodeLimit(dst, ids, skipSpecial, math.MaxInt)
+}
+
+// AppendDecodeLimit decodes ids in a single pass, returning ErrDecodeSize
+// before writing past limit bytes.
+func (t *Tokenizer) AppendDecodeLimit(dst []byte, ids []uint32, skipSpecial bool, limit int) ([]byte, error) {
+	if limit < 0 {
+		return dst, ErrDecodeSize
+	}
 	start := len(dst)
 	base := uint32(PieceOffset + len(t.model.Pieces))
 	vocab := uint32(t.VocabSize())
 	stripSpace := t.model.Version == 3
 	hasNonASCIIByte := false
 	pieces := t.model.Pieces
+	written := 0
 	for _, id := range ids {
 		if skipSpecial && id < ByteOffset {
 			continue
 		}
+		hasFusedSpace := false
 		if id >= base && id < vocab {
-			dst = append(dst, ' ')
+			hasFusedSpace = true
 			id = uint32(t.model.SpaceFusion[id-base])
 		}
 		switch {
@@ -950,23 +1021,49 @@ func (t *Tokenizer) AppendDecode(dst []byte, ids []uint32, skipSpecial bool) ([]
 			text := pieces[id-PieceOffset].Text
 			if stripSpace {
 				stripSpace = false
-				if len(text) > 0 && text[0] == ' ' {
+				if hasFusedSpace {
+					hasFusedSpace = false
+				} else if len(text) > 0 && text[0] == ' ' {
 					text = text[1:]
 				}
 			}
+			add := len(text)
+			if hasFusedSpace {
+				add++
+			}
+			if add > limit-written {
+				return dst[:start], ErrDecodeSize
+			}
+			if hasFusedSpace {
+				dst = append(dst, ' ')
+			}
 			dst = append(dst, text...)
+			written += add
 		case id >= ByteOffset && id < PieceOffset:
 			ch := byte(id - ByteOffset)
 			if stripSpace {
 				stripSpace = false
-				if ch == ' ' {
+				if hasFusedSpace {
+					hasFusedSpace = false
+				} else if ch == ' ' {
 					continue
 				}
+			}
+			add := 1
+			if hasFusedSpace {
+				add = 2
+			}
+			if add > limit-written {
+				return dst[:start], ErrDecodeSize
+			}
+			if hasFusedSpace {
+				dst = append(dst, ' ')
 			}
 			if ch >= utf8.RuneSelf {
 				hasNonASCIIByte = true
 			}
 			dst = append(dst, ch)
+			written += add
 		default:
 			return dst[:start], fmt.Errorf("%w %d", ErrInvalidTokenID, id)
 		}
@@ -975,6 +1072,11 @@ func (t *Tokenizer) AppendDecode(dst []byte, ids []uint32, skipSpecial bool) ([]
 		return dst[:start], ErrInvalidUTF8
 	}
 	return dst, nil
+}
+
+// MaxDecodedBytesPerID returns an upper bound on decoded UTF-8 bytes per token ID.
+func (t *Tokenizer) MaxDecodedBytesPerID() int {
+	return t.maxPieceBytes
 }
 
 func (t *Tokenizer) VocabSize() int {

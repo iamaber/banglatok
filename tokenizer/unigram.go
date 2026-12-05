@@ -8,17 +8,52 @@ import (
 
 const unigramByteFallbackScore = -30
 
-// matches walks byte trie edges; learned pieces always end on rune boundaries.
+// matches walks flat sorted trie edges; learned pieces always end on rune boundaries.
 func (t *Tokenizer) matches(s string, start int, visit func(end, id int)) {
-	n := 0
-	for j := start; j < len(s); j++ {
-		v, ok := t.trie[n].next[s[j]]
-		if !ok {
-			break
+	n := t.trieRoot[s[start]]
+	if n < 0 {
+		return
+	}
+	nd := t.trieNodes[n]
+	if nd.id >= 0 {
+		visit(start+1, int(nd.id))
+	}
+	for j := start + 1; j < len(s); j++ {
+		b := s[j]
+		lo, hi := int(nd.edgeStart), int(nd.edgeEnd)
+		child := int32(-1)
+		if hi-lo <= 8 {
+			for k := lo; k < hi; k++ {
+				eb := t.trieEdgeBytes[k]
+				if eb == b {
+					child = t.trieEdgeChild[k]
+					break
+				}
+				if eb > b {
+					break
+				}
+			}
+		} else {
+			for lo < hi {
+				mid := int(uint(lo+hi) >> 1)
+				eb := t.trieEdgeBytes[mid]
+				if eb < b {
+					lo = mid + 1
+				} else if eb > b {
+					hi = mid
+				} else {
+					child = t.trieEdgeChild[mid]
+					break
+				}
+			}
 		}
-		n = v
-		if t.trie[n].id >= 0 {
-			visit(j+1, t.trie[n].id)
+		if child < 0 {
+			return
+		}
+		n = child
+		nd = t.trieNodes[n]
+		if nd.id >= 0 {
+			visit(j+1, int(nd.id))
 		}
 	}
 }
