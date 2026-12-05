@@ -35,10 +35,12 @@ type decodeChunk struct {
 }
 
 type DecodedBatch struct {
-	chunks  []decodeChunk
-	lengths []int
-	workers int
-	size    int
+	chunks       []decodeChunk
+	inlineChunk  [1]decodeChunk
+	lengths      []int
+	inlineLength [1]int
+	workers      int
+	size         int
 }
 
 func (r *Registry) DecodeBatch(handle uint64, ids []uint32, counts []uint32, skipSpecial bool, threads int) (*DecodedBatch, error) {
@@ -46,19 +48,51 @@ func (r *Registry) DecodeBatch(handle uint64, ids []uint32, counts []uint32, ski
 	if err != nil {
 		return nil, err
 	}
-	offsets, ok := rowOffsets(len(ids), counts)
-	if !ok {
+	if !validateCounts(len(ids), counts) {
 		return nil, ErrBatchLengths
 	}
-	b := &DecodedBatch{lengths: make([]int, len(counts))}
-	chunks, workers := splitDecode(counts, offsets, Threads(threads))
+	b := &DecodedBatch{}
+	if len(counts) <= 1 {
+		b.lengths = b.inlineLength[:len(counts)]
+	} else {
+		b.lengths = make([]int, len(counts))
+	}
+	chunks, workers := splitDecode(len(ids), counts, Threads(threads), &b.inlineChunk)
 	b.chunks, b.workers = chunks, workers
 	var remaining atomic.Int64
 	remaining.Store(math.MaxInt32)
+	const budgetBlock = 1 << 20
 	parallelDecode(b.chunks, workers, func(c *decodeChunk) {
 		c.buffer = byteScratch.Get().(*[]byte)
 		out := (*c.buffer)[:0]
 		pos := c.idStart
+		var localBudget int64
+		defer func() {
+			if localBudget > 0 {
+				remaining.Add(localBudget)
+			}
+		}()
+		reserveBudget := func(need int64) bool {
+			if need <= localBudget {
+				localBudget -= need
+				return true
+			}
+			shortfall := need - localBudget
+			for {
+				cur := remaining.Load()
+				if cur < shortfall {
+					return false
+				}
+				take := shortfall
+				if cur >= 16*budgetBlock && take < budgetBlock {
+					take = budgetBlock
+				}
+				if remaining.CompareAndSwap(cur, cur-take) {
+					localBudget += take - need
+					return true
+				}
+			}
+		}
 		for i := c.first; i < c.last; i++ {
 			n := int(counts[i])
 			rowIDs := ids[pos : pos+n]
@@ -71,7 +105,7 @@ func (r *Registry) DecodeBatch(handle uint64, ids []uint32, counts []uint32, ski
 				c.bytes = out
 				return
 			}
-			if remaining.Add(-int64(rowBytes)) < 0 {
+			if !reserveBudget(int64(rowBytes)) {
 				c.err = ErrBatchSize
 				c.bytes = out
 				return
@@ -107,14 +141,19 @@ func (r *Registry) DecodeBatch(handle uint64, ids []uint32, counts []uint32, ski
 func (b *DecodedBatch) Size() int { return b.size }
 
 func (b *DecodedBatch) Write(out []byte, lengths []uint32) {
+	for i, n := range b.lengths {
+		lengths[i] = uint32(n)
+	}
+	if len(b.chunks) == 1 {
+		copy(out, b.chunks[0].bytes)
+		b.Release()
+		return
+	}
 	starts := make([]int, len(b.chunks))
 	offset := 0
 	for i := range b.chunks {
 		starts[i] = offset
 		offset += len(b.chunks[i].bytes)
-	}
-	for i, n := range b.lengths {
-		lengths[i] = uint32(n)
 	}
 	if b.workers <= 1 {
 		for i := range b.chunks {
@@ -144,40 +183,39 @@ func (b *DecodedBatch) Release() {
 	b.chunks = nil
 }
 
-func rowOffsets(totalIDs int, counts []uint32) ([]int, bool) {
-	offsets := make([]int, len(counts))
+func validateCounts(totalIDs int, counts []uint32) bool {
 	pos := 0
-	for i, n := range counts {
+	for _, n := range counts {
 		if uint64(n) > uint64(totalIDs-pos) {
-			return nil, false
+			return false
 		}
-		offsets[i] = pos
 		pos += int(n)
 	}
-	return offsets, pos == totalIDs
+	return pos == totalIDs
 }
 
-func splitDecode(counts []uint32, offsets []int, threads int) ([]decodeChunk, int) {
+func splitDecode(total int, counts []uint32, threads int, inline *[1]decodeChunk) ([]decodeChunk, int) {
 	if len(counts) == 0 {
 		return nil, 1
 	}
-	total := offsets[len(counts)-1] + int(counts[len(counts)-1])
 	workers := min(threads, total/minDecodeWorkerIDs, len(counts))
 	if workers <= 1 || total < minDecodeParallelIDs {
-		return []decodeChunk{{first: 0, last: len(counts), idStart: 0}}, 1
+		inline[0] = decodeChunk{first: 0, last: len(counts), idStart: 0}
+		return inline[:1], 1
 	}
 	target := max(total/(4*workers), minDecodeChunkIDs)
 	chunks := make([]decodeChunk, 0, total/target+1)
-	first, size := 0, 0
+	first, size, pos, chunkStart := 0, 0, 0, 0
 	for i, n := range counts {
 		size += int(n)
+		pos += int(n)
 		if size >= target {
-			chunks = append(chunks, decodeChunk{first: first, last: i + 1, idStart: offsets[first]})
-			first, size = i+1, 0
+			chunks = append(chunks, decodeChunk{first: first, last: i + 1, idStart: chunkStart})
+			first, size, chunkStart = i+1, 0, pos
 		}
 	}
 	if first < len(counts) {
-		chunks = append(chunks, decodeChunk{first: first, last: len(counts), idStart: offsets[first]})
+		chunks = append(chunks, decodeChunk{first: first, last: len(counts), idStart: chunkStart})
 	}
 	return chunks, min(workers, len(chunks))
 }

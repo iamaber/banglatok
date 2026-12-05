@@ -1,14 +1,17 @@
 """Small, typed Python interface; all text processing stays in Go."""
 
+import ctypes
 import importlib
+import itertools
 import os
+import sys
 import threading
 from array import array
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 from typing import Any, Literal, cast, overload
 
 from ._hf import _PIECE_OFFSET, tokenizer_config, tokenizer_json
-from ._native import _MAX_PAYLOAD, NativeHandle
+from ._native import NativeHandle
 from ._native import normalize as _normalize
 from ._native import threads as _threads
 
@@ -20,19 +23,129 @@ SPECIAL_TOKENS = {PAD_ID: "<pad>", UNK_ID: "<unk>", BOS_ID: "<s>", EOS_ID: "</s>
 
 _BYTE_OFFSET = 4
 _SPACE_ID = _BYTE_OFFSET + 0x20
+_NATIVE_BYTEORDER = "<" if sys.byteorder == "little" else ">"
 
 DEFAULT_MODEL = "bn-bpe-58k"
 _PRETRAINED = os.path.join(os.path.dirname(__file__), "pretrained")
 
 
-def _pack_ids(ids: Sequence[int]) -> "array[int]":
-    values = ids if type(ids) is list else list(ids)
-    if any(type(value) is not int for value in values):
+def _is_numpy_array(value: object) -> bool:
+    return (
+        type(value).__module__ == "numpy"
+        and hasattr(value, "dtype")
+        and hasattr(value, "ndim")
+        and hasattr(value, "ctypes")
+    )
+
+
+def _is_torch_tensor(value: object) -> bool:
+    return (
+        type(value).__module__.startswith("torch")
+        and hasattr(value, "dtype")
+        and hasattr(value, "ndim")
+        and hasattr(value, "detach")
+    )
+
+
+def _seq_contains_bool(values: list[Any]) -> bool:
+    return any(type(v) is bool for v in values)
+
+
+def _rows_contain_bool(rows: list[list[Any]]) -> bool:
+    return bool in set(map(type, itertools.chain.from_iterable(rows)))
+
+
+def _numpy_to_u32(arr: Any) -> Any:
+    kind = arr.dtype.kind
+    if kind not in ("i", "u"):
         raise TypeError("token IDs must be integers")
+    if arr.size:
+        if kind == "i" and int(arr.min()) < 0:
+            raise ValueError("invalid or reserved token ID")
+        if arr.dtype.itemsize > 4 and int(arr.max()) > 0xFFFFFFFF:
+            raise ValueError("invalid or reserved token ID")
+    if (
+        kind == "u"
+        and arr.dtype.itemsize == 4
+        and arr.dtype.byteorder in ("=", "|", _NATIVE_BYTEORDER)
+    ):
+        if arr.flags["C_CONTIGUOUS"]:
+            return arr
+        return arr.copy(order="C")
+    return arr.astype("=u4", order="C", copy=False)
+
+
+def _torch_to_u32_buffer(tensor: Any) -> tuple[Any, int, int]:
+    dtype_name = str(tensor.dtype)
+    if tensor.is_floating_point() or tensor.is_complex() or dtype_name == "torch.bool":
+        raise TypeError("token IDs must be integers")
+    t = tensor.detach().cpu()
+    total = int(t.numel())
+    if total == 0:
+        return t, 0, 0
+    if int(t.min().item()) < 0:
+        raise ValueError("invalid or reserved token ID")
+    max_val = int(t.max().item())
+    if max_val > 0xFFFFFFFF:
+        raise ValueError("invalid or reserved token ID")
+    if max_val <= 0x7FFFFFFF:
+        torch_mod = sys.modules.get("torch")
+        int32_dtype = getattr(torch_mod, "int32", None)
+        if int32_dtype is not None:
+            if t.dtype != int32_dtype:
+                t = t.to(int32_dtype)
+            t = t.contiguous()
+            return t, int(t.data_ptr()), total
+    packed = array("I", t.reshape(-1).tolist())
+    return packed, packed.buffer_info()[0], total
+
+
+def _pack_1d_buffer(ids: Sequence[int]) -> tuple[Any, int, int, list[Any] | None]:
+    """Pack a 1D integer sequence or array into a contiguous uint32 buffer.
+
+    Returns ``(owner, ptr, count, py_values)`` where ``owner`` keeps the backing
+    memory alive and ``py_values`` is non-None when Python-level ``bool`` values
+    still need validation.
+    """
+    if isinstance(ids, (str, bytes, bytearray)):
+        raise TypeError("token IDs must be integers")
+    if isinstance(ids, array):
+        if ids.typecode == "I":
+            n = len(ids)
+            return ids, ids.buffer_info()[0] if n else 0, n, None
+        if ids.typecode in ("f", "d"):
+            raise TypeError("token IDs must be integers")
+        try:
+            packed = array("I", ids)
+        except OverflowError:
+            raise ValueError("invalid or reserved token ID") from None
+        n = len(packed)
+        return packed, packed.buffer_info()[0] if n else 0, n, None
+    if _is_numpy_array(ids):
+        arr = cast(Any, ids)
+        if arr.dtype.kind != "O":
+            if arr.ndim != 1:
+                raise TypeError("token IDs must be integers")
+            u32 = _numpy_to_u32(arr)
+            n = int(u32.size)
+            return u32, int(u32.ctypes.data) if n else 0, n, None
+    if _is_torch_tensor(ids):
+        tensor = cast(Any, ids)
+        if tensor.ndim != 1:
+            raise TypeError("token IDs must be integers")
+        owner, ptr, total = _torch_to_u32_buffer(tensor)
+        return owner, ptr, total, None
+    values = ids if type(ids) is list else list(ids)
     try:
-        return array("I", values)
+        packed = array("I", values)
+    except TypeError:
+        raise TypeError("token IDs must be integers") from None
     except OverflowError:
+        if _seq_contains_bool(values):
+            raise TypeError("token IDs must be integers") from None
         raise ValueError("invalid or reserved token ID") from None
+    n = len(packed)
+    return packed, packed.buffer_info()[0] if n else 0, n, values
 
 
 def _text(value: str) -> str:
@@ -72,166 +185,14 @@ def _padded_lists(
     return cast(list[list[int]], ids.cast("B").cast("I", (len(rows), width)).tolist()), mask
 
 
-def _padded_lists_left(
-    ids: memoryview, rows: "array[int]"
-) -> tuple[list[list[int]], list[list[int]]]:
-    return _padded_lists(ids, rows, left_pad=True)
-
-
-def _id_lists(ids: memoryview, rows: "array[int]") -> list[list[int]]:
-    flat = ids.tolist()
-    batch = []
-    start = 0
-    for n in rows:
-        end = start + n
-        batch.append(flat[start:end])
-        start = end
-    return batch
+def _id_lists(ids: memoryview, _ptr: int, rows: "array[int]") -> list[list[int]]:
+    pos = 0
+    return [ids[pos : (pos := pos + n)].tolist() for n in rows]
 
 
 def _ragged_lists(ids: memoryview, rows: "array[int]") -> tuple[list[list[int]], list[list[int]]]:
-    return _id_lists(ids, rows), [[1] * n for n in rows]
-
-
-def _arrays(
-    np: Any, padded: bool, left_pad: bool = False
-) -> Callable[[memoryview, "array[int]"], tuple[Any, Any]]:
-    def build(ids: memoryview, rows: "array[int]") -> tuple[Any, Any]:
-        lengths = np.frombuffer(rows, dtype=np.uint32)
-        if not padded and len(rows) and lengths.min() != lengths.max():
-            raise ValueError("return_tensors='np' needs padding when sequence lengths differ")
-        width = len(ids) // len(rows) if rows else 0
-        values = np.frombuffer(ids, dtype=np.uint32).reshape(len(rows), width)
-        if left_pad:
-            mask = np.arange(width, dtype=np.uint32) >= (width - lengths[:, None])
-        else:
-            mask = np.arange(width, dtype=np.uint32) < lengths[:, None]
-        return values.astype(np.int64), mask.astype(np.int64)
-
-    return build
-
-
-def _utf8_seq_len(lead: int) -> int:
-    if lead < 0x80:
-        return 1
-    if lead < 0xE0:
-        return 2
-    if lead < 0xF0:
-        return 3
-    return 4
-
-
-def _sequence_offsets(
-    ids: Sequence[int],
-    tokens: list[str],
-    base: int,
-    fusion: list[int],
-    *,
-    strip_leading_space: bool = False,
-) -> list[tuple[int, int]]:
-    offsets: list[tuple[int, int]] = []
     pos = 0
-    pending_count = 0
-    pending_expected = 0
-    pending_space_start: int | None = None
-    first_text_seen = False
-
-    def flush_pending() -> None:
-        nonlocal pos, pending_count, pending_expected, pending_space_start
-        if pending_count:
-            if pending_space_start is not None:
-                offsets.append((pending_space_start, pos + 1))
-                offsets.extend([(pos, pos + 1)] * (pending_count - 1))
-                pending_space_start = None
-            else:
-                offsets.extend([(pos, pos + 1)] * pending_count)
-            pos += 1
-            pending_count = 0
-            pending_expected = 0
-
-    for idx, token_id in enumerate(ids):
-        if token_id < _BYTE_OFFSET:
-            flush_pending()
-            offsets.append((0, 0))
-            continue
-        if token_id < _PIECE_OFFSET:
-            byte = token_id - _BYTE_OFFSET
-            if not first_text_seen:
-                first_text_seen = True
-                if strip_leading_space and byte == 0x20:
-                    has_next = any(tid >= _BYTE_OFFSET for tid in ids[idx + 1 :])
-                    offsets.append((0, 1) if has_next else (0, 0))
-                    continue
-            if byte < 0x80:
-                flush_pending()
-                offsets.append((pos, pos + 1))
-                pos += 1
-            elif pending_count == 0 or (byte & 0xC0) != 0x80:
-                flush_pending()
-                pending_count = 1
-                pending_expected = _utf8_seq_len(byte)
-                if pending_count >= pending_expected:
-                    flush_pending()
-            else:
-                pending_count += 1
-                if pending_count >= pending_expected:
-                    flush_pending()
-            continue
-        flush_pending()
-        if token_id < base:
-            tok_text = tokens[token_id]
-            span = len(tok_text)
-            if not first_text_seen and span > 0:
-                first_text_seen = True
-                if strip_leading_space and tok_text[0] == " ":
-                    span -= 1
-                    if span == 0:
-                        has_next = any(tid >= _BYTE_OFFSET for tid in ids[idx + 1 :])
-                        offsets.append((0, 1) if has_next else (0, 0))
-                        continue
-            offsets.append((pos, pos + span))
-            pos += span
-            continue
-        first_text_seen = True
-        fused_base = fusion[token_id - base]
-        if fused_base >= _PIECE_OFFSET:
-            span = len(tokens[token_id])
-            offsets.append((pos, pos + span))
-            pos += span
-        else:
-            byte = fused_base - _BYTE_OFFSET
-            if byte < 0x80:
-                offsets.append((pos, pos + 2))
-                pos += 2
-            else:
-                pending_space_start = pos
-                pos += 1
-                pending_count = 1
-                pending_expected = _utf8_seq_len(byte)
-                if pending_count >= pending_expected:
-                    flush_pending()
-    flush_pending()
-    return offsets
-
-
-def _truncate_pair(a: list[int], b: list[int], budget: int) -> tuple[list[int], list[int]]:
-    excess = len(a) + len(b) - budget
-    if excess <= 0:
-        return a, b
-    la, lb = len(a), len(b)
-    if la > lb:
-        take = min(excess, la - lb)
-        la -= take
-        excess -= take
-    elif lb > la:
-        take = min(excess, lb - la)
-        lb -= take
-        excess -= take
-    if excess > 0:
-        half = excess // 2
-        la -= half + (excess & 1)
-        lb -= half
-    return a[:la], b[:lb]
+    return [ids[pos : (pos := pos + n)].tolist() for n in rows], [[1] * n for n in rows]
 
 
 def normalize(text: str) -> str:
@@ -264,7 +225,6 @@ class Tokenizer:
         self._native = NativeHandle(path)
         self._vocab_lock = threading.Lock()
         self._tokens: list[str] | None = None
-        self._fusion: list[int] | None = None
         self._ids: dict[str, int] | None = None
 
     @classmethod
@@ -273,11 +233,10 @@ class Tokenizer:
         names = available_models()
         if name not in names:
             raise ValueError(f"unknown model {name!r}; available: {', '.join(names)}")
-        # A JSON model uses its .bntok sidecar only when the sidecar matches it.
-        source = os.path.join(_PRETRAINED, f"{name}.json")
-        if os.path.isfile(source):
-            return cls(source)
-        return cls(os.path.join(_PRETRAINED, f"{name}.bntok"))
+        compiled = os.path.join(_PRETRAINED, f"{name}.bntok")
+        if os.path.isfile(compiled):
+            return cls(compiled)
+        return cls(os.path.join(_PRETRAINED, f"{name}.json"))
 
     @property
     def vocab_size(self) -> int:
@@ -331,13 +290,24 @@ class Tokenizer:
     def decode(self, ids: Sequence[int], *, skip_special_tokens: bool = False) -> str:
         """Decode IDs to normalized text. Control IDs raise unless skipped."""
         self._native.check_open()
-        packed = _pack_ids(ids)
-        return self._native.decode_rows(
-            packed,
-            array("I", [len(packed)]),
-            skip_special=bool(skip_special_tokens),
-            threads=1,
-        )[0]
+        skip = bool(skip_special_tokens)
+        owner, ptr, count, py_values = _pack_1d_buffer(ids)
+        if skip and py_values is not None and _seq_contains_bool(py_values):
+            raise TypeError("token IDs must be integers")
+        try:
+            return self._native.decode_rows(
+                ptr,
+                count,
+                array("I", [count]),
+                skip_special=skip,
+                threads=1,
+            )[0]
+        except (ValueError, MemoryError):
+            if py_values is not None and _seq_contains_bool(py_values):
+                raise TypeError("token IDs must be integers") from None
+            raise
+        finally:
+            del owner
 
     def decode_batch(
         self,
@@ -348,23 +318,96 @@ class Tokenizer:
     ) -> list[str]:
         """Decode a batch of ID sequences in one native call, preserving input order."""
         self._native.check_open()
-        if isinstance(batch, (str, bytes)):
+        if isinstance(batch, (str, bytes, bytearray)):
             raise TypeError("batch must be a sequence of token ID sequences")
         threads = _threads(num_threads)
+        skip = bool(skip_special_tokens)
+
+        if _is_numpy_array(batch):
+            arr = cast(Any, batch)
+            if arr.dtype.kind != "O":
+                if arr.ndim != 2:
+                    raise TypeError("batch must be a sequence of token ID sequences")
+                nrows, ncols = int(arr.shape[0]), int(arr.shape[1])
+                if nrows == 0:
+                    return []
+                u32 = _numpy_to_u32(arr)
+                lengths = array("I", [ncols]) * nrows
+                return self._native.decode_rows(
+                    int(u32.ctypes.data) if u32.size else 0,
+                    int(u32.size),
+                    lengths,
+                    skip_special=skip,
+                    threads=threads,
+                )
+
+        if _is_torch_tensor(batch):
+            tensor = cast(Any, batch)
+            if tensor.ndim != 2:
+                raise TypeError("batch must be a sequence of token ID sequences")
+            nrows, ncols = int(tensor.shape[0]), int(tensor.shape[1])
+            if nrows == 0:
+                return []
+            owner, ptr, total = _torch_to_u32_buffer(tensor)
+            lengths = array("I", [ncols]) * nrows
+            try:
+                return self._native.decode_rows(
+                    ptr,
+                    total,
+                    lengths,
+                    skip_special=skip,
+                    threads=threads,
+                )
+            finally:
+                del owner
+
+        rows = batch if type(batch) is list else list(batch)
+        if not rows:
+            return []
         flat = array("I")
         lengths = array("I")
-        for row in batch:
-            packed = _pack_ids(row)
-            flat.extend(packed)
-            lengths.append(len(packed))
-        if not lengths:
-            return []
-        return self._native.decode_rows(
-            flat,
-            lengths,
-            skip_special=bool(skip_special_tokens),
-            threads=threads,
-        )
+        py_rows: list[list[Any]] = []
+        extend = flat.extend
+        append_len = lengths.append
+        append_py = py_rows.append
+        for row in rows:
+            if type(row) is list:
+                try:
+                    extend(row)
+                except TypeError:
+                    raise TypeError("token IDs must be integers") from None
+                except OverflowError:
+                    if _seq_contains_bool(row) or (py_rows and _rows_contain_bool(py_rows)):
+                        raise TypeError("token IDs must be integers") from None
+                    raise ValueError("invalid or reserved token ID") from None
+                append_len(len(row))
+                append_py(row)
+            elif isinstance(row, array) and row.typecode == "I":
+                extend(row)
+                append_len(len(row))
+            else:
+                owner_row, row_ptr, row_count, py_vals = _pack_1d_buffer(row)
+                if isinstance(owner_row, array):
+                    extend(owner_row)
+                elif row_count:
+                    flat.frombytes((ctypes.c_char * (4 * row_count)).from_address(row_ptr))
+                append_len(row_count)
+                if py_vals is not None:
+                    append_py(py_vals)
+        if skip and py_rows and _rows_contain_bool(py_rows):
+            raise TypeError("token IDs must be integers")
+        try:
+            return self._native.decode_rows(
+                flat.buffer_info()[0] if len(flat) else 0,
+                len(flat),
+                lengths,
+                skip_special=skip,
+                threads=threads,
+            )
+        except (ValueError, MemoryError):
+            if py_rows and _rows_contain_bool(py_rows):
+                raise TypeError("token IDs must be integers") from None
+            raise
 
     def tokenize(self, text: str) -> list[str]:
         """Return token strings for ``encode(text)``; see :meth:`id_to_token`."""
@@ -463,7 +506,7 @@ class Tokenizer:
         padding: bool | Literal["longest", "max_length"] = False,
         padding_side: Literal["right", "left"] = "right",
         num_threads: int | None = None,
-        return_tensors: Literal["np"] | None = None,
+        return_tensors: Literal["np", "pt"] | None = None,
         return_offsets_mapping: bool = False,
     ) -> dict[str, Any]: ...
 
@@ -477,7 +520,7 @@ class Tokenizer:
         padding: bool | Literal["longest", "max_length"] = False,
         padding_side: Literal["right", "left"] = "right",
         num_threads: int | None = None,
-        return_tensors: Literal["np"] | None = None,
+        return_tensors: Literal["np", "pt"] | None = None,
         return_offsets_mapping: bool = False,
     ) -> dict[str, list[int]] | dict[str, list[list[int]]] | dict[str, Any]:
         """Prepare encoder/decoder inputs: ``input_ids``, ``attention_mask``, and optional
@@ -487,7 +530,8 @@ class Tokenizer:
         ``add_special_tokens`` is true (longest-first truncation when
         ``max_length`` is set). ``padding`` pads with ``<pad>`` on the
         ``padding_side`` (``"right"`` or ``"left"``). ``num_threads`` is as for
-        :meth:`encode_batch`. ``return_tensors="np"`` returns int64 NumPy arrays.
+        :meth:`encode_batch`. ``return_tensors="np"`` returns int64 NumPy arrays
+        and ``return_tensors="pt"`` returns int64 PyTorch tensors.
         ``return_offsets_mapping=True`` includes ``offset_mapping`` with
         ``(start, end)`` character spans in normalized text (``(0, 0)`` for
         control and pad tokens).
@@ -503,210 +547,203 @@ class Tokenizer:
             raise ValueError("max_length is too small")
         if padding == "max_length" and max_length is None:
             raise ValueError("padding='max_length' requires max_length")
-        if return_tensors not in (None, "np"):
-            raise ValueError("return_tensors must be None or 'np'")
+        if return_tensors not in (None, "np", "pt"):
+            raise ValueError("return_tensors must be None, 'np' or 'pt'")
         numpy: Any = None
+        torch: Any = None
         if return_tensors == "np":
             try:
                 numpy = importlib.import_module("numpy")
             except ImportError:
-                raise ImportError("return_tensors='np' requires NumPy: pip install numpy") from None
+                raise ImportError(
+                    "return_tensors='np' requires NumPy: pip install numpy"
+                ) from None
+        elif return_tensors == "pt":
+            try:
+                torch = importlib.import_module("torch")
+            except ImportError:
+                raise ImportError(
+                    "return_tensors='pt' requires PyTorch: pip install torch"
+                ) from None
         left_pad = padding_side == "left"
-        if text_pair is not None:
-            return self._call_pairs(
-                texts,
-                text_pair,
-                single=single,
-                special=special,
-                max_length=max_length,
-                padding=padding,
-                left_pad=left_pad,
-                num_threads=num_threads,
-                numpy=numpy,
-                return_offsets=bool(return_offsets_mapping),
-            )
         width = 0
         if padding == "max_length":
             width = max_length or 0
         elif padding:
             width = -1
-        build: Callable[[memoryview, array[int]], tuple[Any, Any]]
-        if numpy is not None:
-            build = _arrays(numpy, padded=width != 0, left_pad=left_pad)
-        elif width:
-            build = _padded_lists_left if left_pad else _padded_lists
-        else:
-            build = _ragged_lists
-        input_ids, attention_mask = self._native.encode_rows(
-            *self._batch([texts] if single else texts, num_threads),  # type: ignore[list-item]
-            build,
+        padded = width != 0
+        return_offsets = bool(return_offsets_mapping)
+
+        def build(
+            ids_view: memoryview,
+            ids_ptr: int,
+            row_lengths: "array[int]",
+            split_lengths: "array[int] | None",
+            resolved_threads: int,
+        ) -> dict[str, Any]:
+            count = len(row_lengths)
+            stride = len(ids_view) // count if count else 0
+            native_width = stride if padded else 0
+            if numpy is not None:
+                lengths_np = numpy.frombuffer(row_lengths, dtype=numpy.uint32)
+                if not padded and count and lengths_np.min() != lengths_np.max():
+                    raise ValueError(
+                        "return_tensors='np' needs padding when sequence lengths differ"
+                    )
+                values = (
+                    numpy.frombuffer(ids_view, dtype=numpy.uint32)
+                    .reshape(count, stride)
+                    .astype(numpy.int64)
+                )
+                if left_pad:
+                    mask = numpy.arange(stride, dtype=numpy.uint32) >= (
+                        stride - lengths_np[:, None]
+                    )
+                else:
+                    mask = numpy.arange(stride, dtype=numpy.uint32) < lengths_np[:, None]
+                result: dict[str, Any] = {
+                    "input_ids": values,
+                    "attention_mask": mask.astype(numpy.int64),
+                }
+                if return_offsets:
+                    if len(ids_view) == 0:
+                        result["offset_mapping"] = numpy.empty(
+                            (count, stride, 2), dtype=numpy.int64
+                        )
+                    else:
+                        off_i32 = numpy.empty((count, stride, 2), dtype=numpy.int32)
+                        self._native.offsets_into(
+                            ids_ptr,
+                            len(ids_view),
+                            row_lengths,
+                            split_lengths,
+                            width=native_width,
+                            left_pad=left_pad,
+                            special=special,
+                            threads=resolved_threads,
+                            out_ptr=int(off_i32.ctypes.data),
+                        )
+                        result["offset_mapping"] = off_i32.astype(numpy.int64)
+                return result
+
+            if torch is not None:
+                if not padded and count:
+                    first_len = row_lengths[0]
+                    if any(n != first_len for n in row_lengths):
+                        raise ValueError(
+                            "return_tensors='pt' needs padding when sequence lengths differ"
+                        )
+                if len(ids_view) == 0:
+                    values = torch.empty((count, stride), dtype=torch.int64)
+                else:
+                    values = (
+                        torch.frombuffer(ids_view.cast("B"), dtype=torch.int32)
+                        .reshape(count, stride)
+                        .to(torch.int64)
+                    )
+                if count == 0 or stride == 0:
+                    mask = torch.empty((count, stride), dtype=torch.int64)
+                else:
+                    lengths_t = torch.frombuffer(row_lengths, dtype=torch.int32).to(torch.int64)
+                    if left_pad:
+                        mask = (
+                            torch.arange(stride, dtype=torch.int64) >= (stride - lengths_t[:, None])
+                        ).to(torch.int64)
+                    else:
+                        mask = (
+                            torch.arange(stride, dtype=torch.int64) < lengths_t[:, None]
+                        ).to(torch.int64)
+                result = {"input_ids": values, "attention_mask": mask}
+                if return_offsets:
+                    if len(ids_view) == 0:
+                        result["offset_mapping"] = torch.empty(
+                            (count, stride, 2), dtype=torch.int64
+                        )
+                    else:
+                        off_i32 = torch.empty((count, stride, 2), dtype=torch.int32)
+                        self._native.offsets_into(
+                            ids_ptr,
+                            len(ids_view),
+                            row_lengths,
+                            split_lengths,
+                            width=native_width,
+                            left_pad=left_pad,
+                            special=special,
+                            threads=resolved_threads,
+                            out_ptr=int(off_i32.data_ptr()),
+                        )
+                        result["offset_mapping"] = off_i32.to(torch.int64)
+                return result
+
+            if padded:
+                input_ids, attention_mask = _padded_lists(ids_view, row_lengths, left_pad=left_pad)
+            else:
+                input_ids, attention_mask = _ragged_lists(ids_view, row_lengths)
+            if return_offsets:
+                offsets = self._native.offsets_lists(
+                    ids_ptr,
+                    len(ids_view),
+                    row_lengths,
+                    split_lengths,
+                    width=native_width,
+                    left_pad=left_pad,
+                    special=special,
+                    threads=resolved_threads,
+                )
+            if single:
+                result = {"input_ids": input_ids[0], "attention_mask": attention_mask[0]}
+                if return_offsets:
+                    result["offset_mapping"] = offsets[0]
+                return result
+            result = {"input_ids": input_ids, "attention_mask": attention_mask}
+            if return_offsets:
+                result["offset_mapping"] = offsets
+            return result
+
+        if text_pair is not None:
+            self._native.check_open()
+            if single:
+                if not isinstance(text_pair, str):
+                    raise TypeError("text_pair must be a string when texts is a string")
+                first_list = [cast(str, texts)]
+                second_list = [text_pair]
+            else:
+                if isinstance(texts, (str, bytes)) or isinstance(text_pair, (str, bytes)):
+                    raise TypeError("texts and text_pair must be sequences of strings")
+                first_list = texts if type(texts) is list else list(texts)
+                second_list = text_pair if type(text_pair) is list else list(text_pair)
+                if len(first_list) != len(second_list):
+                    raise ValueError("texts and text_pair must have the same length")
+            resolved_threads = _threads(num_threads)
+            data_a, lengths_a = _utf8(first_list)
+            data_b, lengths_b = _utf8(second_list)
+            return self._native.encode_pair_rows(
+                data_a,
+                lengths_a,
+                data_b,
+                lengths_b,
+                resolved_threads,
+                lambda ids, ptr, rows, splits: build(ids, ptr, rows, splits, resolved_threads),
+                max_length=max_length or 0,
+                special=special,
+                left_pad=left_pad,
+                width=width,
+            )
+
+        data, lengths, resolved_threads = self._batch(
+            [texts] if single else texts,  # type: ignore[list-item]
+            num_threads,
+        )
+        return self._native.encode_rows(
+            data,
+            lengths,
+            resolved_threads,
+            lambda ids, ptr, rows: build(ids, ptr, rows, None, resolved_threads),
             max_length=max_length or 0,
             special=special,
             left_pad=left_pad,
             width=width,
         )
-        result: dict[str, Any]
-        if single and numpy is None:
-            result = {"input_ids": input_ids[0], "attention_mask": attention_mask[0]}
-        else:
-            result = {"input_ids": input_ids, "attention_mask": attention_mask}
-        if return_offsets_mapping:
-            tokens, fusion = self._vocab_and_fusion()
-            base = len(tokens) - len(fusion)
-            strip_space = self._native.version == 3
-            if numpy is not None:
-                rows_list = input_ids.tolist()
-                offsets_batch = [
-                    _sequence_offsets(row, tokens, base, fusion, strip_leading_space=strip_space)
-                    for row in rows_list
-                ]
-                result["offset_mapping"] = numpy.asarray(offsets_batch, dtype=numpy.int64).reshape(
-                    *input_ids.shape, 2
-                )
-            elif single:
-                result["offset_mapping"] = _sequence_offsets(
-                    result["input_ids"], tokens, base, fusion, strip_leading_space=strip_space
-                )
-            else:
-                result["offset_mapping"] = [
-                    _sequence_offsets(row, tokens, base, fusion, strip_leading_space=strip_space)
-                    for row in input_ids
-                ]
-        return result
-
-    def _call_pairs(
-        self,
-        texts: str | Sequence[str],
-        text_pair: str | Sequence[str],
-        *,
-        single: bool,
-        special: bool,
-        max_length: int | None,
-        padding: bool | Literal["longest", "max_length"],
-        left_pad: bool,
-        num_threads: int | None,
-        numpy: Any,
-        return_offsets: bool,
-    ) -> dict[str, Any]:
-        self._native.check_open()
-        if single:
-            if not isinstance(text_pair, str):
-                raise TypeError("text_pair must be a string when texts is a string")
-            first_list = [cast(str, texts)]
-            second_list = [text_pair]
-        else:
-            if isinstance(texts, (str, bytes)) or isinstance(text_pair, (str, bytes)):
-                raise TypeError("texts and text_pair must be sequences of strings")
-            first_list = list(texts)
-            second_list = list(text_pair)
-            if len(first_list) != len(second_list):
-                raise ValueError("texts and text_pair must have the same length")
-        count = len(first_list)
-        _threads(num_threads)
-        reserve = 4 if special else 0
-        if not count:
-            first_ids: list[list[int]] = []
-            second_ids: list[list[int]] = []
-        elif max_length is not None:
-            budget = max_length - reserve
-            if budget == 0:
-                self._batch(first_list + second_list, num_threads)
-                first_ids = [[] for _ in range(count)]
-                second_ids = [[] for _ in range(count)]
-            else:
-                encoded = self._native.encode_rows(
-                    *self._batch(first_list + second_list, num_threads),
-                    _id_lists,
-                    max_length=budget,
-                )
-                first_ids = encoded[:count]
-                second_ids = encoded[count:]
-        else:
-            encoded = self.encode_batch(first_list + second_list, num_threads=num_threads)
-            first_ids = encoded[:count]
-            second_ids = encoded[count:]
-        rows_ids: list[list[int]] = []
-        rows_offsets: list[list[tuple[int, int]]] = []
-        tokens: list[str] = []
-        fusion: list[int] = []
-        base = 0
-        if return_offsets:
-            tokens, fusion = self._vocab_and_fusion()
-            base = len(tokens) - len(fusion)
-        for a, b in zip(first_ids, second_ids, strict=True):
-            if max_length is not None:
-                a, b = _truncate_pair(a, b, max_length - reserve)
-            if special:
-                row = [BOS_ID, *a, EOS_ID, EOS_ID, *b, EOS_ID]
-            else:
-                row = [*a, *b]
-            rows_ids.append(row)
-            if return_offsets:
-                strip_space = self._native.version == 3
-                oa = _sequence_offsets(a, tokens, base, fusion, strip_leading_space=strip_space)
-                ob = _sequence_offsets(b, tokens, base, fusion, strip_leading_space=strip_space)
-                if special:
-                    rows_offsets.append([(0, 0), *oa, (0, 0), (0, 0), *ob, (0, 0)])
-                else:
-                    rows_offsets.append([*oa, *ob])
-        width = 0
-        if padding == "max_length":
-            width = max_length or 0
-        elif padding:
-            width = max(map(len, rows_ids), default=0)
-        if width and count and width > _MAX_PAYLOAD // count:
-            raise MemoryError("encoded batch is too large")
-        padded_ids: list[list[int]] = []
-        padded_mask: list[list[int]] = []
-        padded_offsets: list[list[tuple[int, int]]] = []
-        for i, row in enumerate(rows_ids):
-            pad = max(0, width - len(row)) if width else 0
-            if left_pad:
-                padded_ids.append([PAD_ID] * pad + row)
-                padded_mask.append([0] * pad + [1] * len(row))
-                if return_offsets:
-                    padded_offsets.append([(0, 0)] * pad + rows_offsets[i])
-            else:
-                padded_ids.append(row + [PAD_ID] * pad)
-                padded_mask.append([1] * len(row) + [0] * pad)
-                if return_offsets:
-                    padded_offsets.append(rows_offsets[i] + [(0, 0)] * pad)
-        result: dict[str, Any]
-        if numpy is not None:
-            if not width and len(padded_ids) and len({len(r) for r in padded_ids}) > 1:
-                raise ValueError("return_tensors='np' needs padding when sequence lengths differ")
-            w = len(padded_ids[0]) if padded_ids else 0
-            result = {
-                "input_ids": (
-                    numpy.asarray(padded_ids, dtype=numpy.int64)
-                    if padded_ids
-                    else numpy.empty((0, w), dtype=numpy.int64)
-                ),
-                "attention_mask": (
-                    numpy.asarray(padded_mask, dtype=numpy.int64)
-                    if padded_mask
-                    else numpy.empty((0, w), dtype=numpy.int64)
-                ),
-            }
-            if return_offsets:
-                result["offset_mapping"] = numpy.asarray(padded_offsets, dtype=numpy.int64).reshape(
-                    len(padded_ids), w, 2
-                )
-            return result
-        if single:
-            result = {"input_ids": padded_ids[0], "attention_mask": padded_mask[0]}
-            if return_offsets:
-                result["offset_mapping"] = padded_offsets[0]
-            return result
-        result = {"input_ids": padded_ids, "attention_mask": padded_mask}
-        if return_offsets:
-            result["offset_mapping"] = padded_offsets
-        return result
-
-    def _vocab_and_fusion(self) -> tuple[list[str], list[int]]:
-        tokens = self._vocabulary()
-        assert self._fusion is not None
-        return tokens, self._fusion
 
     def _vocabulary(self) -> list[str]:
         self._native.check_open()
@@ -724,7 +761,6 @@ class Tokenizer:
                     tokens += [" " + tokens[base] for base in fusion]
                     if len(tokens) != self.vocab_size:
                         raise RuntimeError("native vocabulary size mismatch")
-                    self._fusion = fusion
                     self._tokens = tokens
         return tokens
 

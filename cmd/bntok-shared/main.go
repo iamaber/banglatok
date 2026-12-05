@@ -105,6 +105,111 @@ func bntok_encode_batch(handle C.ulonglong, data *C.char, length C.int, lengths 
 	return C.longlong(size)
 }
 
+// bntok_encode_pair_batch encodes count text pairs (dataA, dataB) with byte
+// lengths (lengthsA, lengthsB). On success, lengthsA is overwritten with each
+// row's unpadded length and lengthsB with each row's first-segment length.
+//
+//export bntok_encode_pair_batch
+func bntok_encode_pair_batch(
+	handle C.ulonglong,
+	dataA *C.char, lengthA C.int, lengthsA *C.uint32_t,
+	dataB *C.char, lengthB C.int, lengthsB *C.uint32_t,
+	count C.int, threads C.int,
+	maxLength C.longlong, special C.int, width C.longlong,
+	out *C.uint32_t, capacity C.int, allocated **C.uint32_t,
+) C.longlong {
+	if lengthA < 0 || lengthB < 0 || count < 0 || capacity < 0 || allocated == nil ||
+		(dataA == nil && lengthA != 0) || (dataB == nil && lengthB != 0) ||
+		(lengthsA == nil && count != 0) || (lengthsB == nil && count != 0) ||
+		(out == nil && capacity != 0) {
+		return encodeInvalid
+	}
+	*allocated = nil
+	textA := unsafe.String((*byte)(unsafe.Pointer(dataA)), int(lengthA))
+	textB := unsafe.String((*byte)(unsafe.Pointer(dataB)), int(lengthB))
+	rowsA := unsafe.Slice((*uint32)(unsafe.Pointer(lengthsA)), int(count))
+	rowsB := unsafe.Slice((*uint32)(unsafe.Pointer(lengthsB)), int(count))
+	layout := native.Layout{
+		MaxLength: int(maxLength),
+		Special:   special&1 != 0,
+		LeftPad:   special&2 != 0,
+		Width:     int(width),
+	}
+	batch, err := registry.EncodePairBatch(uint64(handle), textA, rowsA, textB, rowsB, int(threads), layout)
+	switch {
+	case errors.Is(err, native.ErrBatchLengths):
+		return encodeLengths
+	case errors.Is(err, native.ErrLayout):
+		return encodeInvalid
+	case errors.Is(err, native.ErrBatchSize):
+		return encodeTooLarge
+	case err != nil:
+		return encodeClosed
+	}
+	size := batch.Size()
+	if size > int(capacity) {
+		out = C.bntok_alloc_ids(C.size_t(size))
+		if out == nil {
+			batch.Release()
+			return encodeTooLarge
+		}
+		*allocated = out
+	}
+	batch.Write(unsafe.Slice((*uint32)(unsafe.Pointer(out)), size), rowsA, rowsB)
+	return C.longlong(size)
+}
+
+// bntok_offsets_batch computes (start, end) character offsets in normalized
+// text for every token ID in ids and writes 2*totalIDs int32 values to out.
+//
+//export bntok_offsets_batch
+func bntok_offsets_batch(
+	handle C.ulonglong,
+	ids *C.uint32_t, totalIDs C.int,
+	rowLengths *C.uint32_t, splitLengths *C.uint32_t,
+	count C.int, width C.int, flags C.int, threads C.int,
+	out *C.int32_t,
+) C.longlong {
+	if totalIDs < 0 || count < 0 || width < 0 ||
+		(ids == nil && totalIDs != 0) ||
+		(rowLengths == nil && count != 0) ||
+		(out == nil && totalIDs != 0) {
+		return encodeInvalid
+	}
+	flat := unsafe.Slice((*uint32)(unsafe.Pointer(ids)), int(totalIDs))
+	rows := unsafe.Slice((*uint32)(unsafe.Pointer(rowLengths)), int(count))
+	var splits []uint32
+	if splitLengths != nil {
+		splits = unsafe.Slice((*uint32)(unsafe.Pointer(splitLengths)), int(count))
+	}
+	outSlice := unsafe.Slice((*int32)(unsafe.Pointer(out)), 2*int(totalIDs))
+	err := registry.ComputeOffsets(
+		uint64(handle),
+		flat,
+		rows,
+		splits,
+		int(width),
+		flags&2 != 0,
+		flags&1 != 0,
+		int(threads),
+		outSlice,
+	)
+	if err != nil {
+		invalidID, _ := native.ClassifyDecodeError(err)
+		switch {
+		case errors.Is(err, native.ErrBatchLengths):
+			return encodeLengths
+		case errors.Is(err, native.ErrLayout):
+			return encodeInvalid
+		case invalidID:
+			return decodeInvalidID
+		default:
+			return encodeClosed
+		}
+	}
+	return 0
+}
+
 //export bntok_count_batch
 func bntok_count_batch(handle C.ulonglong, data *C.char, length C.int, lengths *C.uint32_t, count C.int, threads C.int) C.longlong {
 	if length < 0 || count < 0 || (data == nil && length != 0) || (lengths == nil && count != 0) {

@@ -92,6 +92,37 @@ class Version3NativeTests(unittest.TestCase):
             pair = tok("ami ban!", text_pair="ami!", return_offsets_mapping=True)
             self.assertEqual(pair["offset_mapping"][0], (0, 0))
             self.assertEqual(pair["offset_mapping"][-1], (0, 0))
+            # Verify v3 offsets for padded pairs and NumPy output match list output.
+            batch_pair = tok(
+                ["ami ban!", "ami"],
+                text_pair=["ami!", "🚀 ami ban!"],
+                max_length=10,
+                padding=True,
+                padding_side="left",
+                return_offsets_mapping=True,
+            )
+            try:
+                import numpy as np
+            except ImportError:
+                np = None
+            if np is not None:
+                batch_pair_np = tok(
+                    ["ami ban!", "ami"],
+                    text_pair=["ami!", "🚀 ami ban!"],
+                    max_length=10,
+                    padding=True,
+                    padding_side="left",
+                    return_tensors="np",
+                    return_offsets_mapping=True,
+                )
+                self.assertEqual(batch_pair_np["input_ids"].tolist(), batch_pair["input_ids"])
+                self.assertEqual(
+                    batch_pair_np["attention_mask"].tolist(), batch_pair["attention_mask"]
+                )
+                self.assertEqual(
+                    [list(map(tuple, row)) for row in batch_pair_np["offset_mapping"].tolist()],
+                    batch_pair["offset_mapping"],
+                )
 
     def test_save_huggingface_matches_native_ids(self) -> None:
         try:

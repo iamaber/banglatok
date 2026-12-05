@@ -1,6 +1,8 @@
 """Owned-buffer C interfaces; the shared library loads on first use."""
 
+import codecs
 import ctypes
+import itertools
 import json
 import os
 import sys
@@ -40,6 +42,7 @@ _DECODE_INVALID_ID = -5
 _DECODE_INVALID_UTF8 = -6
 _MAX_KEPT_IDS = 1 << 20
 _MAX_KEPT_BYTES = 1 << 20
+_MAX_KEPT_OFFSETS = 2 * _MAX_KEPT_IDS
 _MAX_PAYLOAD = 2**31 - 1
 # Batch worker limit; more workers than CPUs only add scheduling.
 _MAX_THREADS = 1024
@@ -91,6 +94,37 @@ def library() -> ctypes.CDLL:
         ctypes.POINTER(ctypes.c_void_p),
     ]
     lib.bntok_encode_batch.restype = ctypes.c_longlong
+    lib.bntok_encode_pair_batch.argtypes = [
+        ctypes.c_ulonglong,
+        ctypes.c_char_p,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.c_char_p,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_longlong,
+        ctypes.c_int,
+        ctypes.c_longlong,
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    lib.bntok_encode_pair_batch.restype = ctypes.c_longlong
+    lib.bntok_offsets_batch.argtypes = [
+        ctypes.c_ulonglong,
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_void_p,
+    ]
+    lib.bntok_offsets_batch.restype = ctypes.c_longlong
     lib.bntok_count_batch.argtypes = [
         ctypes.c_ulonglong,
         ctypes.c_char_p,
@@ -171,6 +205,15 @@ class _IDs:
         self.size = size
 
 
+class _Offsets:
+    """A reusable int32 (start, end) offset output buffer."""
+
+    def __init__(self, size: int) -> None:
+        self.buf = (ctypes.c_int32 * size)()
+        self.view = memoryview(self.buf).cast("B").cast("i")
+        self.size = size
+
+
 class _Bytes:
     def __init__(self, size: int) -> None:
         self.buf = (ctypes.c_char * size)()
@@ -185,6 +228,7 @@ class _Buffers(threading.local):
         self.one = _IDs(1024)
         self.batch: _IDs | None = _IDs(1024)
         self.decoded: _Bytes | None = _Bytes(4096)
+        self.offsets: _Offsets | None = _Offsets(2048)
 
 
 def _encode_error(status: int) -> Exception:
@@ -215,6 +259,27 @@ def _decode_error(status: int) -> Exception:
     return RuntimeError("invalid native decode request")
 
 
+def _build_offset_lists(
+    view: memoryview, row_lengths: "array[int]", width: int
+) -> list[list[tuple[int, int]]]:
+    it = iter(view.tolist())
+    pairs = zip(it, it, strict=True)
+    if len(row_lengths) == 1:
+        return [list(pairs)]
+    if width > 0:
+        return list(
+            map(
+                list,
+                map(
+                    itertools.islice,
+                    itertools.repeat(pairs),
+                    itertools.repeat(width, len(row_lengths)),
+                ),
+            )
+        )
+    return list(map(list, map(itertools.islice, itertools.repeat(pairs), row_lengths)))
+
+
 class NativeHandle:
     """Own a loaded model and keep its wire formats private to this module."""
 
@@ -230,6 +295,8 @@ class NativeHandle:
         self.stage1_merges = response.get("stage1_merges", 0)
         self._encode_into = self._lib.bntok_encode_into
         self._encode_batch = self._lib.bntok_encode_batch
+        self._encode_pair_batch = self._lib.bntok_encode_pair_batch
+        self._offsets_batch = self._lib.bntok_offsets_batch
         self._count_batch = self._lib.bntok_count_batch
         self._decode_batch = self._lib.bntok_decode_batch
         self._buffers = _Buffers()
@@ -293,7 +360,7 @@ class NativeHandle:
         data: bytes,
         lengths: "array[int]",
         threads: int,
-        build: Callable[[memoryview, "array[int]"], T],
+        build: Callable[[memoryview, int, "array[int]"], T],
         *,
         max_length: int = 0,
         special: bool = False,
@@ -302,10 +369,11 @@ class NativeHandle:
     ) -> T:
         """Encode ``data`` cut into texts of ``lengths[i]`` bytes.
 
-        ``build`` receives the uint32 IDs and, in ``lengths``, each row's
-        unpadded length. Rows are truncated to ``max_length`` IDs (0 keeps all),
-        wrapped in ``<s>``/``</s>`` with ``special`` and padded to ``width``
-        (-1: the longest row, 0: unpadded), on the left when ``left_pad`` is set.
+        ``build`` receives the uint32 IDs memoryview, its native pointer address,
+        and in ``lengths`` each row's unpadded length. Rows are truncated to
+        ``max_length`` IDs (0 keeps all), wrapped in ``<s>``/``</s>`` with
+        ``special`` and padded to ``width`` (-1: the longest row, 0: unpadded),
+        on the left when ``left_pad`` is set.
         """
         if 4 * len(lengths) + len(data) > _MAX_PAYLOAD:
             raise ValueError("encode input exceeds 2 GiB")
@@ -337,17 +405,180 @@ class NativeHandle:
             try:
                 if size < 0:
                     raise _batch_error(size)
-                return build(out.view[:size], lengths)
+                ptr = ctypes.addressof(out.ids) if size else 0
+                return build(out.view[:size], ptr, lengths)
             finally:
                 buffers.batch = out
         try:
             ids = (ctypes.c_uint32 * size).from_address(allocated.value)
-            return build(memoryview(ids).cast("B").cast("I"), lengths)
+            return build(memoryview(ids).cast("B").cast("I"), allocated.value, lengths)
         finally:
             self._lib.bntok_free(allocated)
             if size <= _MAX_KEPT_IDS:
                 out = _IDs(min(max(size, 2 * out.size), _MAX_KEPT_IDS))
             buffers.batch = out
+
+    def encode_pair_rows(
+        self,
+        data_a: bytes,
+        lengths_a: "array[int]",
+        data_b: bytes,
+        lengths_b: "array[int]",
+        threads: int,
+        build: Callable[[memoryview, int, "array[int]", "array[int]"], T],
+        *,
+        max_length: int = 0,
+        special: bool = False,
+        left_pad: bool = False,
+        width: int = 0,
+    ) -> T:
+        """Encode paired sequences in Go with longest-first truncation and padding.
+
+        ``build`` receives ``(ids_view, ids_ptr, row_lengths, first_lengths)``.
+        """
+        if (
+            4 * len(lengths_a) + len(data_a) > _MAX_PAYLOAD
+            or 4 * len(lengths_b) + len(data_b) > _MAX_PAYLOAD
+        ):
+            raise ValueError("encode input exceeds 2 GiB")
+        max_length = min(max_length, _LONGER_THAN_ANY_ROW)
+        width = min(width, _LONGER_THAN_ANY_ROW)
+        buffers = self._buffers
+        out, buffers.batch = buffers.batch or _IDs(1024), None
+        allocated = ctypes.c_void_p()
+        flags = (1 if special else 0) | (2 if left_pad else 0)
+        count = len(lengths_a)
+        size: int = self._encode_pair_batch(
+            self._handle,
+            data_a,
+            len(data_a),
+            lengths_a.buffer_info()[0] if count else None,
+            data_b,
+            len(data_b),
+            lengths_b.buffer_info()[0] if count else None,
+            count,
+            threads,
+            max_length,
+            flags,
+            width,
+            out.ids,
+            out.size,
+            ctypes.byref(allocated),
+        )
+        if allocated.value is not None and not 0 <= size <= _MAX_PAYLOAD:
+            self._lib.bntok_free(allocated)
+            raise ValueError("native batch returned an inconsistent ID count")
+        if allocated.value is None:
+            try:
+                if size < 0:
+                    raise _batch_error(size)
+                ptr = ctypes.addressof(out.ids) if size else 0
+                return build(out.view[:size], ptr, lengths_a, lengths_b)
+            finally:
+                buffers.batch = out
+        try:
+            ids = (ctypes.c_uint32 * size).from_address(allocated.value)
+            return build(
+                memoryview(ids).cast("B").cast("I"),
+                allocated.value,
+                lengths_a,
+                lengths_b,
+            )
+        finally:
+            self._lib.bntok_free(allocated)
+            if size <= _MAX_KEPT_IDS:
+                out = _IDs(min(max(size, 2 * out.size), _MAX_KEPT_IDS))
+            buffers.batch = out
+
+    def offsets_into(
+        self,
+        ids_ptr: int,
+        total_ids: int,
+        row_lengths: "array[int]",
+        split_lengths: "array[int] | None",
+        *,
+        width: int,
+        left_pad: bool,
+        special: bool,
+        threads: int,
+        out_ptr: int,
+    ) -> None:
+        """Compute (start, end) int32 offsets into caller-owned buffer ``out_ptr``."""
+        if total_ids == 0 or not len(row_lengths):
+            return
+        flags = (1 if special else 0) | (2 if left_pad else 0)
+        status: int = self._offsets_batch(
+            self._handle,
+            ids_ptr,
+            total_ids,
+            row_lengths.buffer_info()[0],
+            split_lengths.buffer_info()[0] if split_lengths is not None else None,
+            len(row_lengths),
+            width,
+            flags,
+            threads,
+            out_ptr,
+        )
+        if status < 0:
+            self.check_open()
+            if status == _DECODE_INVALID_ID:
+                raise ValueError("invalid or reserved token ID")
+            raise _batch_error(status)
+
+    def offsets_lists(
+        self,
+        ids_ptr: int,
+        total_ids: int,
+        row_lengths: "array[int]",
+        split_lengths: "array[int] | None",
+        *,
+        width: int,
+        left_pad: bool,
+        special: bool,
+        threads: int,
+    ) -> list[list[tuple[int, int]]]:
+        """Compute per-row ``[(start, end), ...]`` offsets in Go."""
+        count = len(row_lengths)
+        if count == 0:
+            return []
+        if total_ids == 0:
+            return [[] for _ in range(count)]
+        need = 2 * total_ids
+        buffers = self._buffers
+        out, buffers.offsets = buffers.offsets or _Offsets(2048), None
+        if need > out.size:
+            if need <= _MAX_KEPT_OFFSETS:
+                out = _Offsets(min(max(need, 2 * out.size), _MAX_KEPT_OFFSETS))
+            else:
+                temp = _Offsets(need)
+                buffers.offsets = out
+                self.offsets_into(
+                    ids_ptr,
+                    total_ids,
+                    row_lengths,
+                    split_lengths,
+                    width=width,
+                    left_pad=left_pad,
+                    special=special,
+                    threads=threads,
+                    out_ptr=ctypes.addressof(temp.buf),
+                )
+                return _build_offset_lists(temp.view, row_lengths, width)
+        try:
+            self.offsets_into(
+                ids_ptr,
+                total_ids,
+                row_lengths,
+                split_lengths,
+                width=width,
+                left_pad=left_pad,
+                special=special,
+                threads=threads,
+                out_ptr=ctypes.addressof(out.buf),
+            )
+            return _build_offset_lists(out.view[:need], row_lengths, width)
+        finally:
+            buffers.offsets = out
 
     def count_rows(self, data: bytes, lengths: "array[int]", threads: int) -> list[int]:
         if 4 * len(lengths) + len(data) > _MAX_PAYLOAD:
@@ -367,22 +598,23 @@ class NativeHandle:
 
     def decode_rows(
         self,
-        ids: "array[int]",
+        ids_ptr: int | None,
+        total_ids: int,
         lengths: "array[int]",
         *,
         skip_special: bool,
         threads: int,
     ) -> list[str]:
         _check_process()
-        if len(ids) > _MAX_PAYLOAD or len(lengths) > _MAX_PAYLOAD:
+        if total_ids > _MAX_PAYLOAD or len(lengths) > _MAX_PAYLOAD:
             raise ValueError("decode input exceeds 2 GiB")
         buffers = self._buffers
         out, buffers.decoded = buffers.decoded or _Bytes(4096), None
         allocated = ctypes.c_void_p()
         size: int = self._decode_batch(
             self._handle,
-            ids.buffer_info()[0] if len(ids) else None,
-            len(ids),
+            ids_ptr if total_ids else None,
+            total_ids,
             lengths.buffer_info()[0] if len(lengths) else None,
             len(lengths),
             int(skip_special),
@@ -396,6 +628,8 @@ class NativeHandle:
                 if size < 0:
                     self.check_open()
                     raise _decode_error(size)
+                if len(lengths) == 1:
+                    return [codecs.utf_8_decode(out.view[:size])[0]]
                 raw = out.view[:size].tobytes()
             finally:
                 buffers.decoded = out
@@ -403,24 +637,18 @@ class NativeHandle:
             try:
                 if not 0 <= size <= _MAX_PAYLOAD:
                     raise ValueError("native decode returned an inconsistent byte count")
+                if len(lengths) == 1:
+                    view = memoryview((ctypes.c_char * size).from_address(allocated.value))
+                    return [codecs.utf_8_decode(view)[0]]
                 raw = ctypes.string_at(allocated.value, size)
             finally:
                 self._lib.bntok_free(allocated)
                 if size <= _MAX_KEPT_BYTES:
                     out = _Bytes(min(max(size, 2 * out.size), _MAX_KEPT_BYTES))
                 buffers.decoded = out
-        if len(lengths) == 1:
-            return [raw.decode("utf-8")]
-        results: list[str] = []
-        start = 0
-        for n in lengths:
-            end = start + n
-            results.append(raw[start:end].decode("utf-8"))
-            start = end
-        return results
-
-    def decode(self, ids: list[int]) -> str:
-        return call(self._lib, {"op": "decode", "handle": self._handle, "ids": ids})["text"]
+        bdec = bytes.decode
+        pos = 0
+        return [bdec(raw[pos : (pos := pos + n)]) for n in lengths]
 
     def vocabulary(self) -> tuple[list[str], list[int]]:
         response = call(self._lib, {"op": "pieces", "handle": self._handle})

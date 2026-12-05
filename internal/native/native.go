@@ -34,9 +34,10 @@ type response struct {
 
 // Registry owns models until Python closes or finalizes their handles.
 type Registry struct {
-	mu     sync.RWMutex
-	next   uint64
-	models map[uint64]*tokenizer.Tokenizer
+	mu      sync.RWMutex
+	next    uint64
+	models  map[uint64]*tokenizer.Tokenizer
+	offsets map[uint64]*offsetTable
 }
 
 func (r *Registry) Call(data []byte) []byte {
@@ -84,6 +85,7 @@ func (r *Registry) call(req request) (response, error) {
 	if req.Operation == "close" {
 		r.mu.Lock()
 		delete(r.models, req.Handle)
+		delete(r.offsets, req.Handle)
 		r.mu.Unlock()
 		return response{}, nil
 	}
@@ -113,4 +115,33 @@ func (r *Registry) model(handle uint64) (*tokenizer.Tokenizer, error) {
 		return nil, fmt.Errorf("unknown or closed tokenizer handle")
 	}
 	return model, nil
+}
+
+func (r *Registry) offsetTable(handle uint64) (*offsetTable, error) {
+	r.mu.RLock()
+	tbl := r.offsets[handle]
+	model, ok := r.models[handle]
+	r.mu.RUnlock()
+	if !ok {
+		return nil, fmt.Errorf("unknown or closed tokenizer handle")
+	}
+	if tbl != nil {
+		return tbl, nil
+	}
+	built := newOffsetTable(model)
+	r.mu.Lock()
+	if _, stillOpen := r.models[handle]; !stillOpen {
+		r.mu.Unlock()
+		return nil, fmt.Errorf("unknown or closed tokenizer handle")
+	}
+	if existing := r.offsets[handle]; existing != nil {
+		r.mu.Unlock()
+		return existing, nil
+	}
+	if r.offsets == nil {
+		r.offsets = map[uint64]*offsetTable{}
+	}
+	r.offsets[handle] = built
+	r.mu.Unlock()
+	return built, nil
 }

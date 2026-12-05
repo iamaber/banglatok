@@ -224,7 +224,7 @@ class TokenizerTests(unittest.TestCase):
             )
             self.assertEqual(tok(["a"]), reference_call(tok, ["a"], True, None, False))
             with self.assertRaisesRegex(ValueError, "return_tensors"):
-                tok("a", return_tensors=cast(Any, "pt"))
+                tok("a", return_tensors=cast(Any, "tf"))
 
     def test_call_huge_max_length(self) -> None:
         with Tokenizer.from_pretrained("bn-bpe-28k") as tok:
@@ -297,6 +297,326 @@ class TokenizerTests(unittest.TestCase):
                 del sys.modules["numpy"]
             else:
                 sys.modules["numpy"] = saved
+
+    def test_call_pytorch_missing(self) -> None:
+        saved = sys.modules.get("torch")
+        sys.modules["torch"] = cast(Any, None)
+        try:
+            with (
+                Tokenizer(self.path) as tok,
+                self.assertRaisesRegex(ImportError, "requires PyTorch"),
+            ):
+                tok("a", return_tensors="pt")
+        finally:
+            if saved is None:
+                del sys.modules["torch"]
+            else:
+                sys.modules["torch"] = saved
+
+    @unittest.skipUnless(importlib.util.find_spec("numpy"), "NumPy is not installed")
+    def test_call_pytorch_contract_with_mock_module(self) -> None:
+        import types
+
+        import numpy
+
+        class _FakeTensor:
+            __module__ = "torch"
+
+            def __init__(self, arr: Any) -> None:
+                self._arr = numpy.ascontiguousarray(arr)
+                self.dtype = (
+                    "torch.bool"
+                    if self._arr.dtype == numpy.bool_
+                    else f"torch.{self._arr.dtype.name}"
+                )
+                self.ndim = self._arr.ndim
+                self.shape = self._arr.shape
+
+            def numel(self) -> int:
+                return int(self._arr.size)
+
+            def is_floating_point(self) -> bool:
+                return bool(self._arr.dtype.kind == "f")
+
+            def is_complex(self) -> bool:
+                return bool(self._arr.dtype.kind == "c")
+
+            def detach(self) -> "_FakeTensor":
+                return self
+
+            def cpu(self) -> "_FakeTensor":
+                return self
+
+            def contiguous(self) -> "_FakeTensor":
+                return _FakeTensor(numpy.ascontiguousarray(self._arr))
+
+            def data_ptr(self) -> int:
+                return int(self._arr.ctypes.data)
+
+            def reshape(self, *shape: int) -> "_FakeTensor":
+                return _FakeTensor(self._arr.reshape(*shape))
+
+            def to(self, dtype: str) -> "_FakeTensor":
+                np_dtype = getattr(numpy, dtype.removeprefix("torch."))
+                return _FakeTensor(self._arr.astype(np_dtype))
+
+            def min(self) -> "_FakeTensor":
+                return _FakeTensor(numpy.asarray(self._arr.min()))
+
+            def max(self) -> "_FakeTensor":
+                return _FakeTensor(numpy.asarray(self._arr.max()))
+
+            def item(self) -> Any:
+                return self._arr.item()
+
+            def tolist(self) -> Any:
+                return self._arr.tolist()
+
+            def __getitem__(self, idx: Any) -> "_FakeTensor":
+                return _FakeTensor(self._arr[idx])
+
+            def __lt__(self, other: Any) -> "_FakeTensor":
+                rhs = other._arr if isinstance(other, _FakeTensor) else other
+                return _FakeTensor(self._arr < rhs)
+
+            def __ge__(self, other: Any) -> "_FakeTensor":
+                rhs = other._arr if isinstance(other, _FakeTensor) else other
+                return _FakeTensor(self._arr >= rhs)
+
+            def __rsub__(self, other: Any) -> "_FakeTensor":
+                return _FakeTensor(other - self._arr)
+
+        fake_torch = types.ModuleType("torch")
+        cast(Any, fake_torch).int32 = "torch.int32"
+        cast(Any, fake_torch).int64 = "torch.int64"
+        cast(Any, fake_torch).empty = lambda shape, dtype: _FakeTensor(
+            numpy.empty(shape, dtype=getattr(numpy, dtype.removeprefix("torch.")))
+        )
+        cast(Any, fake_torch).frombuffer = lambda buf, dtype: _FakeTensor(
+            numpy.frombuffer(buf, dtype=getattr(numpy, dtype.removeprefix("torch."))).copy()
+        )
+        cast(Any, fake_torch).arange = lambda n, dtype: _FakeTensor(
+            numpy.arange(n, dtype=getattr(numpy, dtype.removeprefix("torch.")))
+        )
+
+        saved = sys.modules.get("torch")
+        sys.modules["torch"] = fake_torch
+        try:
+            with Tokenizer.from_pretrained("bn-bpe-28k") as tok:
+                texts = ["আমি ভালো আছি", "hi"]
+                want_np = tok(
+                    texts,
+                    padding=True,
+                    padding_side="left",
+                    return_tensors="np",
+                    return_offsets_mapping=True,
+                )
+                got_pt = tok(
+                    texts,
+                    padding=True,
+                    padding_side="left",
+                    return_tensors="pt",
+                    return_offsets_mapping=True,
+                )
+                for key in ("input_ids", "attention_mask", "offset_mapping"):
+                    self.assertEqual(got_pt[key].dtype, "torch.int64")
+                    self.assertEqual(got_pt[key].tolist(), want_np[key].tolist())
+
+                single_pt = tok("আমি ভালো", return_tensors="pt", return_offsets_mapping=True)
+                self.assertEqual(single_pt["input_ids"].shape[0], 1)
+                self.assertEqual(
+                    single_pt["input_ids"].tolist(), [tok("আমি ভালো")["input_ids"]]
+                )
+
+                pair_pt = tok(
+                    ["আমি ভালো", "hi"],
+                    ["তুমি কেমন আছো?", "bye"],
+                    max_length=12,
+                    padding=True,
+                    return_tensors="pt",
+                    return_offsets_mapping=True,
+                )
+                pair_np = tok(
+                    ["আমি ভালো", "hi"],
+                    ["তুমি কেমন আছো?", "bye"],
+                    max_length=12,
+                    padding=True,
+                    return_tensors="np",
+                    return_offsets_mapping=True,
+                )
+                for key in ("input_ids", "attention_mask", "offset_mapping"):
+                    self.assertEqual(pair_pt[key].tolist(), pair_np[key].tolist())
+
+                empty_pt = tok([], padding=True, return_tensors="pt", return_offsets_mapping=True)
+                self.assertEqual(empty_pt["input_ids"].shape, (0, 0))
+                self.assertEqual(empty_pt["offset_mapping"].shape, (0, 0, 2))
+
+                blank_pt = tok(
+                    ["", ""],
+                    add_special_tokens=False,
+                    return_tensors="pt",
+                    return_offsets_mapping=True,
+                )
+                self.assertEqual(blank_pt["input_ids"].shape, (2, 0))
+                self.assertEqual(blank_pt["offset_mapping"].shape, (2, 0, 2))
+
+                with self.assertRaisesRegex(ValueError, "needs padding"):
+                    tok(["a", "আমি ভালো আছি"], return_tensors="pt")
+
+                # Decode & decode_batch on PyTorch tensors
+                self.assertEqual(
+                    tok.decode_batch(got_pt["input_ids"], skip_special_tokens=True),
+                    [normalize(t) for t in texts],
+                )
+                self.assertEqual(
+                    tok.decode(got_pt["input_ids"][0], skip_special_tokens=True),
+                    normalize(texts[0]),
+                )
+                with self.assertRaises(TypeError):
+                    tok.decode(_FakeTensor(numpy.array([True, False])))
+                with self.assertRaises(TypeError):
+                    tok.decode(_FakeTensor(numpy.array([1.0, 2.0])))
+                with self.assertRaises(ValueError):
+                    tok.decode(_FakeTensor(numpy.array([-1, 5], dtype=numpy.int64)))
+        finally:
+            if saved is None:
+                del sys.modules["torch"]
+            else:
+                sys.modules["torch"] = saved
+
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "PyTorch is not installed")
+    def test_call_pytorch_real(self) -> None:
+        import torch
+
+        with Tokenizer.from_pretrained("bn-bpe-28k") as tok:
+            texts = ["আমি ভালো আছি", "hi"]
+            out = tok(
+                texts,
+                padding=True,
+                return_tensors="pt",
+                return_offsets_mapping=True,
+            )
+            self.assertEqual(out["input_ids"].dtype, torch.int64)
+            self.assertEqual(out["attention_mask"].dtype, torch.int64)
+            self.assertEqual(out["offset_mapping"].dtype, torch.int64)
+            self.assertEqual(
+                tok.decode_batch(out["input_ids"], skip_special_tokens=True),
+                [normalize(t) for t in texts],
+            )
+
+    @unittest.skipUnless(importlib.util.find_spec("numpy"), "NumPy is not installed")
+    def test_decode_numpy_and_buffer_fast_paths(self) -> None:
+        from array import array
+
+        import numpy
+
+        with Tokenizer.from_pretrained("bn-bpe-28k") as tok:
+            texts = ["আমি ভালো আছি।", "ami valo asi 🙂", "", "meetingটা"]
+            expected = [normalize(t) for t in texts]
+            batch_np = tok(texts, padding=True, return_tensors="np")["input_ids"]
+            self.assertEqual(
+                tok.decode_batch(batch_np, skip_special_tokens=True),
+                expected,
+            )
+            self.assertEqual(
+                tok.decode_batch(batch_np.astype(numpy.uint32), skip_special_tokens=True),
+                expected,
+            )
+            self.assertEqual(
+                tok.decode_batch(batch_np.astype(numpy.int32), skip_special_tokens=True),
+                expected,
+            )
+            # Non-contiguous & read-only views
+            rev = batch_np[::-1]
+            self.assertEqual(
+                tok.decode_batch(rev, skip_special_tokens=True),
+                list(reversed(expected)),
+            )
+            ro = batch_np.copy()
+            ro.flags.writeable = False
+            self.assertEqual(tok.decode_batch(ro, skip_special_tokens=True), expected)
+            self.assertEqual(tok.decode(ro[0], skip_special_tokens=True), expected[0])
+
+            # Single decode on various integer arrays & scalar types
+            ids0 = tok.encode(texts[0])
+            for arr_in in (
+                numpy.asarray(ids0, dtype=numpy.int64),
+                numpy.asarray(ids0, dtype=numpy.uint32),
+                numpy.asarray(ids0, dtype=numpy.int32),
+                numpy.asarray(ids0, dtype=numpy.uint64),
+                numpy.asarray(ids0, dtype=numpy.int64)[::1],
+                array("I", ids0),
+                array("q", ids0),
+                [numpy.int64(i) for i in ids0],
+                [numpy.uint32(i) for i in ids0],
+            ):
+                self.assertEqual(tok.decode(cast(Any, arr_in)), expected[0])
+
+            # Mixed list of 1D arrays and array("I")
+            rows_mixed = [
+                numpy.asarray(tok.encode(texts[0]), dtype=numpy.int64),
+                array("I", tok.encode(texts[1])),
+                tuple(tok.encode(texts[2])),
+                tok.encode(texts[3]),
+            ]
+            self.assertEqual(tok.decode_batch(cast(Any, rows_mixed)), expected)
+
+            # Empty 2D NumPy shapes
+            self.assertEqual(tok.decode_batch(numpy.empty((0, 5), dtype=numpy.int64)), [])
+            self.assertEqual(
+                tok.decode_batch(numpy.empty((3, 0), dtype=numpy.int64)), ["", "", ""]
+            )
+
+            # Strict error semantics: bool, float, str, bytes, negative, > uint32
+            for bad_1d in (
+                [True],
+                [False],
+                [-1, True],
+                [1.0],
+                ["1"],
+                "abc",
+                b"abc",
+                numpy.array([True, False]),
+                numpy.array([1.0, 2.0]),
+                numpy.array(["a"]),
+                numpy.array([[260]]),
+                array("d", [260.0]),
+            ):
+                with self.assertRaises(TypeError):
+                    tok.decode(cast(Any, bad_1d))
+            for bad_skip_1d in ([True], [False], [BOS_ID, True, EOS_ID]):
+                with self.assertRaises(TypeError):
+                    tok.decode(bad_skip_1d, skip_special_tokens=True)
+            for bad_batch in (
+                [[True]],
+                [[False]],
+                [[259], [True]],
+                [[True], [-1]],
+                [b"abc"],
+                numpy.array([[True]]),
+                numpy.array([[1.0]]),
+                numpy.array([260]),
+            ):
+                with self.assertRaises(TypeError):
+                    tok.decode_batch(cast(Any, bad_batch))
+            with self.assertRaises(TypeError):
+                tok.decode_batch([[False]], skip_special_tokens=True)
+            for overflow_1d in (
+                [-1],
+                [1 << 40],
+                numpy.array([-1], dtype=numpy.int64),
+                numpy.array([1 << 40], dtype=numpy.int64),
+                numpy.array([1 << 40], dtype=numpy.uint64),
+                array("q", [-1]),
+            ):
+                with self.assertRaises(ValueError):
+                    tok.decode(cast(Any, overflow_1d))
+            for overflow_2d in (
+                numpy.array([[260, -1]], dtype=numpy.int64),
+                numpy.array([[260, 1 << 40]], dtype=numpy.int64),
+            ):
+                with self.assertRaises(ValueError):
+                    tok.decode_batch(overflow_2d)
 
     def test_import_and_load_skip_slow_stdlib_modules(self) -> None:
         script = (
@@ -489,6 +809,37 @@ class TokenizerTests(unittest.TestCase):
             self.assertEqual(len(bounded_pair["input_ids"]), 12)
             self.assertEqual(bounded_pair["input_ids"][0], BOS_ID)
             self.assertEqual(bounded_pair["input_ids"][-1], EOS_ID)
+            # Tie-breaker: equal lengths with odd excess trim the first sequence by 1 more.
+            a_eq = tok.encode("আমি ভালো আছি")
+            b_eq = tok.encode("আমি ভালো আছি")
+            self.assertEqual(len(a_eq), len(b_eq))
+            if len(a_eq) >= 2:
+                odd_budget = 2 * len(a_eq) - 1
+                tie = tok(
+                    "আমি ভালো আছি",
+                    "আমি ভালো আছি",
+                    add_special_tokens=False,
+                    max_length=odd_budget,
+                    return_offsets_mapping=True,
+                )
+                self.assertEqual(tie["input_ids"], a_eq[: len(a_eq) - 1] + b_eq)
+                self.assertEqual(len(tie["offset_mapping"]), odd_budget)
+            # Multi-threaded pairs match single-threaded pairs identically.
+            pa = ["আমি ভালো আছি।", "hi", "", "বাংলা বলি " * 20] * 30
+            pb = ["ami valo asi", "bye", "ok", "bangla boli " * 20] * 30
+            for pad_mode, left in (
+                (False, "right"),
+                (True, "right"),
+                (True, "left"),
+                ("max_length", "left"),
+            ):
+                kw: dict[str, Any] = {
+                    "max_length": 24,
+                    "padding": pad_mode,
+                    "padding_side": left,
+                    "return_offsets_mapping": True,
+                }
+                self.assertEqual(tok(pa, pb, num_threads=1, **kw), tok(pa, pb, num_threads=4, **kw))
 
     def test_encode_one_caps_buffer_and_handles_nfc_expansion(self) -> None:
         with Tokenizer(self.path) as tok:
