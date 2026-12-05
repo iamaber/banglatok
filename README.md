@@ -175,7 +175,7 @@ On all 10 M5 cores, `bn-bpe-58k` encoded batches of 1,024 reviews at 235.3 MB/s 
 
 ### 2. Tokenizer operations and GPU transfer
 
-Tokenization runs on the CPU. The benchmark ran `bn-bpe-58k` on the same 10,000 BanglishRev reviews on a 10-core Apple M5 and an 8-vCPU Linux `x86_64` host with an NVIDIA L4. The Linux host used PyTorch `2.15.0+cu132` and CUDA 13.2. The table reports the median of 10 passes after three warmups. The end-to-end GPU row includes CPU tokenization with `return_tensors="np"`, transfer with `torch.from_numpy(...).to("cuda")` and a `torch.cuda.synchronize()` call.
+Tokenization runs on the CPU. The benchmark ran `bn-bpe-58k` on the same 10,000 BanglishRev reviews on a 10-core Apple M5 and a 12-vCPU Linux `x86_64` host with an NVIDIA L4. The Linux host used PyTorch `2.14.1+cu130` and CUDA `13.0`. The table reports the median of 10 passes after three warmups. The end-to-end GPU row includes CPU tokenization with `return_tensors="np"`, transfer with `torch.from_numpy(...).to("cuda")` and a `torch.cuda.synchronize()` call.
 
 <p align="center">
   <picture align="center">
@@ -185,26 +185,26 @@ Tokenization runs on the CPU. The benchmark ran `bn-bpe-58k` on the same 10,000 
   </picture>
 </p>
 
-| Workload | Apple M5 (`arm64`, 10 cores) | Linux `x86_64` (8 vCPU) + `NVIDIA L4` |
+| Workload | Apple M5 (`arm64`, 10 cores) | Linux `x86_64` (12 vCPU) + `NVIDIA L4` |
 |---|---:|---:|
-| `encode(text)` (1T) | 118.1 MB/s (16.0M tok/s) | 25.8 MB/s (3.5M tok/s) |
-| `encode_batch(..., batch=64, num_threads=1)` | 141.2 MB/s (19.1M tok/s) | 37.0 MB/s (5.0M tok/s) |
-| `encode_batch(..., batch=1024, all threads)` | 244.7 MB/s (33.1M tok/s) | 62.5 MB/s (8.5M tok/s) |
-| `decode_batch(..., batch=64, num_threads=1)` | 131.6 MB/s (17.8M tok/s) | 32.6 MB/s (4.4M tok/s) |
-| `decode_batch(..., batch=1024, all threads)` | 164.1 MB/s (22.2M tok/s) | 38.0 MB/s (5.1M tok/s) |
-| `count_tokens_batch(..., batch=1024, all threads)` | 468.8 MB/s (63.3M tok/s) | 126.0 MB/s (17.0M tok/s) |
-| `tok(long_docs, max_length=64, num_threads=1)` vs full encode | **1,248.1** vs 116.5 MB/s (10.7×) | **343.1** vs 27.9 MB/s (12.3×) |
-| `tok(batch=1024, max_length=512, return_tensors="np")` (CPU) | 333.1 MB/s (50.1M tok/s) | 68.6 MB/s (10.3M tok/s) |
-| GPU H2D transfer only, batch 1,024 (`.to("cuda")` + sync) | — | 194.1 MB/s (29.2M tok/s) |
-| End-to-end CPU `return_tensors="np"` + `.to("cuda")` (`NVIDIA L4`) | — | 33.8 MB/s (5.1M tok/s) |
+| `encode(text)` (1T) | 115.8 MB/s (15.3M tok/s) | 28.3 MB/s (3.7M tok/s) |
+| `encode_batch(..., batch=64, num_threads=1)` | 146.1 MB/s (19.3M tok/s) | 36.8 MB/s (4.9M tok/s) |
+| `encode_batch(..., batch=1024, all threads)` | 305.5 MB/s (40.4M tok/s) | 83.4 MB/s (11.0M tok/s) |
+| `decode_batch(..., batch=64, num_threads=1)` | 382.8 MB/s (50.6M tok/s) | 106.5 MB/s (14.1M tok/s) |
+| `decode_batch(..., batch=1024, all threads)` | 454.3 MB/s (60.0M tok/s) | 130.6 MB/s (17.3M tok/s) |
+| `count_tokens_batch(..., batch=1024, all threads)` | 695.1 MB/s (91.8M tok/s) | 221.2 MB/s (29.2M tok/s) |
+| `tok(long_docs, max_length=64, num_threads=1)` vs full encode | **4,091.3** vs 127.7 MB/s (32.0×) | **853.1** vs 32.7 MB/s (26.1×) |
+| `tok(batch=1024, max_length=512, return_tensors="np")` (CPU) | 453.3 MB/s (66.9M tok/s) | 54.8 MB/s (8.1M tok/s) |
+| GPU H2D transfer only, batch 1,024 (`.to("cuda")` + sync) | — | 150.1 MB/s (22.1M tok/s) |
+| End-to-end CPU `return_tensors="np"` + `.to("cuda")` (`NVIDIA L4`) | — | 54.4 MB/s (8.0M tok/s) |
 
-On the NVIDIA L4 host, CPU tokenization with NumPy output reached 68.6 MB/s. The isolated host-to-device copy reached 194.1 MB/s. Together, tokenization, PyTorch tensor creation and GPU transfer ran at 33.8 MB/s. The [full report](https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md) includes `bn-bpe-28k` results and variation between passes.
+On the NVIDIA L4 host, CPU tokenization with NumPy output reached 54.8 MB/s. The isolated host-to-device copy reached 150.1 MB/s. Together, tokenization, PyTorch tensor creation and GPU transfer ran at 54.4 MB/s. The [full report](https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md) includes `bn-bpe-28k` results and single-thread `decode(ids)` throughput.
 
 ### How to read these benchmarks
 
 - `bn-bpe-58k` emits 5.0% fewer tokens than SentencePiece Unigram at the same vocabulary size. `bn-bpe-28k` emits 4.6% fewer. The SentencePiece baselines train on the original corpus only, so the comparison includes differences in both training data and tokenizer design. The native Go implementation runs 1.8 to 2.2 times as fast on one thread.
 - On Bengali-script reviews, `bn-bpe-58k` emits 1.338 tokens per word and BanglaBERT emits 1.343. BanglaBERT reproduces 51.1% of normalized inputs overall. Sagorsarker's Bangla-BERT lowercases Latin text and reproduces 0.3%. `bn-bpe-58k` uses the fewest tokens per word among the lossless tokenizers in each script bucket.
-- The operations and GPU table uses banglatok `0.5.0`. The cross-tokenizer tables and charts use `0.6.0`.
+- Both benchmark tables and charts reflect `bn-bpe-58k` / `bn-bpe-28k` v3 models (with operations and GPU transfer measured on this branch).
 - Shorter sequences reduce computation and let more text fit within the same token limit. They do not establish better task accuracy.
 - Use the [benchmark report template](https://github.com/iamaber/banglatok/issues/new?template=benchmark_report.yml) to submit measurements from other CPUs or GPUs.
 

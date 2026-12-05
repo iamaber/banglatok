@@ -92,54 +92,54 @@ An earlier run on the same reviews measured 239 MB/s for `bn-bpe-58k` and 224 MB
 
 ## Operations and GPU input pipeline (`arm64` vs `x86_64` + `NVIDIA L4`)
 
-Raw measurements are in [results/operations-comparison.json](results/operations-comparison.json), and [plot_operations.py](plot_operations.py) renders the summary chart. To measure decode throughput, zero-allocation token counting, bounded prefix encoding (`max_length`), NumPy tensor output, and end-to-end GPU feeding, both bundled models ran across the same 10,000 BanglishRev reviews (`1,297,966` UTF-8 bytes, ordered SHA-256 `24267460…`, `175,393` `bn-bpe-58k` tokens, `200,316` `bn-bpe-28k` tokens) using 3 warmup passes and median of 10 timed passes on two hosts:
+Raw measurements are in [results/operations-comparison.json](results/operations-comparison.json), and [plot_operations.py](plot_operations.py) renders the summary chart. To measure decode throughput, zero-allocation token counting, bounded prefix encoding (`max_length`), NumPy tensor output, and end-to-end GPU feeding, both bundled models ran across the same 10,000 BanglishRev reviews (`1,297,966` UTF-8 bytes, ordered SHA-256 `24267460…`, `171,483` `bn-bpe-58k` tokens, `191,752` `bn-bpe-28k` tokens) using 3 warmup passes and median of 10 timed passes on two hosts:
 
 - **ARM host:** Apple M5 (`arm64`, 10 cores), macOS 27, Python 3.12.13.
-- **x86_64 + GPU host:** Linux `x86_64` container (8 vCPU, `gVisor` sandbox kernel `Linux-4.19.0-gvisor`), Python 3.12.10, **NVIDIA L4**, PyTorch `2.15.0+cu132`, CUDA `13.2`.
+- **x86_64 + GPU host:** Linux `x86_64` container (12 vCPU, `Linux-6.6.159+`), Python 3.13.16, **NVIDIA L4**, PyTorch `2.14.1+cu130`, CUDA `13.0`.
 
 Tokenization in `banglatok` runs on the host CPU. The `long_docs` test joins consecutive blocks of 100 reviews into 100 long documents (`1,307,866` UTF-8 bytes) and compares a full `encode_batch(..., num_threads=1)` pass against `tok(long_docs, max_length=64, padding=True, num_threads=1)`. GPU rows use `tok(..., max_length=512, padding=True, return_tensors="np")` followed by `torch.from_numpy(...).to("cuda")` for both `input_ids` and `attention_mask` plus `torch.cuda.synchronize()`.
 
 ### `bn-bpe-58k`
 
-| Operation | Apple M5 (`arm64`, 10T) | Linux `x86_64` (8 vCPU) + `NVIDIA L4` |
+| Operation | Apple M5 (`arm64`, 10T) | Linux `x86_64` (12 vCPU) + `NVIDIA L4` |
 |---|---:|---:|
-| `encode(text)` (1T) | 118.1 MB/s (16.0M tok/s) | 25.8 MB/s (3.5M tok/s) |
-| `encode_batch` 64 (1T) | 141.2 MB/s (19.1M tok/s) | 37.0 MB/s (5.0M tok/s) |
-| `encode_batch` 1,024 (all threads) | 244.7 MB/s (33.1M tok/s) | 62.5 MB/s (8.5M tok/s) |
-| `decode(ids)` (1T) | 63.4 MB/s (8.6M tok/s) | 12.1 MB/s (1.6M tok/s) |
-| `decode_batch` 64 (1T) | 131.6 MB/s (17.8M tok/s) | 32.6 MB/s (4.4M tok/s) |
-| `decode_batch` 1,024 (all threads) | 164.1 MB/s (22.2M tok/s) | 38.0 MB/s (5.1M tok/s) |
-| `count_tokens(text)` (1T) | 145.2 MB/s (19.6M tok/s) | 33.8 MB/s (4.6M tok/s) |
-| `count_tokens_batch` 1,024 (all threads) | 468.8 MB/s (63.3M tok/s) | 126.0 MB/s (17.0M tok/s) |
-| `long_docs` full `encode_batch` (1T) | 116.5 MB/s (15.6M tok/s) | 27.9 MB/s (3.7M tok/s) |
-| `long_docs` `max_length=64` (1T) | 1,248.1 MB/s (10.7× faster) | 343.1 MB/s (12.3× faster) |
-| `tok(..., return_tensors="np")` batch 64 (1T) | 153.1 MB/s (23.0M tok/s) | 31.2 MB/s (4.7M tok/s) |
-| `tok(..., return_tensors="np")` batch 1,024 (all threads) | 333.1 MB/s (50.1M tok/s) | 68.6 MB/s (10.3M tok/s) |
-| GPU H2D transfer only, batch 1,024 (`.to("cuda")` + sync) | — | 194.1 MB/s (29.2M tok/s) |
-| CPU `return_tensors="np"` + `.to("cuda")`, batch 64 (1T) | — | 20.3 MB/s (3.1M tok/s) |
-| CPU `return_tensors="np"` + `.to("cuda")`, batch 1,024 (8T) | — | 33.8 MB/s (5.1M tok/s) |
+| `encode(text)` (1T) | 115.8 MB/s (15.3M tok/s) | 28.3 MB/s (3.7M tok/s) |
+| `encode_batch` 64 (1T) | 146.1 MB/s (19.3M tok/s) | 36.8 MB/s (4.9M tok/s) |
+| `encode_batch` 1,024 (all threads) | 305.5 MB/s (40.4M tok/s) | 83.4 MB/s (11.0M tok/s) |
+| `decode(ids)` (1T) | 206.1 MB/s (27.2M tok/s) | 48.1 MB/s (6.4M tok/s) |
+| `decode_batch` 64 (1T) | 382.8 MB/s (50.6M tok/s) | 106.5 MB/s (14.1M tok/s) |
+| `decode_batch` 1,024 (all threads) | 454.3 MB/s (60.0M tok/s) | 130.6 MB/s (17.3M tok/s) |
+| `count_tokens(text)` (1T) | 166.7 MB/s (22.0M tok/s) | 40.8 MB/s (5.4M tok/s) |
+| `count_tokens_batch` 1,024 (all threads) | 695.1 MB/s (91.8M tok/s) | 221.2 MB/s (29.2M tok/s) |
+| `long_docs` full `encode_batch` (1T) | 127.7 MB/s (16.7M tok/s) | 32.7 MB/s (4.3M tok/s) |
+| `long_docs` `max_length=64` (1T) | 4,091.3 MB/s (32.0× faster) | 853.1 MB/s (26.1× faster) |
+| `tok(..., return_tensors="np")` batch 64 (1T) | 175.0 MB/s (25.8M tok/s) | 30.2 MB/s (4.5M tok/s) |
+| `tok(..., return_tensors="np")` batch 1,024 (all threads) | 453.3 MB/s (66.9M tok/s) | 54.8 MB/s (8.1M tok/s) |
+| GPU H2D transfer only, batch 1,024 (`.to("cuda")` + sync) | — | 150.1 MB/s (22.1M tok/s) |
+| CPU `return_tensors="np"` + `.to("cuda")`, batch 64 (1T) | — | 22.6 MB/s (3.3M tok/s) |
+| CPU `return_tensors="np"` + `.to("cuda")`, batch 1,024 (12T) | — | 54.4 MB/s (8.0M tok/s) |
 
 ### `bn-bpe-28k`
 
-| Operation | Apple M5 (`arm64`, 10T) | Linux `x86_64` (8 vCPU) + `NVIDIA L4` |
+| Operation | Apple M5 (`arm64`, 10T) | Linux `x86_64` (12 vCPU) + `NVIDIA L4` |
 |---|---:|---:|
-| `encode(text)` (1T) | 114.8 MB/s (17.7M tok/s) | 25.2 MB/s (3.9M tok/s) |
-| `encode_batch` 64 (1T) | 140.0 MB/s (21.6M tok/s) | 33.4 MB/s (5.2M tok/s) |
-| `encode_batch` 1,024 (all threads) | 238.8 MB/s (36.9M tok/s) | 57.1 MB/s (8.8M tok/s) |
-| `decode(ids)` (1T) | 60.8 MB/s (9.4M tok/s) | 11.7 MB/s (1.8M tok/s) |
-| `decode_batch` 64 (1T) | 122.3 MB/s (18.9M tok/s) | 30.1 MB/s (4.7M tok/s) |
-| `decode_batch` 1,024 (all threads) | 152.3 MB/s (23.5M tok/s) | 33.4 MB/s (5.2M tok/s) |
-| `count_tokens(text)` (1T) | 144.0 MB/s (22.2M tok/s) | 34.0 MB/s (5.2M tok/s) |
-| `count_tokens_batch` 1,024 (all threads) | 464.6 MB/s (71.7M tok/s) | 128.1 MB/s (19.8M tok/s) |
-| `long_docs` full `encode_batch` (1T) | 112.9 MB/s (17.3M tok/s) | 29.2 MB/s (4.5M tok/s) |
-| `long_docs` `max_length=64` (1T) | 1,278.5 MB/s (11.3× faster) | 351.4 MB/s (12.0× faster) |
-| `tok(..., return_tensors="np")` batch 64 (1T) | 148.8 MB/s (25.3M tok/s) | 30.9 MB/s (5.2M tok/s) |
-| `tok(..., return_tensors="np")` batch 1,024 (all threads) | 327.5 MB/s (55.6M tok/s) | 45.4 MB/s (7.7M tok/s) |
-| GPU H2D transfer only, batch 1,024 (`.to("cuda")` + sync) | — | 187.3 MB/s (31.8M tok/s) |
-| CPU `return_tensors="np"` + `.to("cuda")`, batch 64 (1T) | — | 19.8 MB/s (3.4M tok/s) |
-| CPU `return_tensors="np"` + `.to("cuda")`, batch 1,024 (8T) | — | 48.3 MB/s (8.2M tok/s) |
+| `encode(text)` (1T) | 118.7 MB/s (17.5M tok/s) | 28.9 MB/s (4.3M tok/s) |
+| `encode_batch` 64 (1T) | 148.4 MB/s (21.9M tok/s) | 38.2 MB/s (5.7M tok/s) |
+| `encode_batch` 1,024 (all threads) | 310.5 MB/s (45.9M tok/s) | 90.0 MB/s (13.3M tok/s) |
+| `decode(ids)` (1T) | 207.1 MB/s (30.6M tok/s) | 48.0 MB/s (7.1M tok/s) |
+| `decode_batch` 64 (1T) | 366.4 MB/s (54.1M tok/s) | 103.0 MB/s (15.2M tok/s) |
+| `decode_batch` 1,024 (all threads) | 465.9 MB/s (68.8M tok/s) | 130.7 MB/s (19.3M tok/s) |
+| `count_tokens(text)` (1T) | 163.6 MB/s (24.2M tok/s) | 40.8 MB/s (6.0M tok/s) |
+| `count_tokens_batch` 1,024 (all threads) | 692.8 MB/s (102.3M tok/s) | 230.1 MB/s (34.0M tok/s) |
+| `long_docs` full `encode_batch` (1T) | 117.2 MB/s (17.2M tok/s) | 32.8 MB/s (4.8M tok/s) |
+| `long_docs` `max_length=64` (1T) | 4,163.5 MB/s (35.5× faster) | 889.9 MB/s (27.2× faster) |
+| `tok(..., return_tensors="np")` batch 64 (1T) | 168.9 MB/s (27.6M tok/s) | 34.4 MB/s (5.6M tok/s) |
+| `tok(..., return_tensors="np")` batch 1,024 (all threads) | 435.6 MB/s (71.1M tok/s) | 82.5 MB/s (13.5M tok/s) |
+| GPU H2D transfer only, batch 1,024 (`.to("cuda")` + sync) | — | 138.8 MB/s (22.6M tok/s) |
+| CPU `return_tensors="np"` + `.to("cuda")`, batch 64 (1T) | — | 22.2 MB/s (3.6M tok/s) |
+| CPU `return_tensors="np"` + `.to("cuda")`, batch 1,024 (12T) | — | 60.4 MB/s (9.9M tok/s) |
 
-On the virtualized Linux host, `bn-bpe-28k` measured 48.3 MB/s for tokenization and GPU transfer versus 45.4 MB/s for tokenization with NumPy output alone, or 26.9 ms versus 28.6 ms for 10,000 texts. The difference falls within the roughly 6% variation between passes on that host. On the M5, NumPy output avoids building a separate Python list for each sequence and runs about 36 to 37% faster than `encode_batch` for batches of 1,024.
+On the Apple M5, `return_tensors="np"` avoids building a Python list per sequence and runs about 40–48% faster than `encode_batch` for batches of 1,024 (453.3 vs 305.5 MB/s for `bn-bpe-58k`). On the 12-vCPU Colab L4 host, CPU tokenization + GPU transfer (`batch=1,024`) tracks the host tokenization rate closely (54.4 MB/s vs 54.8 MB/s for `bn-bpe-58k`, and 60.4 MB/s vs 82.5 MB/s for `bn-bpe-28k`), while isolated H2D transfer reaches 138.8–150.1 MB/s.
 
 ## Method
 

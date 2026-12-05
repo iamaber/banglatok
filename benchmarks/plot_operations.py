@@ -62,6 +62,8 @@ def chart(data: dict[str, object], theme: str = "light") -> str:
     colors = THEMES[theme]
     hosts = data["hosts"]
     assert isinstance(hosts, dict)
+    arm_env = hosts["apple_m5_arm64"]["environment"]
+    x86_env = hosts["linux_x86_64_l4"]["environment"]
     arm_m = hosts["apple_m5_arm64"]["models"]["bn-bpe-58k"]
     x86_m = hosts["linux_x86_64_l4"]["models"]["bn-bpe-58k"]
 
@@ -85,9 +87,11 @@ def chart(data: dict[str, object], theme: str = "light") -> str:
     ]
 
     # Top-right legend
+    arm_cores = int(arm_env["cpu_count"])
+    x86_cores = int(x86_env["cpu_count"])
     legend = [
-        (526, "arm", "Apple M5 (arm64, 10T)"),
-        (696, "x86", "Linux x86_64 (8 vCPU)"),
+        (514, "arm", f"Apple M5 (arm64, {arm_cores}T)"),
+        (686, "x86", f"Linux x86_64 ({x86_cores} vCPU)"),
         (856, "gpu", "NVIDIA L4"),
     ]
     for lx, cls, label in legend:
@@ -101,7 +105,9 @@ def chart(data: dict[str, object], theme: str = "light") -> str:
 
     # Left panel: core operations paired bars
     parts.append('<text class="title" x="24" y="72">Core operations (MB/s)</text>')
-    lx_label, lx_bar, l_max_w, l_scale = 160, 170, 210, 500.0
+    lx_label, lx_bar, l_max_w = 160, 170, 210
+    l_peak = max(max(float(arm_m[k]["MB_per_s"]), float(x86_m[k]["MB_per_s"])) for _, k in LEFT_OPS)
+    l_scale = max(500.0, ((int(l_peak) + 99) // 100) * 100.0)
     for i, (label, key) in enumerate(LEFT_OPS):
         y = 92 + i * 50
         arm_v = float(arm_m[key]["MB_per_s"])
@@ -120,10 +126,10 @@ def chart(data: dict[str, object], theme: str = "light") -> str:
 
     # Right panel top: NVIDIA L4 GPU feeding (batch 1,024)
     parts.append('<text class="title" x="492" y="72">NVIDIA L4 GPU pipeline (batch 1,024)</text>')
-    rx_label, rx_bar, r_max_w, r_scale = 636, 646, 165, 200.0
+    rx_label, rx_bar, r_max_w = 636, 646, 165
     gpu_rows = [
         (
-            "CPU NumPy (8T)",
+            f"CPU NumPy ({x86_cores}T)",
             float(x86_m["call_np_batch_1024_all"]["MB_per_s"]),
             float(x86_m["call_np_batch_1024_all"]["tokens_per_s"]) / 1e6,
             "x86",
@@ -141,6 +147,7 @@ def chart(data: dict[str, object], theme: str = "light") -> str:
             "gpu",
         ),
     ]
+    r_scale = max(200.0, ((int(max(row[1] for row in gpu_rows)) + 49) // 50) * 50.0)
     for i, (label, mb_s, mtok_s, cls) in enumerate(gpu_rows):
         y = 90 + i * 27
         w = r_max_w * mb_s / r_scale
@@ -155,7 +162,11 @@ def chart(data: dict[str, object], theme: str = "light") -> str:
     parts.append(
         '<text class="title" x="492" y="198">Bounded max_length=64 on long docs (1T)</text>'
     )
-    b_scale = 1350.0
+    b_peak = max(
+        float(arm_m["long_docs_max_length_64_1t"]["MB_per_s"]),
+        float(x86_m["long_docs_max_length_64_1t"]["MB_per_s"]),
+    )
+    b_scale = max(1350.0, ((int(b_peak) + 499) // 500) * 500.0)
     bounded_rows = [
         ("Apple M5 (1T)", arm_m, "arm"),
         ("Linux x86_64 (1T)", x86_m, "x86"),
@@ -180,11 +191,14 @@ def chart(data: dict[str, object], theme: str = "light") -> str:
         )
 
     # Footer
+    torch_v = str(x86_env.get("torch_version", "2.14")).split("+")[0]
+    cuda_v = str(x86_env.get("cuda_version", "13.0"))
     parts.append(
         f'<text class="note" x="24" y="{HEIGHT - 16}">'
         f"{int(data['records']):,} unseen BanglishRev reviews ({data['warmup']} warmups, "
         f"median of {data['repeats']} passes). Tokenization runs on CPU; "
-        "L4 rows use PyTorch 2.15 + CUDA 13.2. Source: benchmarks/POPULAR_COMPARISON.md</text>"
+        f"L4 rows use PyTorch {escape(torch_v)} + CUDA {escape(cuda_v)}. "
+        "Source: benchmarks/POPULAR_COMPARISON.md</text>"
     )
     parts.append("</svg>")
     return "\n".join(parts) + "\n"
