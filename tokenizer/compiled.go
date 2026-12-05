@@ -10,6 +10,7 @@ import (
 	"math"
 	"os"
 	"strings"
+	"unsafe"
 
 	"github.com/iamaber/banglatok/internal/atomicfile"
 )
@@ -130,11 +131,16 @@ func (r *compiledReader) str() string {
 }
 
 func (r *compiledReader) u32s() []uint32 {
-	out := make([]uint32, r.count(4))
-	for i := range out {
-		out[i] = load32(r.data[4*i:])
+	n := r.count(4)
+	if n == 0 {
+		return nil
 	}
-	r.data = r.data[4*len(out):]
+	out := make([]uint32, n)
+	data := r.data[:4*n]
+	for i := range out {
+		out[i] = load32(data[4*i:])
+	}
+	r.data = r.data[4*n:]
 	return out
 }
 
@@ -154,10 +160,14 @@ func loadCompiledFile(path string) (*Tokenizer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseCompiledStandalone(b)
+	return parseCompiledStandaloneOwned(b, true)
 }
 
 func parseCompiledStandalone(b []byte) (*Tokenizer, error) {
+	return parseCompiledStandaloneOwned(b, false)
+}
+
+func parseCompiledStandaloneOwned(b []byte, owned bool) (*Tokenizer, error) {
 	if len(b) < compiledHeader || string(b[:len(compiledMagic)]) != compiledMagic ||
 		binary.LittleEndian.Uint32(b[len(compiledMagic):]) != compiledVersion {
 		return nil, fmt.Errorf("unsupported compiled model")
@@ -168,7 +178,7 @@ func parseCompiledStandalone(b []byte) (*Tokenizer, error) {
 		sum := sha256.Sum256(payload)
 		payloadOK <- bytes.Equal(sums[sha256.Size:], sum[:])
 	}()
-	t, err := decodeCompiled(payload)
+	t, err := decodeCompiled(payload, owned)
 	if !<-payloadOK {
 		return nil, fmt.Errorf("corrupt compiled model")
 	}
@@ -185,10 +195,14 @@ func loadSidecar(path string) (*Tokenizer, error) {
 		return nil, err
 	}
 	defer f.Close()
-	return parseCompiled(b, bufio.NewReaderSize(f, 256<<10))
+	return parseCompiledOwned(b, bufio.NewReaderSize(f, 256<<10), true)
 }
 
 func parseCompiled(b []byte, source io.Reader) (*Tokenizer, error) {
+	return parseCompiledOwned(b, source, false)
+}
+
+func parseCompiledOwned(b []byte, source io.Reader, owned bool) (*Tokenizer, error) {
 	if len(b) < compiledHeader || string(b[:len(compiledMagic)]) != compiledMagic ||
 		binary.LittleEndian.Uint32(b[len(compiledMagic):]) != compiledVersion {
 		return nil, fmt.Errorf("unsupported compiled model")
@@ -204,7 +218,7 @@ func parseCompiled(b []byte, source io.Reader) (*Tokenizer, error) {
 		sum := sha256.Sum256(payload)
 		payloadOK <- bytes.Equal(sums[sha256.Size:], sum[:])
 	}()
-	t, err := decodeCompiled(payload)
+	t, err := decodeCompiled(payload, owned)
 	sourceMatches, payloadMatches := <-sourceOK, <-payloadOK
 	if !sourceMatches || !payloadMatches {
 		return nil, fmt.Errorf("stale or corrupt compiled model")
@@ -212,8 +226,16 @@ func parseCompiled(b []byte, source io.Reader) (*Tokenizer, error) {
 	return t, err
 }
 
-func decodeCompiled(payload []byte) (*Tokenizer, error) {
-	r := &compiledReader{data: string(payload)}
+func decodeCompiled(payload []byte, owned bool) (*Tokenizer, error) {
+	var data string
+	if owned {
+		// Safe: payload comes from an exclusively owned os.ReadFile buffer that
+		// is never mutated or returned to callers.
+		data = unsafe.String(unsafe.SliceData(payload), len(payload))
+	} else {
+		data = string(payload)
+	}
+	r := &compiledReader{data: data}
 	m := Model{Version: int(r.u32()), Algorithm: r.str(), Normalization: r.str()}
 	m.Pieces = make([]Piece, r.count(12))
 	for i := range m.Pieces {
@@ -275,13 +297,13 @@ func decodeCompiled(payload []byte) (*Tokenizer, error) {
 	// case the payload came from a build whose segmentation differs.
 	start := uint32(0)
 	step := max(1, len(words)/256)
+	var got []int
 	for i := range words {
 		if i%step == 0 {
-			var got []int
 			if m.Version == 3 {
-				got = t.appendBPEChunk(nil, words[i])
+				got = t.appendBPEChunk(got[:0], words[i])
 			} else {
-				got = t.Encode(words[i])
+				got = t.AppendEncode(got[:0], words[i])
 			}
 			want := ids[start:ends[i]]
 			if len(got) != len(want) {
@@ -295,7 +317,6 @@ func decodeCompiled(payload []byte) (*Tokenizer, error) {
 		}
 		start = ends[i]
 	}
-	cache.fuse(t.spaceFusion)
 	t.cache = cache
 	return t, nil
 }
@@ -305,8 +326,8 @@ func checkCompiledCache(words []string, ids, ends []uint32, limit uint32) error 
 		return fmt.Errorf("malformed compiled cache")
 	}
 	start := uint32(0)
-	for _, end := range ends {
-		if end <= start || end > uint32(len(ids)) {
+	for i, end := range ends {
+		if end <= start || end > uint32(len(ids)) || end-start > uint32(len(words[i])) {
 			return fmt.Errorf("malformed compiled cache")
 		}
 		start = end

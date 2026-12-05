@@ -28,14 +28,13 @@ const (
 
 func classifyRune(r rune) runeClass {
 	if r < utf8.RuneSelf {
-		switch {
-		case (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z'):
+		if uint32(r|0x20)-'a' < 26 {
 			return clsLatin
-		case r >= '0' && r <= '9':
-			return clsDigitASCII
-		default:
-			return clsOther
 		}
+		if uint32(r-'0') < 10 {
+			return clsDigitASCII
+		}
+		return clsOther
 	}
 	switch {
 	case r >= 0x09E6 && r <= 0x09EF:
@@ -64,7 +63,11 @@ func isEnglishContraction(s string) int {
 			if len(s) == 3 {
 				return 3
 			}
-			if r, _ := utf8.DecodeRuneInString(s[3:]); classifyRune(r) != clsLatin {
+			if b := s[3]; b < utf8.RuneSelf {
+				if (b|0x20)-'a' >= 26 {
+					return 3
+				}
+			} else if r, _ := utf8.DecodeRuneInString(s[3:]); classifyRune(r) != clsLatin {
 				return 3
 			}
 		}
@@ -73,7 +76,11 @@ func isEnglishContraction(s string) int {
 		if len(s) == 2 {
 			return 2
 		}
-		if r, _ := utf8.DecodeRuneInString(s[2:]); classifyRune(r) != clsLatin {
+		if b := s[2]; b < utf8.RuneSelf {
+			if (b|0x20)-'a' >= 26 {
+				return 2
+			}
+		} else if r, _ := utf8.DecodeRuneInString(s[2:]); classifyRune(r) != clsLatin {
 			return 2
 		}
 	}
@@ -106,11 +113,11 @@ func PreTokenize(mode, norm string, emit func(hasSpace bool, token string)) {
 		}
 		start := i
 		if b < utf8.RuneSelf {
-			if (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') {
+			if (b|0x20)-'a' < 26 {
 				i++
 				for i < n {
 					c := norm[i]
-					if (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') {
+					if (c|0x20)-'a' < 26 {
 						i++
 						continue
 					}
@@ -127,10 +134,10 @@ func PreTokenize(mode, norm string, emit func(hasSpace bool, token string)) {
 				hasSpace = false
 				continue
 			}
-			if b >= '0' && b <= '9' {
+			if b-'0' < 10 {
 				i++
 				for digits := 1; i < n && digits < 3; digits++ {
-					if c := norm[i]; c >= '0' && c <= '9' {
+					if norm[i]-'0' < 10 {
 						i++
 					} else {
 						break
@@ -154,10 +161,10 @@ func PreTokenize(mode, norm string, emit func(hasSpace bool, token string)) {
 		}
 		// Fast path: Bengali block (U+0980..U+09FF is 0xE0 0xA6/0xA7 0x80..0xBF).
 		if b == 0xE0 && i+2 < n && (norm[i+1] == 0xA6 || norm[i+1] == 0xA7) {
-			if norm[i+1] == 0xA7 && norm[i+2] >= 0xA6 && norm[i+2] <= 0xAF {
+			if norm[i+1] == 0xA7 && norm[i+2]-0xA6 <= 9 {
 				i += 3
 				for digits := 1; i+2 < n && digits < 3; digits++ {
-					if norm[i] == 0xE0 && norm[i+1] == 0xA7 && norm[i+2] >= 0xA6 && norm[i+2] <= 0xAF {
+					if norm[i] == 0xE0 && norm[i+1] == 0xA7 && norm[i+2]-0xA6 <= 9 {
 						i += 3
 					} else {
 						break
@@ -170,9 +177,13 @@ func PreTokenize(mode, norm string, emit func(hasSpace bool, token string)) {
 			i += 3
 			for i+2 < n {
 				c0 := norm[i]
-				if c0 == 0xE0 && (norm[i+1] == 0xA6 || (norm[i+1] == 0xA7 && !(norm[i+2] >= 0xA6 && norm[i+2] <= 0xAF))) {
-					i += 3
-					continue
+				if c0 == 0xE0 {
+					c1 := norm[i+1]
+					if c1 == 0xA6 || (c1 == 0xA7 && norm[i+2]-0xA6 > 9) {
+						i += 3
+						continue
+					}
+					break
 				}
 				if c0 == 0xE2 && norm[i+1] == 0x80 && (norm[i+2] == 0x8C || norm[i+2] == 0x8D) {
 					i += 3

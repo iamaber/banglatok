@@ -189,6 +189,46 @@ func alreadyNormalized(s string) bool {
 	return previous != ' '
 }
 
+// alreadyNormalizedNoSpace proves that s contains no spaces and Normalize(s) == s.
+func alreadyNormalizedNoSpace(s string) bool {
+	if len(s) == 0 {
+		return false
+	}
+	previous, previousFlags := rune(-1), uint8(nfcBoundaryAfter)
+	nonBoundary := 0
+	for i := 0; i < len(s); {
+		r, width := rune(s[i]), 1
+		if r >= utf8.RuneSelf {
+			if bengali, ok := decodeThreeBytes(s[i:]); ok {
+				r, width = bengali, 3
+			} else {
+				r, width = utf8.DecodeRuneInString(s[i:])
+			}
+		} else if r == ' ' {
+			return false
+		}
+		i += width
+		flags := nfcFlags(r)
+		if flags == 0 {
+			return false
+		}
+		if previousFlags&nfcBoundaryAfter == 0 && flags&nfcBoundaryBefore == 0 &&
+			(flags&nfcStarterMaybe == 0 || composes(previous, r)) {
+			return false
+		}
+		if flags&nfcBoundaryBefore != 0 {
+			nonBoundary = 0
+		} else {
+			nonBoundary++
+			if nonBoundary >= 30 {
+				return false
+			}
+		}
+		previous, previousFlags = r, flags
+	}
+	return true
+}
+
 // decodeThreeBytes decodes a valid three-byte UTF-8 rune, such as Bengali,
 // at the start of s; it reports false for anything else.
 func decodeThreeBytes(s string) (rune, bool) {

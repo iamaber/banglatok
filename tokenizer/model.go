@@ -44,7 +44,7 @@ type Tokenizer struct {
 	trie            []node
 	mergeRanks      mergeTable
 	stage2Ranks     mergeTable
-	stage2HasLeft   []bool
+	stage2Flags     []uint8
 	characters      map[rune]int
 	denseCharacters []int32
 	cache           *wordCache
@@ -84,7 +84,10 @@ func newOwned(m Model) (*Tokenizer, error) {
 			return nil, fmt.Errorf("invalid cache word")
 		}
 	}
-	t := &Tokenizer{model: m, trie: []node{{id: -1}}}
+	t := &Tokenizer{model: m}
+	if m.Algorithm != "bpe" {
+		t.trie = []node{{id: -1}}
+	}
 	if len(m.SpaceFusion) > 0 {
 		base := PieceOffset + len(m.Pieces)
 		t.spaceFusion = make([]int, base)
@@ -183,7 +186,6 @@ func loadJSON(source []byte) (*Tokenizer, []uint32, []uint32, error) {
 		ends[i] = uint32(len(ids))
 	}
 	t.cache = newWordCache(words, ids, ends)
-	t.cache.fuse(t.spaceFusion)
 	return t, ids, ends, nil
 }
 
@@ -191,17 +193,17 @@ func validCacheChunk(version int, word string) bool {
 	if word == "" || len(word) > 1024 {
 		return false
 	}
-	if version == 3 {
-		rest := word
-		if rest[0] == ' ' {
-			rest = rest[1:]
-		}
-		if rest == "" || strings.Contains(rest, " ") {
+	rest := word
+	if version == 3 && rest[0] == ' ' {
+		rest = rest[1:]
+		if rest == "" {
 			return false
 		}
-		return rest == Normalize(rest)
 	}
-	return !strings.Contains(word, " ") && word == Normalize(word)
+	if alreadyNormalizedNoSpace(rest) {
+		return true
+	}
+	return !strings.Contains(rest, " ") && rest == Normalize(rest)
 }
 
 // cacheWords lists vocabulary strings and optional training words, never
@@ -240,6 +242,9 @@ func (t *Tokenizer) AppendEncode(dst []int, text string) []int {
 		dst = make([]int, 0, len(text)/4+8)
 	}
 	if t.model.Version == 3 {
+		if ids, ok := t.appendV3IfNormalized(dst, text, 0); ok {
+			return ids
+		}
 		return t.appendV3(dst, Normalize(text), 0)
 	}
 	var scratch []viterbiState
@@ -264,6 +269,9 @@ func (t *Tokenizer) AppendEncodeLimit(dst []int, text string, limit int) []int {
 		dst = make([]int, 0, capHint)
 	}
 	if t.model.Version == 3 {
+		if ids, ok := t.appendV3IfNormalized(dst, text, limit); ok {
+			return ids
+		}
 		return t.appendV3(dst, Normalize(text), limit)
 	}
 	var scratch []viterbiState
@@ -277,44 +285,387 @@ func (t *Tokenizer) AppendEncodeLimit(dst []int, text string, limit int) []int {
 	return t.appendNormalizedLimit(dst, Normalize(text), &scratch, limit)
 }
 
+// nextBoundarySafe reports whether s[i:] cannot modify the normalization or
+// pre-tokenization of the already-completed chunks in s[:i].
+func nextBoundarySafe(s string, i int) bool {
+	if i >= len(s) {
+		return true
+	}
+	b := s[i]
+	if b < utf8.RuneSelf {
+		return true
+	}
+	var r rune
+	if b == 0xE0 && i+2 < len(s) && s[i+1]&0xE0 == 0xA0 && s[i+2]&0xC0 == 0x80 {
+		r = rune(s[i+1]&0x3f)<<6 | rune(s[i+2]&0x3f)
+	} else {
+		r, _ = utf8.DecodeRuneInString(s[i:])
+	}
+	return nfcFlags(r)&nfcBoundaryBefore != 0
+}
+
+// appendV3IfNormalized encodes v3 text in a single pass when text is already in
+// Normalize form (or up to limit when early-stopping at a safe boundary).
+// Returns (dst, false) on any normalization or whitespace violation so the
+// caller falls back to Normalize(text) + appendV3.
+func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) ([]int, bool) {
+	n := len(text)
+	if n == 0 {
+		return dst, true
+	}
+	ids, first := dst, len(dst)
+	cache := t.cache
+	useStage2 := t.model.Stage1Merges > 0
+	s2Flags := t.stage2Flags
+	pending := first
+
+	if t.model.PreTokenizer == PreTokenizerLeadSpace {
+		i := 0
+		for i < n {
+			segLen := indexSpace(text[i:])
+			if segLen == 0 {
+				return dst, false
+			}
+			end := i + segLen
+			trailingSpace := end == n-1
+			tok := text[i:end]
+			var c *wordSlot
+			if i == 0 {
+				c = cache.findSpaced(tok)
+			} else {
+				c = cache.find(text[i-1 : end])
+			}
+			oldLen := len(ids)
+			if c != nil {
+				cnt := c.count & slotCountMask
+				if cnt == 1 {
+					tokID := int(c.ids)
+					if useStage2 {
+						f := s2Flags[tokID]
+						if len(ids) > pending && f&s2StartRight == 0 {
+							newEnd := flushStage2Island(ids, pending, len(ids), &t.stage2Ranks)
+							ids = ids[:newEnd]
+							pending = newEnd
+						}
+						ids = append(ids, tokID)
+						if f&s2EndLeft == 0 {
+							if len(ids)-pending > 1 {
+								newEnd := flushStage2Island(ids, pending, len(ids), &t.stage2Ranks)
+								ids = ids[:newEnd]
+							}
+							pending = len(ids)
+						}
+					} else {
+						ids = append(ids, tokID)
+					}
+				} else {
+					for _, id := range cache.ids[c.ids : c.ids+uint32(cnt)] {
+						ids = append(ids, int(id))
+					}
+					if useStage2 {
+						ids, pending = t.advanceStage2(ids, pending, oldLen)
+					}
+				}
+			} else {
+				if !alreadyNormalized(tok) {
+					return dst, false
+				}
+				ids = t.appendBPESpaced(ids, tok)
+				if useStage2 {
+					ids, pending = t.advanceStage2(ids, pending, oldLen)
+				}
+			}
+			if limit > 0 {
+				if useStage2 {
+					if pending-first >= limit {
+						return ids[:first+limit], true
+					}
+				} else if len(ids)-first >= limit {
+					return ids[:first+limit], true
+				}
+			}
+			if trailingSpace {
+				return dst, false
+			}
+			i = min(end+1, n)
+		}
+		if useStage2 {
+			ids = t.finishStage2(ids, pending)
+			if limit > 0 && len(ids)-first > limit {
+				ids = ids[:first+limit]
+			}
+		}
+		return ids, true
+	}
+
+	// PreTokenizerUnicodeV1 fused single-pass loop.
+	hasSpace := true
+	i := 0
+	for i < n {
+		b := text[i]
+		if b == ' ' {
+			if hasSpace || i+1 == n {
+				return dst, false
+			}
+			hasSpace = true
+			i++
+			continue
+		}
+		start := i
+		triviallyNorm := false
+		if b < utf8.RuneSelf {
+			if (b|0x20)-'a' < 26 {
+				i++
+				triviallyNorm = true
+				for i < n {
+					c := text[i]
+					if (c|0x20)-'a' < 26 {
+						i++
+						continue
+					}
+					if c < utf8.RuneSelf {
+						break
+					}
+					nr, nw := utf8.DecodeRuneInString(text[i:])
+					if classifyRune(nr) != clsLatin {
+						break
+					}
+					triviallyNorm = false
+					i += nw
+				}
+			} else if b-'0' < 10 {
+				i++
+				triviallyNorm = true
+				for digits := 1; i < n && digits < 3; digits++ {
+					if text[i]-'0' < 10 {
+						i++
+					} else {
+						break
+					}
+				}
+			} else if !hasSpace && b == '\'' {
+				if clen := isEnglishContraction(text[i:]); clen > 0 {
+					i += clen
+					triviallyNorm = true
+				} else {
+					i++
+					triviallyNorm = true
+				}
+			} else {
+				if nfcLow[b] == 0 {
+					return dst, false
+				}
+				i++
+				triviallyNorm = true
+			}
+		} else if b == 0xE0 && i+2 < n && (text[i+1] == 0xA6 || text[i+1] == 0xA7) {
+			b2 := text[i+2]
+			if b2&0xC0 != 0x80 {
+				return dst, false
+			}
+			if text[i+1] == 0xA7 && b2-0xA6 <= 9 {
+				i += 3
+				triviallyNorm = true
+				for digits := 1; i+2 < n && digits < 3; digits++ {
+					if text[i] == 0xE0 && text[i+1] == 0xA7 && text[i+2]-0xA6 <= 9 {
+						i += 3
+					} else {
+						break
+					}
+				}
+			} else {
+				i += 3
+				for i+2 < n {
+					c0 := text[i]
+					if c0 == 0xE0 {
+						c1 := text[i+1]
+						if c1 == 0xA6 {
+							if text[i+2]&0xC0 != 0x80 {
+								return dst, false
+							}
+							i += 3
+							continue
+						}
+						if c1 == 0xA7 {
+							c2 := text[i+2]
+							if c2&0xC0 != 0x80 {
+								return dst, false
+							}
+							if c2-0xA6 > 9 {
+								i += 3
+								continue
+							}
+						}
+						break
+					}
+					if c0 == 0xE2 && text[i+1] == 0x80 && (text[i+2] == 0x8C || text[i+2] == 0x8D) {
+						i += 3
+						continue
+					}
+					break
+				}
+			}
+		} else {
+			r, w := utf8.DecodeRuneInString(text[i:])
+			if r == utf8.RuneError && w == 1 {
+				return dst, false
+			}
+			cls := classifyRune(r)
+			i += w
+			switch cls {
+			case clsLatin, clsOtherLetter:
+				for i < n && text[i] != ' ' {
+					nr, nw := utf8.DecodeRuneInString(text[i:])
+					if classifyRune(nr) != cls {
+						break
+					}
+					i += nw
+				}
+			}
+		}
+
+		// Cache lookup with zero-copy leading space for start > 0.
+		var c *wordSlot
+		if !hasSpace {
+			c = cache.find(text[start:i])
+		} else if start > 0 {
+			c = cache.find(text[start-1 : i])
+		} else {
+			c = cache.findSpaced(text[:i])
+		}
+
+		oldLen := len(ids)
+		if c != nil {
+			if !hasSpace && !triviallyNorm && c.count&slotBoundaryBefore == 0 {
+				return dst, false
+			}
+			cnt := c.count & slotCountMask
+			if cnt == 1 {
+				tokID := int(c.ids)
+				if useStage2 {
+					f := s2Flags[tokID]
+					if f == 0 {
+						if len(ids)-pending > 1 {
+							newEnd := flushStage2Island(ids, pending, len(ids), &t.stage2Ranks)
+							ids = ids[:newEnd]
+						}
+						ids = append(ids, tokID)
+						pending = len(ids)
+					} else {
+						if len(ids) > pending && f&s2StartRight == 0 {
+							newEnd := flushStage2Island(ids, pending, len(ids), &t.stage2Ranks)
+							ids = ids[:newEnd]
+							pending = newEnd
+						}
+						ids = append(ids, tokID)
+						if f&s2EndLeft == 0 {
+							if len(ids)-pending > 1 {
+								newEnd := flushStage2Island(ids, pending, len(ids), &t.stage2Ranks)
+								ids = ids[:newEnd]
+							}
+							pending = len(ids)
+						}
+					}
+				} else {
+					ids = append(ids, tokID)
+				}
+			} else {
+				for _, id := range cache.ids[c.ids : c.ids+uint32(cnt)] {
+					ids = append(ids, int(id))
+				}
+				if useStage2 {
+					ids, pending = t.advanceStage2(ids, pending, oldLen)
+				}
+			}
+		} else {
+			tok := text[start:i]
+			if !triviallyNorm {
+				if !alreadyNormalized(tok) || (!hasSpace && !nextBoundarySafe(tok, 0)) {
+					return dst, false
+				}
+			}
+			if hasSpace {
+				ids = t.appendBPESpaced(ids, tok)
+			} else {
+				ids = t.appendBPEChunk(ids, tok)
+			}
+			if useStage2 {
+				ids, pending = t.advanceStage2(ids, pending, oldLen)
+			}
+		}
+		hasSpace = false
+		if limit > 0 {
+			if useStage2 {
+				if pending-first >= limit {
+					if nextBoundarySafe(text, i) {
+						return ids[:first+limit], true
+					}
+					return dst, false
+				}
+			} else if len(ids)-first >= limit {
+				if nextBoundarySafe(text, i) {
+					return ids[:first+limit], true
+				}
+				return dst, false
+			}
+		}
+	}
+	if useStage2 {
+		ids = t.finishStage2(ids, pending)
+		if limit > 0 && len(ids)-first > limit {
+			ids = ids[:first+limit]
+		}
+	}
+	return ids, true
+}
+
 func (t *Tokenizer) appendV3(dst []int, norm string, limit int) []int {
 	if len(norm) == 0 {
 		return dst
 	}
 	ids, first := dst, len(dst)
-	earlyStop := limit > 0 && t.model.Stage1Merges == 0
+	cache := t.cache
+	useStage2 := t.model.Stage1Merges > 0
+	pending := first
 	stopped := false
-	var stackBuf [128]byte
-	stackBuf[0] = ' '
 	PreTokenize(t.model.PreTokenizer, norm, func(hasSpace bool, tok string) {
 		if stopped {
 			return
 		}
 		var c *wordSlot
 		if !hasSpace {
-			c = t.cache.find(tok)
-		} else if 1+len(tok) <= len(stackBuf) {
-			copy(stackBuf[1:], tok)
-			c = t.cache.findBytes(stackBuf[:1+len(tok)])
+			c = cache.find(tok)
 		} else {
-			c = t.cache.find(" " + tok)
+			c = cache.findSpaced(tok)
 		}
+		oldLen := len(ids)
 		if c != nil {
-			for _, id := range t.cache.ids[c.ids : c.ids+c.count] {
-				ids = append(ids, int(id))
+			cnt := c.count & slotCountMask
+			if cnt == 1 {
+				ids = append(ids, int(c.ids))
+			} else {
+				for _, id := range cache.ids[c.ids : c.ids+uint32(cnt)] {
+					ids = append(ids, int(id))
+				}
 			}
 		} else if hasSpace {
 			ids = t.appendBPESpaced(ids, tok)
 		} else {
 			ids = t.appendBPEChunk(ids, tok)
 		}
-		if earlyStop && len(ids)-first >= limit {
+		if useStage2 {
+			ids, pending = t.advanceStage2(ids, pending, oldLen)
+			if limit > 0 && pending-first >= limit {
+				ids = ids[:first+limit]
+				stopped = true
+			}
+		} else if limit > 0 && len(ids)-first >= limit {
 			ids = ids[:first+limit]
 			stopped = true
 		}
 	})
-	if t.model.Stage1Merges > 0 {
-		ids = t.applyStage2BPE(ids, first)
+	if useStage2 && !stopped {
+		ids = t.finishStage2(ids, pending)
 		if limit > 0 && len(ids)-first > limit {
 			ids = ids[:first+limit]
 		}
@@ -410,11 +761,23 @@ func (t *Tokenizer) appendWord(ids []int, first int, w string, c *wordSlot, scra
 	}
 	start := len(ids)
 	if c != nil {
-		// Hits carry their space-fused first ID precomputed.
-		cached := t.cache.ids[c.ids : c.ids+c.count]
-		if start > first && c.fused != 0 {
-			ids[start-1] = int(c.fused)
-			cached = cached[1:]
+		cnt := c.count & slotCountMask
+		if cnt == 1 {
+			firstID := int(c.ids)
+			if start > first && len(t.spaceFusion) > 0 {
+				if fused := t.spaceFusion[firstID]; fused != 0 {
+					ids[start-1] = fused
+					return ids
+				}
+			}
+			return append(ids, firstID)
+		}
+		cached := t.cache.ids[c.ids : c.ids+uint32(cnt)]
+		if start > first && len(t.spaceFusion) > 0 {
+			if fused := t.spaceFusion[cached[0]]; fused != 0 {
+				ids[start-1] = fused
+				cached = cached[1:]
+			}
 		}
 		for _, id := range cached {
 			ids = append(ids, int(id))
@@ -468,26 +831,44 @@ func (t *Tokenizer) Merges() []Merge { return append([]Merge(nil), t.model.Merge
 func (t *Tokenizer) Decode(ids []int) (string, error) {
 	var b strings.Builder
 	base := PieceOffset + len(t.model.Pieces)
+	vocab := t.VocabSize()
+	stripSpace := t.model.Version == 3
+	hasNonASCIIByte := false
+	pieces := t.model.Pieces
 	for _, id := range ids {
-		if id >= base && id < t.VocabSize() {
+		if id >= base && id < vocab {
 			b.WriteByte(' ')
 			id = t.model.SpaceFusion[id-base]
 		}
 		switch {
+		case id >= PieceOffset && id < base:
+			text := pieces[id-PieceOffset].Text
+			if stripSpace {
+				stripSpace = false
+				if len(text) > 0 && text[0] == ' ' {
+					text = text[1:]
+				}
+			}
+			b.WriteString(text)
 		case id >= ByteOffset && id < PieceOffset:
-			b.WriteByte(byte(id - ByteOffset))
-		case id >= PieceOffset && id < PieceOffset+len(t.model.Pieces):
-			b.WriteString(t.model.Pieces[id-PieceOffset].Text)
+			ch := byte(id - ByteOffset)
+			if stripSpace {
+				stripSpace = false
+				if ch == ' ' {
+					continue
+				}
+			}
+			if ch >= utf8.RuneSelf {
+				hasNonASCIIByte = true
+			}
+			b.WriteByte(ch)
 		default:
 			return "", fmt.Errorf("invalid or reserved token ID %d", id)
 		}
 	}
 	out := b.String()
-	if !utf8.ValidString(out) {
+	if hasNonASCIIByte && !utf8.ValidString(out) {
 		return "", fmt.Errorf("token sequence is not valid UTF-8")
-	}
-	if t.model.Version == 3 && len(out) > 0 && out[0] == ' ' {
-		out = out[1:]
 	}
 	return out, nil
 }
@@ -519,12 +900,6 @@ func (t *Tokenizer) DecodedLen(ids []uint32, skipSpecial bool, limit int) (int, 
 			id = uint32(t.model.SpaceFusion[id-base])
 		}
 		switch {
-		case id >= ByteOffset && id < PieceOffset:
-			if !firstByteChecked {
-				firstByteChecked = true
-				stripLeadingSpace = t.model.Version == 3 && byte(id-ByteOffset) == ' '
-			}
-			add++
 		case id >= PieceOffset && id < base:
 			text := t.model.Pieces[id-PieceOffset].Text
 			if !firstByteChecked && len(text) > 0 {
@@ -532,6 +907,12 @@ func (t *Tokenizer) DecodedLen(ids []uint32, skipSpecial bool, limit int) (int, 
 				stripLeadingSpace = t.model.Version == 3 && text[0] == ' '
 			}
 			add += len(text)
+		case id >= ByteOffset && id < PieceOffset:
+			if !firstByteChecked {
+				firstByteChecked = true
+				stripLeadingSpace = t.model.Version == 3 && byte(id-ByteOffset) == ' '
+			}
+			add++
 		default:
 			return 0, fmt.Errorf("%w %d", ErrInvalidTokenID, id)
 		}
@@ -553,6 +934,9 @@ func (t *Tokenizer) AppendDecode(dst []byte, ids []uint32, skipSpecial bool) ([]
 	start := len(dst)
 	base := uint32(PieceOffset + len(t.model.Pieces))
 	vocab := uint32(t.VocabSize())
+	stripSpace := t.model.Version == 3
+	hasNonASCIIByte := false
+	pieces := t.model.Pieces
 	for _, id := range ids {
 		if skipSpecial && id < ByteOffset {
 			continue
@@ -562,20 +946,33 @@ func (t *Tokenizer) AppendDecode(dst []byte, ids []uint32, skipSpecial bool) ([]
 			id = uint32(t.model.SpaceFusion[id-base])
 		}
 		switch {
-		case id >= ByteOffset && id < PieceOffset:
-			dst = append(dst, byte(id-ByteOffset))
 		case id >= PieceOffset && id < base:
-			dst = append(dst, t.model.Pieces[id-PieceOffset].Text...)
+			text := pieces[id-PieceOffset].Text
+			if stripSpace {
+				stripSpace = false
+				if len(text) > 0 && text[0] == ' ' {
+					text = text[1:]
+				}
+			}
+			dst = append(dst, text...)
+		case id >= ByteOffset && id < PieceOffset:
+			ch := byte(id - ByteOffset)
+			if stripSpace {
+				stripSpace = false
+				if ch == ' ' {
+					continue
+				}
+			}
+			if ch >= utf8.RuneSelf {
+				hasNonASCIIByte = true
+			}
+			dst = append(dst, ch)
 		default:
 			return dst[:start], fmt.Errorf("%w %d", ErrInvalidTokenID, id)
 		}
 	}
-	if !utf8.Valid(dst[start:]) {
+	if hasNonASCIIByte && !utf8.Valid(dst[start:]) {
 		return dst[:start], ErrInvalidUTF8
-	}
-	if t.model.Version == 3 && len(dst) > start && dst[start] == ' ' {
-		copy(dst[start:], dst[start+1:])
-		dst = dst[:len(dst)-1]
 	}
 	return dst, nil
 }
