@@ -61,6 +61,8 @@ def check(directory: Path, version: str) -> None:
             "cmd/bntok-shared/default.pgo",
             "internal/atomicfile/atomicfile.go",
             "internal/native/native.go",
+            f"src/{NAME}/_fast.c",
+            f"src/{NAME}/_fast.pyi",
             *(f"src/{NAME}/{name}" for name in PACKAGE_DATA),
             *NOTICES,
         }
@@ -86,6 +88,11 @@ def check(directory: Path, version: str) -> None:
             runtime = {f"{NAME}/_go{s}" for s in (".so", ".dylib", ".dll")}
             if len(runtime.intersection(paths)) != 1:
                 raise ValueError("wheel must contain exactly one native runtime")
+            fast_ext = {
+                p for p in paths if p.startswith(f"{NAME}/_fast.") and p.endswith((".so", ".pyd"))
+            }
+            if len(fast_ext) != 1:
+                raise ValueError("wheel must contain exactly one _fast extension")
             required = {f"{NAME}/{name}" for name in PACKAGE_DATA} | {f"{NAME}/py.typed"}
             required.update(f"{info}/licenses/{n}" for n in NOTICES)
             if not required <= paths:
@@ -97,9 +104,9 @@ def check(directory: Path, version: str) -> None:
             if (
                 wheel_metadata["Root-Is-Purelib"] != "false"
                 or not tags
-                or any(not t.startswith("py3-none-") or t.endswith("-any") for t in tags)
+                or any(not t.startswith("cp310-abi3-") or t.endswith("-any") for t in tags)
             ):
-                raise ValueError("native wheel must use Python-independent platform tags")
+                raise ValueError("native wheel must use cp310-abi3 platform tags")
         print(f"Verified {wheel.name}")
     print(f"Verified {source.name}")
 

@@ -1,4 +1,4 @@
-"""Build a platform wheel containing a Go shared library, without a CPython ABI."""
+"""Build a platform wheel with the Go shared library and CPython Stable ABI shim."""
 
 import os
 import shutil
@@ -15,10 +15,15 @@ ROOT = Path(__file__).parent.resolve()
 
 class GoBuildExt(build_ext):
     def get_ext_filename(self, fullname: str) -> str:
-        suffix = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
-        return os.path.join(*fullname.split(".")) + suffix
+        if fullname == "banglatok._go":
+            suffix = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
+            return os.path.join(*fullname.split(".")) + suffix
+        return super().get_ext_filename(fullname)
 
     def build_extension(self, ext: Extension) -> None:
+        if ext.name != "banglatok._go":
+            super().build_extension(ext)
+            return
         go = os.environ.get("BNTOK_GO") or shutil.which("go")
         if not go:
             raise RuntimeError(
@@ -49,10 +54,18 @@ class GoBuildExt(build_ext):
 class PlatformWheel(bdist_wheel):
     def get_tag(self) -> tuple[str, str, str]:
         _, _, platform = super().get_tag()
-        return "py3", "none", platform
+        return "cp310", "abi3", platform
 
 
 setup(
-    ext_modules=[Extension("banglatok._go", sources=[])],
+    ext_modules=[
+        Extension("banglatok._go", sources=[]),
+        Extension(
+            "banglatok._fast",
+            sources=["src/banglatok/_fast.c"],
+            define_macros=[("Py_LIMITED_API", "0x030A0000")],
+            py_limited_api=True,
+        ),
+    ],
     cmdclass={"build_ext": GoBuildExt, "bdist_wheel": PlatformWheel},
 )

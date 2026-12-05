@@ -11,7 +11,15 @@ from pathlib import Path
 
 
 class DistributionTests(unittest.TestCase):
-    def check(self, *, omit_native=False, omit_model=False, leak=False, wrong_version=False):
+    def check(
+        self,
+        *,
+        omit_native=False,
+        omit_fast=False,
+        omit_model=False,
+        leak=False,
+        wrong_version=False,
+    ):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             notices = [
@@ -39,6 +47,8 @@ class DistributionTests(unittest.TestCase):
                 "internal/native/native.go",
                 "cmd/bntok-shared/main.go",
                 "cmd/bntok-shared/default.pgo",
+                "src/banglatok/_fast.c",
+                "src/banglatok/_fast.pyi",
                 *(f"src/banglatok/{name}" for name in package_data),
                 *notices,
             ]
@@ -49,7 +59,7 @@ class DistributionTests(unittest.TestCase):
                     archive.addfile(entry, io.BytesIO(b"x"))
             info = "banglatok-0.1.0a1.dist-info"
             with zipfile.ZipFile(
-                root / "banglatok-0.1.0a1-py3-none-linux_x86_64.whl", "w"
+                root / "banglatok-0.1.0a1-cp310-abi3-linux_x86_64.whl", "w"
             ) as archive:
                 version = "9.9.9" if wrong_version else "0.1.0a1"
                 archive.writestr(
@@ -59,7 +69,7 @@ class DistributionTests(unittest.TestCase):
                     "Requires-Python: >=3.10\n",
                 )
                 archive.writestr(
-                    f"{info}/WHEEL", "Root-Is-Purelib: false\nTag: py3-none-linux_x86_64\n"
+                    f"{info}/WHEEL", "Root-Is-Purelib: false\nTag: cp310-abi3-linux_x86_64\n"
                 )
                 for name in notices:
                     archive.writestr(f"{info}/licenses/{name}", "notice")
@@ -68,6 +78,8 @@ class DistributionTests(unittest.TestCase):
                         archive.writestr(f"banglatok/{name}", "fixture")
                 if not omit_native:
                     archive.writestr("banglatok/_go.so", b"native fixture")
+                if not omit_fast:
+                    archive.writestr("banglatok/_fast.abi3.so", b"fast fixture")
                 if leak:
                     archive.writestr("data/raw/private.jsonl", "must not ship")
             return subprocess.run(
@@ -90,6 +102,11 @@ class DistributionTests(unittest.TestCase):
         result = self.check(omit_native=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("native runtime", result.stderr)
+
+    def test_missing_fast_extension_is_rejected(self):
+        result = self.check(omit_fast=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("_fast", result.stderr)
 
     def test_missing_bundled_model_is_rejected(self):
         result = self.check(omit_model=True)

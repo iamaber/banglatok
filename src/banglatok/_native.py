@@ -11,7 +11,15 @@ import weakref
 from array import array
 from collections.abc import Callable
 from functools import lru_cache
-from typing import TypedDict, TypeVar, cast
+from typing import Any, TypedDict, TypeVar, cast
+
+_FAST: Any
+try:
+    from . import _fast as _fast_ext
+except ImportError:
+    _FAST = None
+else:
+    _FAST = _fast_ext
 
 T = TypeVar("T")
 
@@ -147,6 +155,8 @@ def library() -> ctypes.CDLL:
         ctypes.POINTER(ctypes.c_void_p),
     ]
     lib.bntok_decode_batch.restype = ctypes.c_longlong
+    if _FAST is not None:
+        _FAST.init(path)
     return lib
 
 
@@ -328,6 +338,9 @@ class NativeHandle:
 
     def encode_one(self, text: str) -> list[int]:
         """Encode one text straight into a reusable per-thread buffer."""
+        if _FAST is not None:
+            self.check_open()
+            return cast(list[int], _FAST.encode_one(self._handle, text))
         data = self._payload(text)
         ids = self._buffers.one
         count: int = self._encode_into(self._handle_arg, data, len(data), ids.ids, ids.size)
@@ -348,6 +361,9 @@ class NativeHandle:
 
     def count(self, text: str) -> int:
         """Return the number of IDs without materializing them in Python."""
+        if _FAST is not None:
+            self.check_open()
+            return cast(int, _FAST.count_one(self._handle, text))
         data = self._payload(text)
         count: int = self._encode_into(self._handle_arg, data, len(data), None, 0)
         if count < 0:

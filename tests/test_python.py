@@ -424,9 +424,7 @@ class TokenizerTests(unittest.TestCase):
 
                 single_pt = tok("আমি ভালো", return_tensors="pt", return_offsets_mapping=True)
                 self.assertEqual(single_pt["input_ids"].shape[0], 1)
-                self.assertEqual(
-                    single_pt["input_ids"].tolist(), [tok("আমি ভালো")["input_ids"]]
-                )
+                self.assertEqual(single_pt["input_ids"].tolist(), [tok("আমি ভালো")["input_ids"]])
 
                 pair_pt = tok(
                     ["আমি ভালো", "hi"],
@@ -563,9 +561,7 @@ class TokenizerTests(unittest.TestCase):
 
             # Empty 2D NumPy shapes
             self.assertEqual(tok.decode_batch(numpy.empty((0, 5), dtype=numpy.int64)), [])
-            self.assertEqual(
-                tok.decode_batch(numpy.empty((3, 0), dtype=numpy.int64)), ["", "", ""]
-            )
+            self.assertEqual(tok.decode_batch(numpy.empty((3, 0), dtype=numpy.int64)), ["", "", ""])
 
             # Strict error semantics: bool, float, str, bytes, negative, > uint32
             for bad_1d in (
@@ -868,6 +864,45 @@ class TokenizerTests(unittest.TestCase):
         self.assertIsNone(reference())
         with self.assertRaisesRegex(ValueError, "unknown or closed tokenizer handle"):
             _native.call(_native.library(), {"op": "decode", "handle": handle, "ids": []})
+
+    def test_fast_extension_parity_with_ctypes_fallback(self) -> None:
+        self.assertIsNotNone(_native._FAST, "expected banglatok._fast Stable ABI extension to load")
+        saved_fast = _native._FAST
+        texts = [
+            "",
+            "আমি ভালো আছি।",
+            "ami valo asi 🙂",
+            "  a\t\nবাংলা  ",
+            "long " * 400,
+        ]
+        try:
+            with Tokenizer.from_pretrained("bn-bpe-58k") as tok:
+                fast_single = [tok.encode(t) for t in texts]
+                fast_batch = tok.encode_batch(texts)
+                fast_counts = [tok.count_tokens(t) for t in texts]
+                fast_count_batch = tok.count_tokens_batch(texts)
+                fast_dec_single = [tok.decode(r) for r in fast_batch]
+                fast_dec_batch = tok.decode_batch(fast_batch)
+                fast_call = tok(texts, padding=True, return_offsets_mapping=True)
+
+                _native._FAST = None
+                ct_single = [tok.encode(t) for t in texts]
+                ct_batch = tok.encode_batch(texts)
+                ct_counts = [tok.count_tokens(t) for t in texts]
+                ct_count_batch = tok.count_tokens_batch(texts)
+                ct_dec_single = [tok.decode(r) for r in ct_batch]
+                ct_dec_batch = tok.decode_batch(ct_batch)
+                ct_call = tok(texts, padding=True, return_offsets_mapping=True)
+
+                self.assertEqual(fast_single, ct_single)
+                self.assertEqual(fast_batch, ct_batch)
+                self.assertEqual(fast_counts, ct_counts)
+                self.assertEqual(fast_count_batch, ct_count_batch)
+                self.assertEqual(fast_dec_single, ct_dec_single)
+                self.assertEqual(fast_dec_batch, ct_dec_batch)
+                self.assertEqual(fast_call, ct_call)
+        finally:
+            _native._FAST = saved_fast
 
 
 if __name__ == "__main__":

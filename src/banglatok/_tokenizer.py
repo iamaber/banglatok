@@ -10,6 +10,7 @@ from array import array
 from collections.abc import Iterable, Sequence
 from typing import Any, Literal, cast, overload
 
+from . import _native
 from ._hf import _PIECE_OFFSET, tokenizer_config, tokenizer_json
 from ._native import NativeHandle
 from ._native import normalize as _normalize
@@ -156,6 +157,13 @@ def _text(value: str) -> str:
 
 def _utf8(texts: Iterable[str]) -> tuple[bytes, "array[int]"]:
     """One UTF-8 payload for a batch, with each text's byte length."""
+    if _native._FAST is not None:
+        if isinstance(texts, (str, bytes, bytearray)):
+            raise TypeError("texts must be a sequence of strings, not a single string")
+        data, raw_lengths = _native._FAST.pack_utf8(texts)
+        lengths = array("I")
+        lengths.frombytes(raw_lengths)
+        return data, lengths
     items = cast(list[str], texts) if type(texts) is list else list(texts)
     try:
         encoded = list(map(str.encode, items))
@@ -264,6 +272,14 @@ class Tokenizer:
         Large batches are split across ``num_threads`` workers; the default is
         ``BANGLATOK_NUM_THREADS`` or every CPU. IDs never depend on it.
         """
+        if _native._FAST is not None:
+            self._native.check_open()
+            if isinstance(texts, (str, bytes, bytearray)):
+                raise TypeError("texts must be a sequence of strings, not a single string")
+            threads = _threads(num_threads)
+            return cast(
+                list[list[int]], _native._FAST.encode_batch(self._native._handle, texts, threads)
+            )
         return self._native.encode_rows(*self._batch(texts, num_threads), _id_lists)
 
     def _batch(
@@ -285,12 +301,20 @@ class Tokenizer:
         self, texts: Sequence[str], *, num_threads: int | None = None
     ) -> list[int]:
         """Count tokens for a batch in one native call, without materializing IDs."""
+        if _native._FAST is not None:
+            self._native.check_open()
+            if isinstance(texts, (str, bytes, bytearray)):
+                raise TypeError("texts must be a sequence of strings, not a single string")
+            threads = _threads(num_threads)
+            return cast(list[int], _native._FAST.count_batch(self._native._handle, texts, threads))
         return self._native.count_rows(*self._batch(texts, num_threads))
 
     def decode(self, ids: Sequence[int], *, skip_special_tokens: bool = False) -> str:
         """Decode IDs to normalized text. Control IDs raise unless skipped."""
         self._native.check_open()
         skip = bool(skip_special_tokens)
+        if _native._FAST is not None and isinstance(ids, (list, tuple)):
+            return cast(str, _native._FAST.decode_one(self._native._handle, ids, skip))
         owner, ptr, count, py_values = _pack_1d_buffer(ids)
         if skip and py_values is not None and _seq_contains_bool(py_values):
             raise TypeError("token IDs must be integers")
@@ -360,6 +384,11 @@ class Tokenizer:
                 )
             finally:
                 del owner
+
+        if _native._FAST is not None and isinstance(batch, (list, tuple)):
+            fast_decoded = _native._FAST.decode_batch(self._native._handle, batch, skip, threads)
+            if fast_decoded is not NotImplemented:
+                return cast(list[str], fast_decoded)
 
         rows = batch if type(batch) is list else list(batch)
         if not rows:
@@ -555,9 +584,7 @@ class Tokenizer:
             try:
                 numpy = importlib.import_module("numpy")
             except ImportError:
-                raise ImportError(
-                    "return_tensors='np' requires NumPy: pip install numpy"
-                ) from None
+                raise ImportError("return_tensors='np' requires NumPy: pip install numpy") from None
         elif return_tensors == "pt":
             try:
                 torch = importlib.import_module("torch")
@@ -650,9 +677,9 @@ class Tokenizer:
                             torch.arange(stride, dtype=torch.int64) >= (stride - lengths_t[:, None])
                         ).to(torch.int64)
                     else:
-                        mask = (
-                            torch.arange(stride, dtype=torch.int64) < lengths_t[:, None]
-                        ).to(torch.int64)
+                        mask = (torch.arange(stride, dtype=torch.int64) < lengths_t[:, None]).to(
+                            torch.int64
+                        )
                 result = {"input_ids": values, "attention_mask": mask}
                 if return_offsets:
                     if len(ids_view) == 0:
