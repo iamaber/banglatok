@@ -15,7 +15,7 @@ ROOT = Path(__file__).parent.resolve()
 
 class GoBuildExt(build_ext):
     def get_ext_filename(self, fullname: str) -> str:
-        if fullname == "banglatok._go":
+        if fullname in ("banglatok._go", "_go"):
             suffix = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
             return os.path.join(*fullname.split(".")) + suffix
         return super().get_ext_filename(fullname)
