@@ -79,36 +79,7 @@ func train(f *flag.FlagSet, args []string) error {
 		if err != nil {
 			return err
 		}
-		if *cacheLimit > 0 {
-			pieceSet := make(map[string]struct{}, len(m.Pieces))
-			for _, p := range m.Pieces {
-				pieceSet[p.Text] = struct{}{}
-			}
-			cands := make([]string, 0, len(rawCounts))
-			for w := range rawCounts {
-				if _, ok := pieceSet[w]; ok || len(w) == 0 || len(w) > 1024 {
-					continue
-				}
-				rest := w
-				if rest[0] == ' ' {
-					rest = rest[1:]
-				}
-				if rest == "" || strings.Contains(rest, " ") || rest != tokenizer.Normalize(rest) {
-					continue
-				}
-				cands = append(cands, w)
-			}
-			sort.Slice(cands, func(i, j int) bool {
-				if rawCounts[cands[i]] != rawCounts[cands[j]] {
-					return rawCounts[cands[i]] > rawCounts[cands[j]]
-				}
-				return cands[i] < cands[j]
-			})
-			if len(cands) > *cacheLimit {
-				cands = cands[:*cacheLimit]
-			}
-			m.CacheWords = cands
-		}
+		m.CacheWords = selectV3CacheWords(m.Pieces, rawCounts, *cacheLimit)
 		if *stage1Vocab > 0 && *stage1Vocab < *vocab {
 			stage1Tok, tokErr := tokenizer.New(m)
 			if tokErr != nil {
@@ -158,11 +129,72 @@ func train(f *flag.FlagSet, args []string) error {
 	if err != nil {
 		return err
 	}
+	metaFields := map[string]any{
+		"version":          m.Version,
+		"algorithm":        *algorithm,
+		"vocabulary":       len(m.Pieces) + tokenizer.PieceOffset,
+		"seed_size":        *seed,
+		"em_iterations":    *em,
+		"max_piece_runes":  *length,
+		"mixture":          mixture,
+		"weight_unit":      "equal sentence mass; inverse word-count within each sentence",
+		"train_sha256":     hash,
+		"model_sha256":     modelHash,
+		"go":               runtime.Version(),
+		"os":               runtime.GOOS,
+		"arch":             runtime.GOARCH,
+		"training_seconds": time.Since(started).Seconds(),
+	}
+	if *pretok != "" {
+		metaFields["pre_tokenizer"] = m.PreTokenizer
+		metaFields["stage1_merges"] = m.Stage1Merges
+		metaFields["stage2_word_only"] = *stage2WordOnly
+		metaFields["stage2_max_piece_runes"] = *stage2Length
+		metaFields["cache_words"] = len(m.CacheWords)
+	}
 	var meta bytes.Buffer
-	if err := writeJSON(&meta, map[string]any{"algorithm": *algorithm, "vocabulary": len(m.Pieces) + tokenizer.PieceOffset, "seed_size": *seed, "em_iterations": *em, "max_piece_runes": *length, "mixture": mixture, "weight_unit": "equal sentence mass; inverse word-count within each sentence", "train_sha256": hash, "model_sha256": modelHash, "go": runtime.Version(), "os": runtime.GOOS, "arch": runtime.GOARCH, "training_seconds": time.Since(started).Seconds()}); err != nil {
+	if err := writeJSON(&meta, metaFields); err != nil {
 		return err
 	}
 	return atomicfile.Write(*out+".meta.json", meta.Bytes(), 0644)
+}
+
+func validV3CacheWord(w string) bool {
+	if len(w) == 0 || len(w) > 1024 {
+		return false
+	}
+	rest := w
+	if rest[0] == ' ' {
+		rest = rest[1:]
+	}
+	return rest != "" && !strings.Contains(rest, " ") && rest == tokenizer.Normalize(rest)
+}
+
+func selectV3CacheWords(pieces []tokenizer.Piece, rawCounts map[string]int, limit int) []string {
+	if limit <= 0 || len(rawCounts) == 0 {
+		return nil
+	}
+	pieceSet := make(map[string]struct{}, len(pieces))
+	for _, p := range pieces {
+		pieceSet[p.Text] = struct{}{}
+	}
+	cands := make([]string, 0, len(rawCounts))
+	for w := range rawCounts {
+		if _, ok := pieceSet[w]; ok || !validV3CacheWord(w) {
+			continue
+		}
+		cands = append(cands, w)
+	}
+	sort.Slice(cands, func(i, j int) bool {
+		if rawCounts[cands[i]] != rawCounts[cands[j]] {
+			return rawCounts[cands[i]] > rawCounts[cands[j]]
+		}
+		return cands[i] < cands[j]
+	})
+	if len(cands) > limit {
+		cands = cands[:limit]
+	}
+	return cands
 }
 
 func parseMixture(spec string) (map[string]float64, error) {

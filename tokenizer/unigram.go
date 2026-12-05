@@ -55,17 +55,24 @@ func (t *Tokenizer) appendUnigram(ids []int, s string, states []viterbiState) []
 }
 
 func (t *Tokenizer) appendUnigramSample(ids []int, s string, alpha float64, rng *rand.Rand) []int {
-	beta := make([]float64, len(s)+1)
+	type choice struct {
+		end, id     int
+		probability float64
+	}
+	var betaLocal [64]float64
+	var beta []float64
+	if len(s)+1 <= len(betaLocal) {
+		beta = betaLocal[:len(s)+1]
+	} else {
+		beta = make([]float64, len(s)+1)
+	}
 	for i := len(s) - 1; i >= 0; i-- {
 		beta[i] = unigramByteFallbackScore*alpha + beta[i+1]
 		t.matches(s, i, func(end, id int) { beta[i] = logAdd(beta[i], t.model.Pieces[id].Score*alpha+beta[end]) })
 	}
+	var local [32]choice
 	for i := 0; i < len(s); {
-		type choice struct {
-			end, id     int
-			probability float64
-		}
-		choices := []choice{{i + 1, ByteOffset + int(s[i]), math.Exp(unigramByteFallbackScore*alpha + beta[i+1] - beta[i])}}
+		choices := append(local[:0], choice{i + 1, ByteOffset + int(s[i]), math.Exp(unigramByteFallbackScore*alpha + beta[i+1] - beta[i])})
 		t.matches(s, i, func(end, id int) {
 			choices = append(choices, choice{end, PieceOffset + id, math.Exp(t.model.Pieces[id].Score*alpha + beta[end] - beta[i])})
 		})
@@ -90,12 +97,30 @@ func (t *Tokenizer) unigramExpectation(words []word) ([]float64, float64) {
 	pieces := t.model.Pieces
 	expected := make([]float64, len(pieces))
 	loss := 0.0
+	maxLen := 0
 	for _, w := range words {
-		alpha := make([]float64, len(w.text)+1)
-		beta := make([]float64, len(alpha))
+		if len(w.text) > maxLen {
+			maxLen = len(w.text)
+		}
+	}
+	var alphaLocal, betaLocal [64]float64
+	var alphaBuf, betaBuf []float64
+	if maxLen+1 <= len(alphaLocal) {
+		alphaBuf = alphaLocal[:]
+		betaBuf = betaLocal[:]
+	} else {
+		scratch := make([]float64, 2*(maxLen+1))
+		alphaBuf = scratch[:maxLen+1]
+		betaBuf = scratch[maxLen+1:]
+	}
+	negInf := math.Inf(-1)
+	for _, w := range words {
+		n := len(w.text) + 1
+		alpha := alphaBuf[:n]
+		beta := betaBuf[:n]
 		for i := range alpha {
-			alpha[i] = math.Inf(-1)
-			beta[i] = math.Inf(-1)
+			alpha[i] = negInf
+			beta[i] = negInf
 		}
 		alpha[0] = 0
 		beta[len(w.text)] = 0

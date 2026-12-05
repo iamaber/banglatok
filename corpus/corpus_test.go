@@ -1,8 +1,13 @@
 package corpus
 
 import (
+	"math"
+	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
+
+	"github.com/iamaber/banglatok/tokenizer"
 )
 
 func TestHeldOutPropagation(t *testing.T) {
@@ -53,5 +58,79 @@ func TestNormalizationAndPrivacy(t *testing.T) {
 	}
 	if s := "আমি ভালো আছি আজকে"; !acceptable(s, Key(s)) {
 		t.Fatal("rejected Bangla")
+	}
+	for _, s := range []string{
+		"  Cafe\u0301   has good coffee! ",
+		"আমি  বাংলা\tবলি।",
+		"AMI AJ ONEK BHALO ACHI!!!",
+		"123-456 \U0001F600",
+		"   ",
+	} {
+		if got, want := keyNormalized(tokenizer.Normalize(s)), Key(s); got != want {
+			t.Fatalf("keyNormalized mismatch for %q: got %q, want %q", s, got, want)
+		}
+	}
+}
+
+func TestWordAndPreTokenCountsMixture(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "train.jsonl")
+	records := "" +
+		"{\"text\":\"আমি বাংলা বলি\",\"bucket\":\"bangla\",\"group\":\"g1\",\"source\":\"test\",\"split\":\"train\"}\n" +
+		"{\"text\":\"hello world\",\"bucket\":\"english\",\"group\":\"g2\",\"source\":\"test\",\"split\":\"train\"}\n"
+	if err := os.WriteFile(path, []byte(records), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	wc, wmix, err := WordCounts(path, nil)
+	if err != nil {
+		t.Fatalf("WordCounts auto: %v", err)
+	}
+	wantMix := map[string]float64{"bangla": 0.5, "english": 0.5}
+	if !reflect.DeepEqual(wmix, wantMix) {
+		t.Fatalf("WordCounts auto mixture = %v, want %v", wmix, wantMix)
+	}
+	if math.Abs(wc["hello"]-250000) > 1e-6 || math.Abs(wc["বাংলা"]-500000.0/3.0) > 1e-6 {
+		t.Fatalf("unexpected WordCounts values: %v", wc)
+	}
+
+	pc, raw, pmix, err := PreTokenCounts(path, "unicode-v1", map[string]float64{"bangla": 0.75, "english": 0.25})
+	if err != nil {
+		t.Fatalf("PreTokenCounts explicit: %v", err)
+	}
+	if pmix["bangla"] != 0.75 || pmix["english"] != 0.25 {
+		t.Fatalf("PreTokenCounts mixture = %v", pmix)
+	}
+	if raw[" world"] != 1 || raw[" hello"] != 1 {
+		t.Fatalf("unexpected rawCounts: %v", raw)
+	}
+	if math.Abs(pc[" hello"]-125000) > 1e-6 || math.Abs(pc[" বাংলা"]-750000.0/3.0) > 1e-6 {
+		t.Fatalf("unexpected PreTokenCounts values: %v", pc)
+	}
+
+	for _, bad := range []map[string]float64{
+		{"bangla": 0},
+		{"bangla": -1},
+		{"bangla": math.NaN()},
+		{"bangla": math.Inf(1)},
+		{"missing": 1},
+	} {
+		if _, _, err := WordCounts(path, bad); err == nil {
+			t.Fatalf("WordCounts expected error for mixture %v", bad)
+		}
+		if _, _, _, err := PreTokenCounts(path, "unicode-v1", bad); err == nil {
+			t.Fatalf("PreTokenCounts expected error for mixture %v", bad)
+		}
+	}
+
+	emptyPath := filepath.Join(dir, "empty.jsonl")
+	if err := os.WriteFile(emptyPath, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := WordCounts(emptyPath, nil); err == nil {
+		t.Fatal("WordCounts expected error on empty corpus")
+	}
+	if _, _, _, err := PreTokenCounts(emptyPath, "unicode-v1", nil); err == nil {
+		t.Fatal("PreTokenCounts expected error on empty corpus")
 	}
 }

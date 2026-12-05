@@ -38,8 +38,12 @@ type Stats struct {
 // text used for fitting. It is a leakage and deduplication key, not inference
 // normalization.
 func Key(s string) string {
+	return keyNormalized(tokenizer.Normalize(s))
+}
+
+func keyNormalized(s string) string {
 	var b strings.Builder
-	for _, r := range tokenizer.Normalize(s) {
+	for _, r := range s {
 		if unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r) {
 			b.WriteRune(unicode.ToLower(r))
 		}
@@ -146,7 +150,10 @@ func WordCounts(path string, mixture map[string]float64) (map[string]float64, ma
 	if err != nil {
 		return nil, nil, err
 	}
-	counts := map[string]float64{}
+	return combineBuckets(perBucket, sentences, mixture)
+}
+
+func combineBuckets(perBucket map[string]map[string]float64, sentences map[string]int, mixture map[string]float64) (map[string]float64, map[string]float64, error) {
 	if len(mixture) == 0 {
 		if len(sentences) == 0 {
 			return nil, nil, fmt.Errorf("empty training corpus")
@@ -162,6 +169,7 @@ func WordCounts(path string, mixture map[string]float64) (map[string]float64, ma
 		buckets = append(buckets, bucket)
 	}
 	sort.Strings(buckets)
+	counts := map[string]float64{}
 	for _, bucket := range buckets {
 		weight := mixture[bucket]
 		if weight <= 0 || math.IsNaN(weight) || math.IsInf(weight, 0) {
@@ -226,33 +234,9 @@ func PreTokenCounts(path, preTokenizer string, mixture map[string]float64) (map[
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	counts := map[string]float64{}
-	if len(mixture) == 0 {
-		if len(sentences) == 0 {
-			return nil, nil, nil, fmt.Errorf("empty training corpus")
-		}
-		mixture = make(map[string]float64, len(sentences))
-		weight := 1.0 / float64(len(sentences))
-		for bucket := range sentences {
-			mixture[bucket] = weight
-		}
-	}
-	buckets := make([]string, 0, len(mixture))
-	for bucket := range mixture {
-		buckets = append(buckets, bucket)
-	}
-	sort.Strings(buckets)
-	for _, bucket := range buckets {
-		weight := mixture[bucket]
-		if weight <= 0 || math.IsNaN(weight) || math.IsInf(weight, 0) {
-			return nil, nil, nil, fmt.Errorf("nonpositive mixture weight")
-		}
-		if sentences[bucket] == 0 {
-			return nil, nil, nil, fmt.Errorf("missing required bucket %s", bucket)
-		}
-		for w, n := range perBucket[bucket] {
-			counts[w] += n * weight * 1e6 / float64(sentences[bucket])
-		}
+	counts, mixture, err := combineBuckets(perBucket, sentences, mixture)
+	if err != nil {
+		return nil, nil, nil, err
 	}
 	return counts, rawCounts, mixture, nil
 }

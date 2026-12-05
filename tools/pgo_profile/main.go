@@ -1,6 +1,7 @@
 // Command pgo_profile writes the CPU profile used for profile-guided
 // optimization of the shared library. It loads each model through the native
-// registry and encodes a JSONL corpus with both single-text and batch calls:
+// registry and exercises single-text encode as well as batch encode, count,
+// and decode calls over a JSONL corpus:
 //
 //	go run ./tools/pgo_profile -corpus data/processed/train.jsonl \
 //	  -out cmd/bntok-shared/default.pgo src/banglatok/pretrained/*.json
@@ -54,9 +55,18 @@ func main() {
 				batch = append(batch, text...)
 				lengths = append(lengths, uint32(len(text)))
 			}
-			encoded, err := registry.EncodeBatch(loaded.Handle, string(batch), lengths, 0, native.Layout{})
+			batchText := string(batch)
+			encoded, err := registry.EncodeBatch(loaded.Handle, batchText, lengths, 0, native.Layout{})
 			check(err)
-			encoded.Write(make([]uint32, encoded.Size()), make([]uint32, len(lengths)))
+			ids := make([]uint32, encoded.Size())
+			counts := make([]uint32, len(lengths))
+			encoded.Write(ids, counts)
+
+			decoded, err := registry.DecodeBatch(loaded.Handle, ids, counts, true, 0)
+			check(err)
+			decoded.Write(make([]byte, decoded.Size()), make([]uint32, len(counts)))
+
+			check(registry.CountBatch(loaded.Handle, batchText, lengths, 0))
 		}
 	}
 	pprof.StopCPUProfile()

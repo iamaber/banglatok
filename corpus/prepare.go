@@ -75,7 +75,7 @@ func prepareRecords(records []Record, st *Stats) (prepared, error) {
 		} else {
 			byGroup[r.Group] = i
 		}
-		key := Key(r.Text)
+		key := keyNormalized(r.Text)
 		keys[i] = key
 		if key == "" {
 			continue
