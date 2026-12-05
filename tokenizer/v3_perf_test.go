@@ -291,11 +291,8 @@ func TestDecodeFastPathEdgeCases(t *testing.T) {
 func TestValidationFullEquivalence(t *testing.T) {
 	corpusPath := os.Getenv("BNTOK_CORPUS")
 	if corpusPath == "" {
-		for _, cand := range []string{"../data/processed/validation.jsonl", "/Users/abir/Repos/banglatok/data/processed/validation.jsonl"} {
-			if _, err := os.Stat(cand); err == nil {
-				corpusPath = cand
-				break
-			}
+		if _, err := os.Stat("../data/processed/validation.jsonl"); err == nil {
+			corpusPath = "../data/processed/validation.jsonl"
 		}
 	}
 	if corpusPath == "" {
