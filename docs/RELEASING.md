@@ -38,7 +38,7 @@ It builds:
 - macOS arm64 on an Apple Silicon runner.
 - Windows x86_64 on a Windows runner, with MinGW-w64 GCC from the preinstalled MSYS2 for cgo.
 
-Each wheel has `py3-none` platform tags because the Go/ctypes bridge is independent of the CPython extension ABI. It is built once using CPython 3.11, then installed/tested on Python 3.10–3.15 on its matching runner. Free-threaded Python, PyPy and Windows on ARM are not validated.
+Each wheel has `cp310-abi3` platform tags for the Go shared library and CPython limited-API `_fast` extension. It is built once using CPython 3.11, then installed/tested on Python 3.10–3.15 on its matching runner. Free-threaded Python, PyPy and Windows on ARM are not validated.
 
 Linux uses the verified setup-go toolchain mounted through cibuildwheel's documented `/host` filesystem. macOS sets a deployment target of 14.0. The filename encodes the platform floor; running on a newer CI OS alone does not validate every older OS release. Further deployment testing is welcome before broadening support claims.
 

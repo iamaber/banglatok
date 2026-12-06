@@ -1,6 +1,6 @@
 # Comparison with popular Bangla-capable tokenizers
 
-[compare_popular.py](compare_popular.py) ran the cross-tokenizer comparison on 2 December 2026 using one thread on an Apple M5 with macOS 27 and Python 3.12. The raw measurements are in [results/popular-comparison.json](results/popular-comparison.json). The separate operations benchmark used the same M5 and an 8-vCPU Linux `x86_64` host with an NVIDIA L4. It measured batches across cores, decoding, token counts, bounded encoding and transfers to the GPU.
+[compare_popular.py](compare_popular.py) ran the cross-tokenizer comparison on 2 December 2026 using one thread on an Apple M5 with macOS 27 and Python 3.12. The raw measurements are in [results/popular-comparison.json](results/popular-comparison.json). The separate operations benchmark below was refreshed after the v3 encoder and C-shim optimizations on the same M5 and a 12-vCPU Linux `x86_64` host with an NVIDIA L4. It measured batches across cores, decoding, token counts, bounded encoding and transfers to the GPU.
 
 Neither bundled model trained on BanglishRev. On those reviews, the benchmark found the following:
 
@@ -97,7 +97,7 @@ Raw measurements are in [results/operations-comparison.json](results/operations-
 - **ARM host:** Apple M5 (`arm64`, 10 cores), macOS 27, Python 3.12.13.
 - **x86_64 + GPU host:** Linux `x86_64` container (12 vCPU, `Linux-6.6.159+`), Python 3.13.16, **NVIDIA L4**, PyTorch `2.14.1+cu130`, CUDA `13.0`.
 
-Tokenization in `banglatok` runs on the host CPU. The `long_docs` test joins consecutive blocks of 100 reviews into 100 long documents (`1,307,866` UTF-8 bytes) and compares a full `encode_batch(..., num_threads=1)` pass against `tok(long_docs, max_length=64, padding=True, num_threads=1)`. GPU rows use `tok(..., max_length=512, padding=True, return_tensors="np")` followed by `torch.from_numpy(...).to("cuda")` for both `input_ids` and `attention_mask` plus `torch.cuda.synchronize()`.
+Tokenization in `banglatok` runs on the host CPU. The `long_docs` test joins consecutive blocks of 100 reviews into 100 long documents (`1,307,866` UTF-8 bytes) and compares a full `encode_batch(..., num_threads=1)` pass against `tok(long_docs, max_length=64, padding=True, num_threads=1)` (where MB/s divides total input document bytes by wall time while early-stop only tokenizes the ~3.6% prefix of 62 content tokens per document). GPU rows use `tok(..., max_length=512, padding=True, return_tensors="np")` followed by `torch.from_numpy(...).to("cuda")` for both `input_ids` and `attention_mask` plus `torch.cuda.synchronize()`.
 
 ### `bn-bpe-58k`
 

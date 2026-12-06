@@ -204,7 +204,7 @@ On the NVIDIA L4 host, CPU tokenization with NumPy output reached 54.8 MB/s. The
 
 - `bn-bpe-58k` emits 5.0% fewer tokens than SentencePiece Unigram at the same vocabulary size. `bn-bpe-28k` emits 4.6% fewer. The SentencePiece baselines train on the original corpus only, so the comparison includes differences in both training data and tokenizer design. The native Go implementation runs 1.8 to 2.2 times as fast on one thread.
 - On Bengali-script reviews, `bn-bpe-58k` emits 1.338 tokens per word and BanglaBERT emits 1.343. BanglaBERT reproduces 51.1% of normalized inputs overall. Sagorsarker's Bangla-BERT lowercases Latin text and reproduces 0.3%. `bn-bpe-58k` uses the fewest tokens per word among the lossless tokenizers in each script bucket.
-- Both benchmark tables and charts reflect `bn-bpe-58k` / `bn-bpe-28k` v3 models (with operations and GPU transfer measured on this branch).
+- Section 1 (cross-tokenizer comparison) was measured on `v0.6.0` (2 December 2026) before the v3 encoder and C-shim speedups; Section 2 (operations and GPU transfer) measures the current runtime on the same v3 `bn-bpe-58k` / `bn-bpe-28k` models. For `tok(long_docs, max_length=64)`, MB/s divides total input document bytes by wall time while early-stop only tokenizes the ~3.6% prefix.
 - Shorter sequences reduce computation and let more text fit within the same token limit. They do not establish better task accuracy.
 - Use the [benchmark report template](https://github.com/iamaber/banglatok/issues/new?template=benchmark_report.yml) to submit measurements from other CPUs or GPUs.
 

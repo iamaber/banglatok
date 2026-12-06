@@ -27,7 +27,7 @@
         "description": "Fast, lossless subword tokenizers for Bangla, English and Banglish, including code-mixed text.",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Linux, macOS, Windows",
-        "softwareVersion": "0.6.0",
+        "softwareVersion": "0.6.1",
         "author": {"@type": "Person", "name": "Aber Islam"},
         "license": "https://github.com/iamaber/banglatok#license",
         "url": "https://iamaber.github.io/banglatok/",
@@ -42,7 +42,7 @@
     <header class="masthead">
       <div class="masthead-inner">
         <a class="wordmark" href="/banglatok/" aria-label="banglatok home"><span class="wordmark-glyph" lang="bn" aria-hidden="true">ব</span><span class="wordmark-name">banglatok</span></a>
-        <p class="running-head">Tokenizer for <span lang="bn">বাংলা</span>, Banglish and code-mixed text · <span class="nowrap">v0.6.0</span></p>
+        <p class="running-head">Tokenizer for <span lang="bn">বাংলা</span>, Banglish and code-mixed text · <span class="nowrap">v0.6.1</span></p>
         <nav class="masthead-nav" aria-label="Primary navigation">
           <a href="#install">Install</a>
           <a href="#benchmarks">Benchmarks</a>
@@ -123,7 +123,7 @@ tok.tokenize("meetingটা ১০টায়, don't be late 🙂")</code></pre
             </li>
             <li>
               <h3>No runtime dependencies</h3>
-              <p>The Python API calls a bundled Go engine through <code>ctypes</code>. Wheels need no other Python package and no compiler.</p>
+              <p>The Python API calls a bundled Go engine through a compiled C shim with a <code>ctypes</code> fallback. Wheels need no other Python package and no compiler.</p>
             </li>
             <li>
               <h3>Two offline models</h3>
