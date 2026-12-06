@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <strong>Lossless subword tokenizers for Bangla, English, Banglish and text that mixes them.</strong>
+  <strong>Lossless subword tokenizers for Bangla, English, Banglish, and text that mixes them.</strong>
 </p>
 
 <p align="center">
@@ -27,7 +27,7 @@
 
 ---
 
-banglatok encodes Bengali script, romanized Bengali and English with a Go library that has no Python runtime dependencies.
+banglatok encodes Bengali script, romanized Bengali, and English with a Go library that has no Python runtime dependencies.
 
 ```python
 from banglatok import Tokenizer
@@ -39,13 +39,13 @@ pieces = tok.tokenize("meetingটা ১০টায়, don't be late 🙂")
 
 | Why banglatok? | Summary |
 |---|---|
-| Fewer tokens | On unseen BanglishRev reviews, `bn-bpe-58k` emits 25% fewer tokens than GPT-4o's `o200k_base`, 24% fewer than BanglaBERT, 23% fewer than XLM-R / multilingual-E5 / BGE-M3, 11% fewer than MuRIL and 63% fewer than Qwen3. |
-| Lossless round trip | `decode(encode(text))` returns the normalized text. Normalization applies NFC, collapses runs of whitespace and trims the ends. The tokenizer encodes unknown characters as UTF-8 bytes instead of `<unk>` and preserves case, joiners, combining marks and emoji. |
-| CPU throughput | On one Apple M5 thread, both models encode reviews at 79.6 to 82.0 MB/s, or 91 to 92 MB/s in batches of 64. Throughput reaches 235 MB/s across 10 cores. On one thread, the measured speeds are 1.8 to 2.2 times those of SentencePiece Unigram and 2.1 to 7.3 times those of tiktoken `o200k_base`. |
-| Python package | The package calls the compiled Go library through `ctypes` and ships a `py.typed` marker. Threads can share a tokenizer. The exported Hugging Face `tokenizers` files produce the same token IDs as the native library. |
+| Fewer tokens | On unseen BanglishRev reviews, `bn-bpe-58k` emits 25% fewer tokens than GPT-4o's `o200k_base`, 24% fewer than BanglaBERT, 23% fewer than XLM-R / multilingual-E5 / BGE-M3, 11% fewer than MuRIL, and 63% fewer than Qwen3. |
+| Lossless round trip | `decode(encode(text))` returns the NFC-normalized, whitespace-collapsed text, falling back to UTF-8 bytes instead of `<unk>` while preserving case, joiners, combining marks, and emoji. |
+| CPU throughput | On an Apple M5, `bn-bpe-58k` and `bn-bpe-28k` encode reviews at 115.8–118.7 MB/s on one thread, 146.1–148.4 MB/s in batches of 64, and 305.5–310.5 MB/s across 10 cores (`v0.6.1`). In the `v0.6.0` cross-tokenizer run across single calls and batches of 64, banglatok ran 1.8–2.2× as fast as SentencePiece Unigram and 2.1–7.3× as fast as tiktoken `o200k_base`. |
+| Python package | Calls the compiled Go shared library through a `cp310-abi3` C extension (with `ctypes` fallback), has zero Python runtime dependencies, ships `py.typed`, supports thread-safe sharing, and matches the exported Hugging Face `tokenizers` IDs. |
 
 <p align="center">
-  <picture align="center">
+  <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/iamaber/banglatok/main/assets/benchmark-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/iamaber/banglatok/main/assets/benchmark.svg">
     <img alt="Bar chart: banglatok bn-bpe-58k uses 1.34 tokens per word and encodes at 79.6 MB/s on one thread, against 1.41 and 44.0 MB/s for SentencePiece Unigram and 1.78 and 37.1 MB/s for tiktoken o200k_base" src="https://raw.githubusercontent.com/iamaber/banglatok/main/assets/benchmark.svg" width="100%">
@@ -53,7 +53,7 @@ pieces = tok.tokenize("meetingটা ১০টায়, don't be late 🙂")
 </p>
 
 <p align="center">
-  <i>The maintainer measured 10,000 unseen BanglishRev product reviews on one Apple M5 thread. See the <a href="https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md">method and limitations</a>.</i>
+  <i>Measured on 10,000 unseen BanglishRev reviews on one Apple M5 thread (<code>v0.6.0</code>, before the <code>v0.6.1</code> runtime speedups). See <a href="https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md">method and limitations</a>.</i>
 </p>
 
 ## Install
@@ -87,7 +87,7 @@ tok.encode_batch(["আমি ভালো আছি", "kemon acho?"])     # batc
 tok.count_tokens("অনেক লম্বা লেখা…")                  # token count without allocating an ID list
 
 # Model-ready batch with <s> … </s>, max_length truncation, and <pad>:
-batch = tok(["আমি ভালো আছি", "hi"], max_length=128, padding=True)
+batch = tok(["আমি ভালো আছি", "hi"], max_length=128, padding=True)  # or return_tensors="np" / "pt"
 batch["input_ids"], batch["attention_mask"]
 ```
 
@@ -107,29 +107,28 @@ See the [user guide](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.m
 
 ## Models
 
-| Model | Vocab | Tokens / word (reviews) ↓ | Single-thread speed | Best for |
+| Model | Vocab | Tokens / word (reviews) ↓ | Single-thread speed (M5) | Best for |
 |---|---:|---:|---:|---|
-| **`bn-bpe-58k`** | 57,925 | **1.340** | 79.6 MB/s | Fewer tokens per word |
-| `bn-bpe-28k` | 27,760 | 1.499 | **82.0 MB/s** | Smaller embedding tables |
+| **`bn-bpe-58k`** | 57,925 | **1.340** | 115.8 MB/s | Fewer tokens per word |
+| `bn-bpe-28k` | 27,760 | 1.499 | **118.7 MB/s** | Smaller embedding tables |
 
-`bn-bpe-58k` is the default. Both models use version 3 BPE with native leading spaces, the `unicode-v1` pre-tokenizer and two stages of merges. Native leading spaces eliminate about 25,000 duplicate space-fusion IDs. The pre-tokenizer separates scripts, digits and punctuation. The second stage merges frequent words into phrases without joining digits or punctuation. See [Models](https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md) for the exact vocabulary sizes at each stage.
+`bn-bpe-58k` is the default. Both models use version 3 BPE with native leading spaces (attaching leading spaces directly to word-initial tokens rather than duplicating space-prefixed entries), the `unicode-v1` pre-tokenizer (separating scripts, digits, and punctuation), and two merge stages (merging frequent words into phrases in stage 2 without joining digits or punctuation). See [Models](https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md) for the exact vocabulary sizes at each stage.
 
 Download [`bn-bpe-58k`](https://huggingface.co/iamaber/banglatok-bn-bpe-58k) or [`bn-bpe-28k`](https://huggingface.co/iamaber/banglatok-bn-bpe-28k) from Hugging Face. Try either model in the [banglatok playground](https://huggingface.co/spaces/iamaber/banglatok-playground).
 
-> [!NOTE]
-> These vocabularies assign different token IDs than BanglaBERT and XLM-R. Use them to train a new model or adapt an existing model's embeddings. Do not use them with an unchanged encoder.
+> **Note:** These vocabularies assign different token IDs than BanglaBERT and XLM-R. Use them to train a new model or adapt an existing model's embeddings. Do not use them with an unchanged encoder.
 
 ## Benchmarks
 
 ### 1. Cross-tokenizer comparison (`Apple M5 arm64`, single thread)
 
-The benchmark used 10,000 unseen [BanglishRev](https://huggingface.co/datasets/BanglishRev/bangla-english-and-code-mixed-ecommerce-review-dataset) reviews, totaling 1,297,966 UTF-8 bytes. The reviews include Bengali, English, Banglish and mixed scripts. The table reports the median of five passes on 2 December 2026 with Python 3.12 on an Apple M5.
+The benchmark used 10,000 unseen [BanglishRev](https://huggingface.co/datasets/BanglishRev/bangla-english-and-code-mixed-ecommerce-review-dataset) reviews, totaling 1,297,966 UTF-8 bytes. The reviews include Bengali, English, Banglish, and mixed scripts. The table reports the median of five passes measured on `v0.6.0` (2 December 2026, before the `v0.6.1` encoder and C-shim speedups) with Python 3.12 on an Apple M5.
 
 | Tokenizer | Vocab | Tokens/word ↓ | Lossless ↑ | UNK texts ↓ | Single MB/s ↑ | Batch (64) MB/s ↑ |
 |---|---:|---:|---:|---:|---:|---:|
 | **banglatok `bn-bpe-58k`** | 57,925 | **1.340** | **100%** | **0** | 79.6 | **91.8** |
 | **banglatok `bn-bpe-28k`** | 27,760 | 1.499 | **100%** | **0** | **82.0** | 91.3 |
-| SentencePiece Unigram *(58k, base corpus)* | 57,925 | 1.410 | 100% | 0 | 44.0 | 41.0 |
+| SentencePiece Unigram *(57,925, base corpus)* | 57,925 | 1.410 | 100% | 0 | 44.0 | 41.0 |
 | BNLP `bn_spm` (SentencePiece) | 50,000 | 1.825 | 80.1% | 1,932 | 40.4 | 39.3 |
 | tiktoken `o200k_base` (GPT-4o) | 200,019 | 1.780 | 100% | 0 | 37.1 | 12.6 |
 | BanglaBERT (csebuetnlp) | 32,000 | 1.771 | 51.1% | 1,110 | 9.1 | 9.1 |
@@ -170,15 +169,15 @@ On all 10 M5 cores, `bn-bpe-58k` encoded batches of 1,024 reviews at 235.3 MB/s 
 | **banglatok `bn-bpe-28k`** | 1.489 | 1.497 | 1.552 | **100%** |
 | `tiktoken o200k_base` | 2.254 | 1.420 | 2.050 | 100% |
 | BanglaBERT (csebuetnlp) | 1.343 | 2.099 | 1.515 | 51.1% |
-| XLM-R / mE5 / BGE-M3 | 2.024 | 1.520 | 1.927 | 98.2% |
+| XLM-R / multilingual-E5 / BGE-M3 | 2.024 | 1.520 | 1.927 | 98.2% |
 | Qwen3 | 6.282 | 1.504 | 5.323 | 100% |
 
 ### 2. Tokenizer operations and GPU transfer
 
-Tokenization runs on the CPU. The benchmark ran `bn-bpe-58k` on the same 10,000 BanglishRev reviews on a 10-core Apple M5 and a 12-vCPU Linux `x86_64` host with an NVIDIA L4. The Linux host used PyTorch `2.14.1+cu130` and CUDA `13.0`. The table reports the median of 10 passes after three warmups. The end-to-end GPU row includes CPU tokenization with `return_tensors="np"`, transfer with `torch.from_numpy(...).to("cuda")` and a `torch.cuda.synchronize()` call.
+Tokenization runs on the CPU. This benchmark measures the current `v0.6.1` runtime for `bn-bpe-58k` on the same 10,000 BanglishRev reviews using a 10-core Apple M5 and a 12-vCPU Linux `x86_64` host with an NVIDIA L4 (PyTorch `2.14.1+cu130`, CUDA `13.0`), reporting the median of 10 passes after three warmups. For `long_docs` (100 concatenated 100-review documents), `max_length=64` stops early after encoding only the ~3.6% prefix; MB/s divides total input document bytes by wall time. The end-to-end GPU row includes CPU tokenization with `return_tensors="np"`, transfer with `torch.from_numpy(...).to("cuda")`, and a `torch.cuda.synchronize()` call.
 
 <p align="center">
-  <picture align="center">
+  <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/iamaber/banglatok/main/assets/benchmark-ops-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/iamaber/banglatok/main/assets/benchmark-ops.svg">
     <img alt="Chart comparing core operations on Apple M5 arm64 vs Linux x86_64, NVIDIA L4 GPU transfer throughput, and bounded max_length=64 speedups" src="https://raw.githubusercontent.com/iamaber/banglatok/main/assets/benchmark-ops.svg" width="100%">
@@ -198,13 +197,13 @@ Tokenization runs on the CPU. The benchmark ran `bn-bpe-58k` on the same 10,000 
 | GPU H2D transfer only, batch 1,024 (`.to("cuda")` + sync) | — | 150.1 MB/s (22.1M tok/s) |
 | End-to-end CPU `return_tensors="np"` + `.to("cuda")` (`NVIDIA L4`) | — | 54.4 MB/s (8.0M tok/s) |
 
-On the NVIDIA L4 host, CPU tokenization with NumPy output reached 54.8 MB/s. The isolated host-to-device copy reached 150.1 MB/s. Together, tokenization, PyTorch tensor creation and GPU transfer ran at 54.4 MB/s. The [full report](https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md) includes `bn-bpe-28k` results and single-thread `decode(ids)` throughput.
+On the NVIDIA L4 host, end-to-end GPU feeding (`54.4 MB/s`) is CPU-bound—nearly matching NumPy tokenization alone (`54.8 MB/s`)—while isolated host-to-device copy runs nearly 3× faster (`150.1 MB/s`). The [full report](https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md) also includes `bn-bpe-28k` results and single-thread `decode(ids)` throughput.
 
 ### How to read these benchmarks
 
-- `bn-bpe-58k` emits 5.0% fewer tokens than SentencePiece Unigram at the same vocabulary size. `bn-bpe-28k` emits 4.6% fewer. The SentencePiece baselines train on the original corpus only, so the comparison includes differences in both training data and tokenizer design. The native Go implementation runs 1.8 to 2.2 times as fast on one thread.
-- On Bengali-script reviews, `bn-bpe-58k` emits 1.338 tokens per word and BanglaBERT emits 1.343. BanglaBERT reproduces 51.1% of normalized inputs overall. Sagorsarker's Bangla-BERT lowercases Latin text and reproduces 0.3%. `bn-bpe-58k` uses the fewest tokens per word among the lossless tokenizers in each script bucket.
-- Section 1 (cross-tokenizer comparison) was measured on `v0.6.0` (2 December 2026) before the v3 encoder and C-shim speedups; Section 2 (operations and GPU transfer) measures the current runtime on the same v3 `bn-bpe-58k` / `bn-bpe-28k` models. For `tok(long_docs, max_length=64)`, MB/s divides total input document bytes by wall time while early-stop only tokenizes the ~3.6% prefix.
+- `bn-bpe-58k` emits 4.9% fewer tokens than SentencePiece Unigram at the same vocabulary size, and `bn-bpe-28k` emits 4.6% fewer. The SentencePiece baselines train on the original corpus only, so the comparison includes differences in both training data and tokenizer design. The native Go implementation runs 1.8 to 2.2 times as fast on one thread (`v0.6.0`).
+- On Bengali-script reviews, `bn-bpe-58k` uses 1.338 tokens per word against BanglaBERT's 1.343, while BanglaBERT reproduces only 51.1% of normalized inputs overall and sagorsarker's Bangla-BERT drops to 0.3% by lowercasing Latin text. Across every script bucket, `bn-bpe-58k` uses the fewest tokens per word among lossless tokenizers.
+- Section 1 was measured on `v0.6.0` (2 December 2026) and Section 2 on `v0.6.1` using the same v3 `bn-bpe-58k` and `bn-bpe-28k` models, so token counts are identical across both sections.
 - Shorter sequences reduce computation and let more text fit within the same token limit. They do not establish better task accuracy.
 - Use the [benchmark report template](https://github.com/iamaber/banglatok/issues/new?template=benchmark_report.yml) to submit measurements from other CPUs or GPUs.
 
@@ -230,11 +229,11 @@ On the NVIDIA L4 host, CPU tokenization with NumPy output reached 54.8 MB/s. The
                                      n_head=4, bos_token_id=BOS_ID, eos_token_id=EOS_ID,
                                      pad_token_id=PAD_ID))
   ```
-- See the guides for [token budgets](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md#count-tokens-and-stay-within-a-budget), [PyTorch DataLoaders](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md#feed-a-pytorch-dataloader) and [threads and processes](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md#threads-and-processes). Threads can share a `Tokenizer`. Worker processes must start with `spawn` or `forkserver` instead of `fork()`.
+- See the guides for [token budgets](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md#count-tokens-and-stay-within-a-budget), [PyTorch DataLoaders](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md#feed-a-pytorch-dataloader), and [threads and processes](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md#threads-and-processes). Threads can share a `Tokenizer`. Worker processes must start with `spawn` or `forkserver` instead of `fork()`.
 
 ## Training data
 
-The [base corpus](https://huggingface.co/datasets/iamaber/banglatok-training-corpus) has 563,476 training records, 14,779 validation records and 16,712 test records from Bengali Wikipedia, Tatoeba and BanglaTLit. `bn-bpe-28k` uses a deduplicated base and adds Global Voices Bengali under CC BY 3.0 and Storybooks Bangladesh under CC BY 3.0 or 4.0. Both models also use these sources:
+The [base corpus](https://huggingface.co/datasets/iamaber/banglatok-training-corpus) has 563,476 training records, 14,779 validation records, and 16,712 test records from Bengali Wikipedia, Tatoeba, and BanglaTLit. `bn-bpe-28k` uses a deduplicated base and adds Global Voices Bengali under CC BY 3.0 and Storybooks Bangladesh under CC BY 3.0 or 4.0. Both models also use these sources:
 
 | Addition | Records | Notes & license |
 |---|---:|---|
@@ -243,7 +242,7 @@ The [base corpus](https://huggingface.co/datasets/iamaber/banglatok-training-cor
 | Private speech transcript dataset | 2,649 | Used with owner's permission; not redistributed |
 | Synthetic Banglish | 4,656 | Generated in Latin script from Ben-10 & internal transcripts |
 
-The maintainers deduplicated all added records against the evaluation splits. They do not publish the combined training files because these include private data. See [Models](https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md) for checksums and the [dataset card](https://huggingface.co/datasets/iamaber/banglatok-training-corpus) for source terms.
+All added records are deduplicated against the evaluation splits. The combined training files are not published because they include private data. See [Models](https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md) for checksums and the [dataset card](https://huggingface.co/datasets/iamaber/banglatok-training-corpus) for source terms.
 
 ## Train your own
 
@@ -262,17 +261,17 @@ See [docs/TRAINING_AND_RESEARCH.md](https://github.com/iamaber/banglatok/blob/ma
 
 | Document | Contents |
 |---|---|
-| [Project website](https://iamaber.github.io/banglatok/) | Quick start, benchmarks, playground and documentation hub |
-| [Launch article](https://iamaber.github.io/banglatok/articles/fast-lossless-bangla-tokenizer/) | Why Bangla, Banglish and code-mixed text need a purpose-built tokenizer |
+| [Project website](https://iamaber.github.io/banglatok/) | Quick start, benchmarks, playground, and documentation hub |
+| [Launch article](https://iamaber.github.io/banglatok/articles/fast-lossless-bangla-tokenizer/) | Why Bangla, Banglish, and code-mixed text need a purpose-built tokenizer |
 | [User guide](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md) | Install, API, command line, Hugging Face, recipes, troubleshooting |
 | [Models](https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md) | How the bundled models were built, checksums, limitations |
 | [Full benchmark report](https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md) | All 15 tokenizers, per-script & in-domain splits, arm64 vs x86_64 + NVIDIA L4 tables |
 | [Training guide](https://github.com/iamaber/banglatok/blob/main/docs/TRAINING_AND_RESEARCH.md) | Training custom models, corpus format, model contract |
-| [Training dataset](https://huggingface.co/datasets/iamaber/banglatok-training-corpus) | Downloadable base splits, sources, attribution and licenses |
+| [Training dataset](https://huggingface.co/datasets/iamaber/banglatok-training-corpus) | Downloadable base splits, sources, attribution, and licenses |
 
 ## Contributing
 
-See the [contribution guide](https://github.com/iamaber/banglatok/blob/main/CONTRIBUTING.md) for build and test instructions, the [code of conduct](https://github.com/iamaber/banglatok/blob/main/CODE_OF_CONDUCT.md) for participation rules and [GitHub Discussions](https://github.com/iamaber/banglatok/discussions) for questions. Follow the [security policy](https://github.com/iamaber/banglatok/blob/main/SECURITY.md) to report vulnerabilities and the [release procedure](https://github.com/iamaber/banglatok/blob/main/docs/RELEASING.md) to publish a release. Independent benchmark results are welcome, especially on Windows and Linux `arm64`.
+See the [contribution guide](https://github.com/iamaber/banglatok/blob/main/CONTRIBUTING.md) for build and test instructions, the [code of conduct](https://github.com/iamaber/banglatok/blob/main/CODE_OF_CONDUCT.md) for participation rules, and [GitHub Discussions](https://github.com/iamaber/banglatok/discussions) for questions. Follow the [security policy](https://github.com/iamaber/banglatok/blob/main/SECURITY.md) to report vulnerabilities and the [release procedure](https://github.com/iamaber/banglatok/blob/main/docs/RELEASING.md) to publish a release. Independent benchmark results are welcome, especially on Windows and Linux `arm64`.
 
 ## Citation
 
