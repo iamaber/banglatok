@@ -4,7 +4,7 @@ Discuss API changes in an issue before submitting a pull request. Explain any ch
 
 ## Development
 
-Use Python 3.10+ and Go 1.24.9+ with a C compiler. We recommend [uv](https://docs.astral.sh/uv/) for the Python side:
+Use Python 3.10 or newer and Go 1.24.9 or newer with a C compiler. The commands below use [uv](https://docs.astral.sh/uv/) for Python:
 
 ```sh
 uv venv .venv/dev
@@ -23,9 +23,9 @@ With plain pip, replace `uv venv` with `python -m venv` and `uv pip` with `pytho
 
 `ty check` type-checks the whole checkout, including `tools/` and `benchmarks/`. CI does not run it.
 
-Tests exercise the installed Go shared library. After changing Go or Python package code, reinstall with `uv pip install --reinstall .` before testing. Running against an old wheel can test an obsolete native runtime.
+The Python tests use the installed Go shared library. Reinstall with `uv pip install --reinstall .` after changing Go or Python package code so the tests use the new build.
 
-Format changed Go files with `gofmt`. Prefer the standard library and the existing small API over new dependencies or generic abstractions. Add a focused regression test for behavior changes, and test actual native behavior rather than mocked return values.
+Format changed Go files with `gofmt`. Use the standard library and existing APIs before adding dependencies or abstractions. For behavior changes, add a focused regression test that calls the native library.
 
 ## Package changes
 
@@ -33,4 +33,4 @@ Follow [the release procedure](docs/RELEASING.md) to build from a source archive
 
 ## Pull requests
 
-Explain the problem, resulting behavior and verification. Include OS/architecture and Python/Go versions for native changes. Use a minimal hand-written reproduction instead of uploading private data. Keep discussion respectful and specific; review the code and evidence rather than the person.
+Explain the problem, the new behavior and the checks you ran. For native changes, include the operating system, architecture, Python version and Go version. Use a minimal hand-written example without private data. Keep discussion focused on the code and evidence.

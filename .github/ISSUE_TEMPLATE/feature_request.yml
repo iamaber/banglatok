@@ -5,7 +5,7 @@ body:
     id: problem
     attributes:
       label: What are you trying to do?
-      description: Describe the text/language/platform and the limitation you encountered.
+      description: Describe your text, language, platform and the limitation you encountered.
     validations:
       required: true
   - type: textarea

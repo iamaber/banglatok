@@ -3,19 +3,19 @@ description: Report an installation, native-runtime or tokenization problem.
 body:
   - type: markdown
     attributes:
-      value: Use a small hand-written example. Do not upload credentials, private text, or unreviewed corpus/model files. For vulnerabilities, follow SECURITY.md.
+      value: Use a small hand-written example. Do not upload credentials, private text or unreviewed corpus or model files. Follow SECURITY.md for private vulnerability reporting.
   - type: input
     id: environment
     attributes:
       label: Environment
-      description: OS/version, architecture, Python version, package version; Go/compiler version for source builds.
+      description: Include the operating system and its version, architecture, Python version and package version. For source builds, include the Go and C compiler versions.
     validations:
       required: true
   - type: textarea
     id: installation
     attributes:
       label: Installation method
-      description: Exact install command and whether you used a wheel or a source build.
+      description: Give the exact install command and state whether you used a wheel or a source build.
       render: shell
     validations:
       required: true
@@ -23,7 +23,7 @@ body:
     id: reproduction
     attributes:
       label: Minimal reproduction
-      description: Small Python example plus model format/version or the bundled toy model. Include the full error traceback.
+      description: Include a small Python example and the full traceback. Use the bundled toy model or state the format and version of your model.
       render: python
     validations:
       required: true

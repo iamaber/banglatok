@@ -6,7 +6,7 @@ labels:
 body:
   - type: markdown
     attributes:
-      value: Independent results are valuable whether they confirm or challenge the published numbers. Do not include private text or data you cannot redistribute.
+      value: Submit results even if they differ from the published numbers. Do not include private text or data you cannot redistribute.
   - type: input
     id: environment
     attributes:
@@ -18,7 +18,7 @@ body:
     id: corpus
     attributes:
       label: Workload and data
-      description: Describe the text, language/script mix, sample size, selection method, and license or public URL. State whether the data may overlap tokenizer training data.
+      description: Describe the text, languages and scripts, sample size, selection method, and license or public URL. State whether the data may overlap the tokenizer's training data.
     validations:
       required: true
   - type: textarea
@@ -33,7 +33,7 @@ body:
     id: results
     attributes:
       label: Results
-      description: Include raw measurements, units, number of runs, summary statistic, and every tokenizer/model version compared.
+      description: Include raw measurements, units, number of runs, summary statistic, and versions of the tokenizers and models you compared.
     validations:
       required: true
   - type: textarea
