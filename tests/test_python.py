@@ -866,6 +866,7 @@ class TokenizerTests(unittest.TestCase):
             "ami valo asi 🙂",
             "  a\t\nবাংলা  ",
             "long " * 400,
+            ("আমি বাংলায় গান গাই। Hello world 1234! " * 260),
         ]
         try:
             with Tokenizer.from_pretrained("bn-bpe-58k") as tok:
@@ -876,6 +877,10 @@ class TokenizerTests(unittest.TestCase):
                 fast_dec_single = [tok.decode(r) for r in fast_batch]
                 fast_dec_batch = tok.decode_batch(fast_batch)
                 fast_call = tok(texts, padding=True, return_offsets_mapping=True)
+                # Exercise build_int_list above the 65,536 int-cache limit.
+                huge_text = "x " * 140000
+                fast_huge_count = tok.count_tokens_batch([huge_text])
+                self.assertGreater(fast_huge_count[0], 65536)
 
                 _native._FAST = None
                 ct_single = [tok.encode(t) for t in texts]
@@ -885,6 +890,7 @@ class TokenizerTests(unittest.TestCase):
                 ct_dec_single = [tok.decode(r) for r in ct_batch]
                 ct_dec_batch = tok.decode_batch(ct_batch)
                 ct_call = tok(texts, padding=True, return_offsets_mapping=True)
+                ct_huge_count = tok.count_tokens_batch([huge_text])
 
                 self.assertEqual(fast_single, ct_single)
                 self.assertEqual(fast_batch, ct_batch)
@@ -893,6 +899,8 @@ class TokenizerTests(unittest.TestCase):
                 self.assertEqual(fast_dec_single, ct_dec_single)
                 self.assertEqual(fast_dec_batch, ct_dec_batch)
                 self.assertEqual(fast_call, ct_call)
+                self.assertEqual(fast_huge_count, ct_huge_count)
+                self.assertEqual(fast_huge_count, [tok.count_tokens(huge_text)])
         finally:
             _native._FAST = saved_fast
 

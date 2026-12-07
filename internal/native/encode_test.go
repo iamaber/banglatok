@@ -38,6 +38,37 @@ func TestEncodeIntoUndersizedBuffer(t *testing.T) {
 	}
 }
 
+func TestEncodeOne(t *testing.T) {
+	_, model := loadTestModel(t, "bpe")
+	r := Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+	for _, text := range []string{"", "আমি 🙂 আমি", "আমি বাংলা বলি " + string(make([]byte, 2048))} {
+		want := model.Encode(text)
+		enc, err := r.EncodeOne(1, text)
+		if err != nil {
+			t.Fatalf("EncodeOne(%q): %v", text[:min(len(text), 16)], err)
+		}
+		if enc.Len() != len(want) {
+			enc.Release()
+			t.Fatalf("EncodeOne len=%d, want %d", enc.Len(), len(want))
+		}
+		out := make([]uint32, enc.Len())
+		enc.Write(out)
+		for i, id := range want {
+			if out[i] != uint32(id) {
+				t.Fatalf("EncodeOne ID %d: %d != %d", i, out[i], id)
+			}
+		}
+	}
+	if enc, err := r.EncodeOne(1, "release me"); err != nil {
+		t.Fatal(err)
+	} else {
+		enc.Release()
+	}
+	if _, err := r.EncodeOne(999, "closed"); err == nil {
+		t.Fatal("expected error for unknown handle")
+	}
+}
+
 // Arbitrary text and byte lengths must yield either ErrBatchLengths or
 // exactly one ID list per text, matching direct encoding.
 func FuzzEncodeBatch(f *testing.F) {

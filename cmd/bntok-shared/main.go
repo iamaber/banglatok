@@ -57,6 +57,41 @@ func bntok_encode_into(handle C.ulonglong, data *C.char, length C.int, out *C.ui
 	return C.longlong(n)
 }
 
+// bntok_encode_one encodes one UTF-8 text in a single pass. IDs go to out when
+// capacity is large enough, otherwise to a malloc'd *allocated that the caller
+// frees with bntok_free. Input and output memory are only used during the call.
+//
+//export bntok_encode_one
+func bntok_encode_one(handle C.ulonglong, data *C.char, length C.int, out *C.uint32_t, capacity C.int, allocated **C.uint32_t) C.longlong {
+	if length < 0 || capacity < 0 || allocated == nil || (data == nil && length != 0) || (out == nil && capacity != 0) {
+		return encodeInvalid
+	}
+	*allocated = nil
+	text := unsafe.String((*byte)(unsafe.Pointer(data)), int(length))
+	encoded, err := registry.EncodeOne(uint64(handle), text)
+	if err != nil {
+		if errors.Is(err, native.ErrBatchSize) {
+			return encodeTooLarge
+		}
+		return encodeClosed
+	}
+	n := encoded.Len()
+	if n == 0 {
+		encoded.Release()
+		return 0
+	}
+	if n > int(capacity) {
+		out = C.bntok_alloc_ids(C.size_t(n))
+		if out == nil {
+			encoded.Release()
+			return encodeTooLarge
+		}
+		*allocated = out
+	}
+	encoded.Write(unsafe.Slice((*uint32)(unsafe.Pointer(out)), n))
+	return C.longlong(n)
+}
+
 // bntok_encode_batch encodes count consecutive texts of data, given as byte
 // lengths, with up to threads workers (every CPU when threads <= 0), and
 // shapes the rows as native.Layout describes. It overwrites lengths with each

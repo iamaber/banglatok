@@ -85,6 +85,15 @@ def library() -> ctypes.CDLL:
     # bntok_encode_into omits argtypes to avoid per-call ctypes from_param
     # overhead on the single-text hot path; callers pass pre-boxed _handle_arg.
     lib.bntok_encode_into.restype = ctypes.c_longlong
+    lib.bntok_encode_one.argtypes = [
+        ctypes.c_ulonglong,
+        ctypes.c_char_p,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    lib.bntok_encode_one.restype = ctypes.c_longlong
     lib.bntok_encode_batch.argtypes = [
         ctypes.c_ulonglong,
         ctypes.c_char_p,
@@ -300,6 +309,7 @@ class NativeHandle:
         self.pre_tokenizer = response.get("pre_tokenizer", "")
         self.stage1_merges = response.get("stage1_merges", 0)
         self._encode_into = self._lib.bntok_encode_into
+        self._encode_one = self._lib.bntok_encode_one
         self._encode_batch = self._lib.bntok_encode_batch
         self._encode_pair_batch = self._lib.bntok_encode_pair_batch
         self._offsets_batch = self._lib.bntok_offsets_batch
@@ -337,22 +347,32 @@ class NativeHandle:
             self.check_open()
             return cast(list[int], _FAST.encode_one(self._handle, text))
         data = self._payload(text)
-        ids = self._buffers.one
-        count: int = self._encode_into(self._handle_arg, data, len(data), ids.ids, ids.size)
-        if count > ids.size:
-            if count > _MAX_PAYLOAD:
-                raise MemoryError("encoded output is too large")
+        buffers = self._buffers
+        ids = buffers.one
+        allocated = ctypes.c_void_p()
+        count: int = self._encode_one(
+            self._handle,
+            data,
+            len(data),
+            ids.ids,
+            ids.size,
+            ctypes.byref(allocated),
+        )
+        if allocated.value is not None and not 0 <= count <= _MAX_PAYLOAD:
+            self._lib.bntok_free(allocated)
+            raise ValueError("native encoder returned an inconsistent ID count")
+        if allocated.value is None:
+            if count < 0:
+                self.check_open()
+                raise _encode_error(count)
+            return ids.view[:count].tolist()
+        try:
+            raw = (ctypes.c_uint32 * count).from_address(allocated.value)
+            return memoryview(raw).cast("B").cast("I").tolist()
+        finally:
+            self._lib.bntok_free(allocated)
             if count <= _MAX_KEPT_IDS:
-                ids = self._buffers.one = _IDs(min(max(count, 2 * ids.size), _MAX_KEPT_IDS))
-            else:
-                ids = _IDs(count)
-            count = self._encode_into(self._handle_arg, data, len(data), ids.ids, ids.size)
-            if count > ids.size:
-                raise ValueError("native encoder returned an inconsistent ID count")
-        if count < 0:
-            self.check_open()
-            raise _encode_error(count)
-        return ids.view[:count].tolist()
+                buffers.one = _IDs(min(max(count, 2 * ids.size), _MAX_KEPT_IDS))
 
     def count(self, text: str) -> int:
         """Return the number of IDs without materializing them in Python."""

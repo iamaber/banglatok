@@ -52,9 +52,13 @@ enum {
 #define BNTOK_STACK_BYTES 4096
 #define BNTOK_STACK_ITEMS 256
 #define BNTOK_STACK_PAYLOAD 8192
+#define BNTOK_INT_CACHE_SIZE 65536
 
 typedef long long (*fn_encode_into)(
     unsigned long long handle, const char *data, int length, uint32_t *out, int capacity);
+typedef long long (*fn_encode_one)(
+    unsigned long long handle, const char *data, int length, uint32_t *out, int capacity,
+    uint32_t **allocated);
 typedef long long (*fn_encode_batch)(
     unsigned long long handle, const char *data, int length, uint32_t *lengths, int count,
     int threads, long long max_length, int special, long long width, uint32_t *out, int capacity,
@@ -69,10 +73,12 @@ typedef void (*fn_free)(void *ptr);
 
 static int g_inited = 0;
 static fn_encode_into g_encode_into = NULL;
+static fn_encode_one g_encode_one = NULL;
 static fn_encode_batch g_encode_batch = NULL;
 static fn_count_batch g_count_batch = NULL;
 static fn_decode_batch g_decode_batch = NULL;
 static fn_free g_free = NULL;
+static PyObject *g_int_cache[BNTOK_INT_CACHE_SIZE];
 
 static PyObject *raise_encode_error(long long status) {
     if (status == BNTOK_CLOSED) {
@@ -141,15 +147,17 @@ static PyObject *fast_init(PyObject *Py_UNUSED(self), PyObject *arg) {
         return NULL;
     }
     fn_encode_into enc_into = (fn_encode_into)bntok_dlsym(lib, "bntok_encode_into");
+    fn_encode_one enc_one = (fn_encode_one)bntok_dlsym(lib, "bntok_encode_one");
     fn_encode_batch enc_batch = (fn_encode_batch)bntok_dlsym(lib, "bntok_encode_batch");
     fn_count_batch cnt_batch = (fn_count_batch)bntok_dlsym(lib, "bntok_count_batch");
     fn_decode_batch dec_batch = (fn_decode_batch)bntok_dlsym(lib, "bntok_decode_batch");
     fn_free fn_fr = (fn_free)bntok_dlsym(lib, "bntok_free");
-    if (!enc_into || !enc_batch || !cnt_batch || !dec_batch || !fn_fr) {
+    if (!enc_into || !enc_one || !enc_batch || !cnt_batch || !dec_batch || !fn_fr) {
         PyErr_SetString(PyExc_RuntimeError, "missing expected symbols in Go shared library");
         return NULL;
     }
     g_encode_into = enc_into;
+    g_encode_one = enc_one;
     g_encode_batch = enc_batch;
     g_count_batch = cnt_batch;
     g_decode_batch = dec_batch;
@@ -164,10 +172,27 @@ static PyObject *build_int_list(const uint32_t *values, Py_ssize_t count) {
         return NULL;
     }
     for (Py_ssize_t i = 0; i < count; i++) {
-        PyObject *item = PyLong_FromUnsignedLong((unsigned long)values[i]);
-        if (!item) {
-            Py_DECREF(list);
-            return NULL;
+        uint32_t v = values[i];
+        PyObject *item = NULL;
+        if (v < BNTOK_INT_CACHE_SIZE) {
+            item = g_int_cache[v];
+            if (item != NULL) {
+                Py_INCREF(item);
+            } else {
+                item = PyLong_FromUnsignedLong((unsigned long)v);
+                if (!item) {
+                    Py_DECREF(list);
+                    return NULL;
+                }
+                Py_INCREF(item);
+                g_int_cache[v] = item;
+            }
+        } else {
+            item = PyLong_FromUnsignedLong((unsigned long)v);
+            if (!item) {
+                Py_DECREF(list);
+                return NULL;
+            }
         }
         if (PyList_SetItem(list, i, item) < 0) {
             Py_DECREF(list);
@@ -201,41 +226,26 @@ static PyObject *fast_encode_one(PyObject *Py_UNUSED(self), PyObject *args) {
     }
 
     uint32_t stack_buf[BNTOK_STACK_IDS];
+    uint32_t *allocated = NULL;
     long long count = 0;
     Py_BEGIN_ALLOW_THREADS
-    count = g_encode_into(handle, text_ptr, (int)text_len, stack_buf, BNTOK_STACK_IDS);
+    count = g_encode_one(
+        handle, text_ptr, (int)text_len, stack_buf, BNTOK_STACK_IDS, &allocated);
     Py_END_ALLOW_THREADS
 
-    if (count < 0) {
-        return raise_encode_error(count);
-    }
-    if (count <= BNTOK_STACK_IDS) {
-        return build_int_list(stack_buf, (Py_ssize_t)count);
-    }
-    if ((unsigned long long)count > BNTOK_MAX_PAYLOAD) {
-        PyErr_SetString(PyExc_MemoryError, "encoded output is too large");
-        return NULL;
-    }
-    uint32_t *heap_buf = (uint32_t *)malloc((size_t)count * sizeof(uint32_t));
-    if (!heap_buf) {
-        return PyErr_NoMemory();
-    }
-    long long retry = 0;
-    Py_BEGIN_ALLOW_THREADS
-    retry = g_encode_into(handle, text_ptr, (int)text_len, heap_buf, (int)count);
-    Py_END_ALLOW_THREADS
-
-    if (retry < 0) {
-        free(heap_buf);
-        return raise_encode_error(retry);
-    }
-    if (retry > count) {
-        free(heap_buf);
+    if (allocated != NULL && (count < 0 || (unsigned long long)count > BNTOK_MAX_PAYLOAD)) {
+        g_free(allocated);
         PyErr_SetString(PyExc_ValueError, "native encoder returned an inconsistent ID count");
         return NULL;
     }
-    PyObject *result = build_int_list(heap_buf, (Py_ssize_t)retry);
-    free(heap_buf);
+    if (allocated == NULL && count < 0) {
+        return raise_encode_error(count);
+    }
+    const uint32_t *res = allocated ? allocated : stack_buf;
+    PyObject *result = build_int_list(res, (Py_ssize_t)count);
+    if (allocated) {
+        g_free(allocated);
+    }
     return result;
 }
 
@@ -952,12 +962,22 @@ static PyMethodDef fast_methods[] = {
     {NULL, NULL, 0, NULL},
 };
 
+static void fast_free(void *Py_UNUSED(module)) {
+    for (size_t i = 0; i < BNTOK_INT_CACHE_SIZE; i++) {
+        Py_CLEAR(g_int_cache[i]);
+    }
+}
+
 static struct PyModuleDef fastmodule = {
     PyModuleDef_HEAD_INIT,
     "_fast",
     "CPython Stable ABI fast bridge to banglatok's Go shared library.",
     -1,
     fast_methods,
+    NULL,
+    NULL,
+    NULL,
+    fast_free,
 };
 
 PyMODINIT_FUNC PyInit__fast(void) {
