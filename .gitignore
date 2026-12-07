@@ -14,6 +14,7 @@ __pycache__/
 build/
 dist/
 bin/
+/_site/
 src/banglatok/_go.*
 
 # Corpora and trained models
@@ -40,6 +41,7 @@ models/
 .DS_Store
 Thumbs.db
 
-# Agent instructions
+# Local agent and audit files
 AGENTS.md
 .agents/
+/.audit/
