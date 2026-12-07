@@ -15,7 +15,7 @@ import (
 	"github.com/parquet-go/parquet-go"
 )
 
-// LoadSources reads the frozen local downloads; it never fetches a moving URL.
+// LoadSources reads the frozen local downloads without making network requests.
 func LoadSources(raw string) ([]Record, error) {
 	var records []Record
 	for _, split := range []string{"train", "validation", "test"} {

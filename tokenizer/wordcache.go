@@ -7,8 +7,6 @@ import (
 	"unicode/utf8"
 )
 
-// wordCache maps a word to its IDs without per-entry pointers: words and IDs
-// live in two flat arrays and a linear-probing table holds their offsets.
 type wordCache struct {
 	seed  [3]uint64
 	slots []wordSlot

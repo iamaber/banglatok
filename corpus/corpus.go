@@ -34,9 +34,8 @@ type Stats struct {
 	Characters map[string]int `json:"split_bucket_characters"`
 }
 
-// Key catches punctuation, case and whitespace variants without changing the
-// text used for fitting. It is a leakage and deduplication key, not inference
-// normalization.
+// Key produces a key for deduplication and split overlap checks. It ignores
+// punctuation, case and whitespace differences without changing training text.
 func Key(s string) string {
 	return keyNormalized(tokenizer.Normalize(s))
 }
@@ -52,8 +51,8 @@ func keyNormalized(s string) string {
 }
 
 // Prepare groups paired forms, article paragraphs, exact canonical duplicates,
-// and long-text SimHash neighbors before assigning splits. Official test/dev
-// membership wins over hash assignment and propagates to connected forms.
+// and long-text SimHash neighbors before assigning splits. An official test or
+// validation assignment takes precedence over the hash for the entire group.
 func Prepare(records []Record, out string) (Stats, error) {
 	st := Stats{Input: len(records), Counts: map[string]int{}, Characters: map[string]int{}}
 	prepared, err := prepareRecords(records, &st)
@@ -185,10 +184,9 @@ func combineBuckets(perBucket map[string]map[string]float64, sentences map[strin
 	return counts, mixture, nil
 }
 
-// PreTokenCounts is the Version 3 counterpart to WordCounts: it partitions each
-// normalized sentence with preTokenizer, attaches leading spaces, applies the
-// same sentence-equal bucket weighting, and also returns raw chunk frequencies
-// for selecting CacheWords.
+// PreTokenCounts is the version 3 equivalent of WordCounts. It splits each
+// normalized sentence with preTokenizer and attaches leading spaces. It uses
+// the same weights as WordCounts and returns raw chunk counts for CacheWords.
 func PreTokenCounts(path, preTokenizer string, mixture map[string]float64) (map[string]float64, map[string]int, map[string]float64, error) {
 	if !tokenizer.ValidPreTokenizer(preTokenizer) {
 		return nil, nil, nil, fmt.Errorf("unknown pre-tokenizer %q", preTokenizer)
@@ -241,9 +239,9 @@ func PreTokenCounts(path, preTokenizer string, mixture map[string]float64) (map[
 	return counts, rawCounts, mixture, nil
 }
 
-// WeightedStage1Sequences encodes each training record with stage1 and splits
-// long sequences into windows of at most maxWindow tokens (breaking at any byte
-// fallback token), preserving the bucket mixture weights for Stage-2 SuperBPE.
+// WeightedStage1Sequences encodes training records with stage1. It splits the
+// output at byte fallback tokens and limits each window to maxWindow tokens.
+// It retains the bucket mixture weights for stage 2 SuperBPE training.
 func WeightedStage1Sequences(path string, stage1 *tokenizer.Tokenizer, mixture map[string]float64, maxWindow int) ([]tokenizer.WeightedTokens, error) {
 	if maxWindow < 2 {
 		maxWindow = 64

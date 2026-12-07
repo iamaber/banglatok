@@ -1,5 +1,3 @@
-// Package native owns the JSON control and binary encoding interfaces used by Python.
-// No Go pointers cross the C boundary; callers receive numeric model handles.
 package native
 
 import (
@@ -52,7 +50,6 @@ func (r *Registry) Call(data []byte) []byte {
 			result.Error = err.Error()
 		}
 	}
-	// response contains only JSON-safe primitive values.
 	encoded, _ := json.Marshal(result)
 	return encoded
 }

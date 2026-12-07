@@ -200,10 +200,9 @@ func (t *Tokenizer) initUnigramTrie() error {
 	return nil
 }
 
-// Load reads a JSON model or a standalone compiled .bntok model, detecting
-// the format by magic bytes. For JSON models, a compiled sidecar (see
-// CompiledPath) replaces parsing and cache segmentation when it matches the JSON
-// bytes exactly.
+// Load reads a JSON or compiled .bntok model. It uses the file's magic bytes
+// to identify the format. For a JSON model, a matching compiled file at
+// CompiledPath(path) avoids parsing JSON and segmenting cached words.
 func Load(path string) (*Tokenizer, error) {
 	if hasCompiledMagic(path) {
 		return loadCompiledFile(path)
@@ -266,9 +265,6 @@ func validCacheChunk(version int, word string) bool {
 	return !strings.Contains(rest, " ") && rest == Normalize(rest)
 }
 
-// cacheWords lists vocabulary strings and optional training words, never
-// caller text. Load computes their actual segmentation rather than assuming
-// that every learned piece wins against competing Unigram paths or BPE ranks.
 func cacheWords(m Model) []string {
 	words := make([]string, 0, len(m.Pieces)+len(m.CacheWords))
 	for _, piece := range m.Pieces {
@@ -296,7 +292,7 @@ func (t *Tokenizer) Encode(text string) []int {
 	return t.AppendEncode(nil, text)
 }
 
-// AppendEncode appends the IDs of text to dst, letting callers reuse buffers.
+// AppendEncode appends the IDs of text to dst so callers can reuse buffers.
 func (t *Tokenizer) AppendEncode(dst []int, text string) []int {
 	if dst == nil {
 		dst = make([]int, 0, len(text)/4+8)
@@ -318,8 +314,8 @@ func (t *Tokenizer) AppendEncode(dst []int, text string) []int {
 	return t.appendNormalized(dst, Normalize(text), &scratch)
 }
 
-// AppendEncodeLimit appends up to limit IDs of text to dst (limit <= 0 encodes
-// the full text). Output is identical to Encode(text)[:min(len, limit)].
+// AppendEncodeLimit appends up to limit IDs from Encode(text) to dst.
+// A nonpositive limit appends all IDs.
 func (t *Tokenizer) AppendEncodeLimit(dst []int, text string, limit int) []int {
 	if limit <= 0 {
 		return t.AppendEncode(dst, text)
@@ -715,8 +711,6 @@ func (t *Tokenizer) appendV3(dst []int, norm string, limit int) []int {
 	return ids
 }
 
-// appendIfNormalized encodes text only when it is already in Normalize form,
-// skipping a full normalization pass for the common case.
 func (t *Tokenizer) appendIfNormalized(dst []int, s string, scratch *[]viterbiState) ([]int, bool) {
 	ids, first := dst, len(dst)
 	for len(s) > 0 {
@@ -924,8 +918,8 @@ var ErrInvalidUTF8 = fmt.Errorf("token sequence is not valid UTF-8")
 // ErrDecodeSize indicates a decoded sequence exceeds the caller's byte budget.
 var ErrDecodeSize = fmt.Errorf("decoded batch is too large")
 
-// DecodedLen computes the exact UTF-8 byte length of ids without allocating,
-// returning ErrDecodeSize early if it would exceed limit.
+// DecodedLen computes the exact UTF-8 byte length of ids without allocating.
+// It returns ErrDecodeSize if the decoded text would exceed limit.
 func (t *Tokenizer) DecodedLen(ids []uint32, skipSpecial bool, limit int) (int, error) {
 	total := 0
 	base := uint32(PieceOffset + len(t.model.Pieces))
