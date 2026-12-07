@@ -1,19 +1,19 @@
 # Comparison with popular Bangla-capable tokenizers
 
-[compare_popular.py](compare_popular.py) ran the cross-tokenizer comparison on 2 December 2026 using one thread on an Apple M5 with macOS 27 and Python 3.12. The raw measurements are in [results/popular-comparison.json](results/popular-comparison.json). The separate operations benchmark below was refreshed after the v3 encoder and C-shim optimizations on the same M5 and a 12-vCPU Linux `x86_64` host with an NVIDIA L4. It measured batches across cores, decoding, token counts, bounded encoding and transfers to the GPU.
+[compare_popular.py](compare_popular.py) ran the cross-tokenizer comparison on 2 December 2026 on one Apple M5 thread with macOS 27 and Python 3.12. See [results/popular-comparison.json](results/popular-comparison.json) for the raw measurements. The operations benchmark ran after the version 3 encoder and C extension changes on the same M5 and a 12-vCPU Linux `x86_64` host with an NVIDIA L4. It measured batch encoding across cores, decoding, token counting, encoding with a token limit and transfers to the GPU.
 
-Neither bundled model trained on BanglishRev. On those reviews, the benchmark found the following:
+Neither bundled model trained on BanglishRev. The benchmark found the following on BanglishRev reviews:
 
 - `bn-bpe-58k` emits the fewest tokens among the lossless tokenizers tested. It emits 25% fewer tokens than `o200k_base`, 24% fewer than BanglaBERT, 23% fewer than XLM-R / multilingual-E5 / BGE-M3, 11% fewer than MuRIL and 63% fewer than Qwen3. On Bengali-script reviews, `bn-bpe-58k` uses 1.338 tokens per word and BanglaBERT uses 1.343. Their overall round-trip rates are 100% and 51.1%, respectively.
 - At the same vocabulary size, `bn-bpe-58k` emits 5.0% fewer tokens than SentencePiece Unigram and 4.8% fewer than SentencePiece BPE. For `bn-bpe-28k`, the differences are 4.6% and 5.0%. The SentencePiece baselines used only the original corpus. The comparison does not separate the effects of the added data from those of `unicode-v1` and word-only SuperBPE.
-- banglatok is the fastest tokenizer tested. Across single calls and batches of 64, it is 1.8 to 2.2× as fast as SentencePiece Unigram, 4.5 to 5.6× as fast as SentencePiece BPE, 2.1 to 7.3× as fast as tiktoken `o200k_base`, and about 8.7 to 15.5× as fast as Hugging Face `tokenizers`.
+- banglatok encoded text faster than every other tokenizer tested. Across single calls and batches of 64, it ran 1.8 to 2.2 times as fast as SentencePiece Unigram, 4.5 to 5.6 times as fast as SentencePiece BPE, 2.1 to 7.3 times as fast as tiktoken `o200k_base` and about 8.7 to 15.5 times as fast as Hugging Face `tokenizers`.
 - Both bundled models reproduce all normalized inputs in this benchmark.
 
 ## Unseen-source BanglishRev product reviews
 
-The benchmark uses 10,000 unique e-commerce reviews from [BanglishRev](https://huggingface.co/datasets/BanglishRev/bangla-english-and-code-mixed-ecommerce-review-dataset), licensed under CC BY-NC-SA 4.0. The script takes a deterministic sample from the first 64 MiB of `reviews v1.json`, with SHA-256 starting `553b8e1e`. The sample totals 1,297,966 UTF-8 bytes, with reviews between 12 and 2,000 characters. The benchmark groups reviews by script: Bengali only, Latin only and mixed. The Latin group includes English and Banglish.
+The benchmark uses 10,000 unique e-commerce reviews from [BanglishRev](https://huggingface.co/datasets/BanglishRev/bangla-english-and-code-mixed-ecommerce-review-dataset). BanglishRev is licensed under CC BY-NC-SA 4.0. The script takes a deterministic sample from the first 64 MiB of `reviews v1.json`. The SHA-256 digest of that file prefix starts with `553b8e1e`. The sample contains 1,297,966 UTF-8 bytes. Reviews range from 12 to 2,000 characters. The benchmark groups reviews by script: Bengali only, Latin only and mixed. The Latin group includes English and Banglish.
 
-Speed is MB/s for single calls / batches of 64, median of 5 passes.
+Each row gives median speeds over five passes, in MB/s. The first value is for single calls and the second is for batches of 64.
 
 | Tokenizer | Vocab | Tokens/word | Lossless round trip | Texts with UNK | MB/s |
 |---|---:|---:|---:|---:|---:|
@@ -46,14 +46,14 @@ Speed is MB/s for single calls / batches of 64, median of 5 passes.
 | BanglaBERT | 1.343 | 2.099 | 1.515 |
 | Bangla-BERT (sagorsarker) | 1.866 | **1.234** | 1.705 |
 | MuRIL | 1.499 | 1.499 | 1.486 |
-| XLM-R / mE5 / BGE-M3 | 2.024 | 1.520 | 1.927 |
+| XLM-R / multilingual-E5 / BGE-M3 | 2.024 | 1.520 | 1.927 |
 | Qwen3 | 6.282 | 1.504 | 5.323 |
 
 Only sagorsarker's Bangla-BERT uses fewer tokens per word than `bn-bpe-58k` on Latin-script reviews. It lowercases and strips accents, reproduces 0.32% of normalized reviews and emits `[UNK]` in 74% of reviews. `bn-bpe-58k` uses the fewest tokens per word on Bengali and mixed scripts overall, and on every script among the lossless tokenizers tested.
 
 ## In-domain frozen validation split
 
-The frozen validation split contains 14,779 records from the sources in [data/CORPUS.md](../data/CORPUS.md). It totals 3,013,257 bytes across the Bangla, Banglish, code-mixed and English buckets. The bundled models and SentencePiece baselines trained on records from the same sources. Use BanglishRev for a comparison on an unseen source. Speed is in megabytes per second for single calls and batches of 64.
+The frozen validation split has 14,779 records from the sources in [data/CORPUS.md](../data/CORPUS.md). It has 3,013,257 bytes across the Bangla, Banglish, code-mixed and English groups. The bundled models and SentencePiece baselines use training records from the same sources. Use BanglishRev to compare tokenizers on an unseen source. The speed column gives MB/s for single calls followed by batches of 64.
 
 | Tokenizer | Vocab | Tokens/word | Lossless round trip | Texts with UNK | MB/s |
 |---|---:|---:|---:|---:|---:|
@@ -70,12 +70,12 @@ The frozen validation split contains 14,779 records from the sources in [data/CO
 | Bangla-BERT (sagorsarker) | 101,975 | 1.698 | 0.64% | 11,971 | 7.8 / 7.8 |
 | MuRIL | 197,258 | 1.629 | 50.19% | 352 | 10.0 / 10.0 |
 | mBERT cased | 119,547 | 2.481 | 49.89% | 1,641 | 8.8 / 8.8 |
-| XLM-R / mE5 / BGE-M3 | 250,002 | 2.035 | 91.60% | 20 | 7.6 / 7.6 |
+| XLM-R / multilingual-E5 / BGE-M3 | 250,002 | 2.035 | 91.60% | 20 | 7.6 / 7.6 |
 | Qwen3 | 151,669 | 4.852 | 100% | 0 | 6.5 / 6.4 |
 
-In-domain, `bn-bpe-58k` is 3.3% shorter than same-size SentencePiece Unigram and 3.1% shorter than SentencePiece BPE.
+On the in-domain split, `bn-bpe-58k` emits 3.3% fewer tokens than same-size SentencePiece Unigram and 3.1% fewer than SentencePiece BPE.
 
-On 16 authored stress cases (emoji, ZWJ/ZWNJ, NUL, combining marks, other scripts, literal `<unk>`/`▁` text, URLs and an empty string), both bundled models, both tiktoken encodings and Qwen3 reproduce all 16. The SentencePiece baselines reproduce 15, XLM-R 11, BNLP 8, mBERT 6, BanglaBERT and MuRIL 5, and sagorsarker's Bangla-BERT 1.
+The 16 hand-written test cases cover emoji, zero-width joiners and non-joiners, NUL, combining marks, other scripts, literal `<unk>` and `▁` text, URLs and an empty string. Both bundled models, both tiktoken encodings and Qwen3 reproduce all 16. The SentencePiece baselines reproduce 15, XLM-R reproduces 11, BNLP reproduces 8 and mBERT reproduces 6. BanglaBERT and MuRIL reproduce 5 each. The sagorsarker Bangla-BERT model reproduces 1.
 
 ## banglatok batches on every core
 
@@ -92,12 +92,14 @@ An earlier run on the same reviews measured 239 MB/s for `bn-bpe-58k` and 224 MB
 
 ## Operations and GPU input pipeline (`arm64` vs `x86_64` + `NVIDIA L4`)
 
-Raw measurements are in [results/operations-comparison.json](results/operations-comparison.json), and [plot_operations.py](plot_operations.py) renders the summary chart. To measure decode throughput, zero-allocation token counting, bounded prefix encoding (`max_length`), NumPy tensor output, and end-to-end GPU feeding, both bundled models ran across the same 10,000 BanglishRev reviews (`1,297,966` UTF-8 bytes, ordered SHA-256 `24267460…`, `171,483` `bn-bpe-58k` tokens, `191,752` `bn-bpe-28k` tokens) using 3 warmup passes and median of 10 timed passes on two hosts:
+[results/operations-comparison.json](results/operations-comparison.json) has the raw measurements. [plot_operations.py](plot_operations.py) draws the summary chart.
 
-- **ARM host:** Apple M5 (`arm64`, 10 cores), macOS 27, Python 3.12.13.
-- **x86_64 + GPU host:** Linux `x86_64` container (12 vCPU, `Linux-6.6.159+`), Python 3.13.16, **NVIDIA L4**, PyTorch `2.14.1+cu130`, CUDA `13.0`.
+The benchmark uses the same 10,000 BanglishRev reviews for both bundled models. The reviews have 1,297,966 UTF-8 bytes. The SHA-256 digest of the ordered inputs starts with `24267460`. `bn-bpe-58k` emits 171,483 tokens and `bn-bpe-28k` emits 191,752 tokens. The benchmark takes the median of 10 timed passes after three warmups on each host:
 
-Tokenization in `banglatok` runs on the host CPU. The `long_docs` test joins consecutive blocks of 100 reviews into 100 long documents (`1,307,866` UTF-8 bytes) and compares a full `encode_batch(..., num_threads=1)` pass against `tok(long_docs, max_length=64, padding=True, num_threads=1)` (where MB/s divides total input document bytes by wall time while early-stop only tokenizes the ~3.6% prefix of 62 content tokens per document). GPU rows use `tok(..., max_length=512, padding=True, return_tensors="np")` followed by `torch.from_numpy(...).to("cuda")` for both `input_ids` and `attention_mask` plus `torch.cuda.synchronize()`.
+- Apple M5 with 10 `arm64` cores, macOS 27 and Python 3.12.13.
+- Linux `x86_64` container with 12 virtual CPUs, `Linux-6.6.159+`, Python 3.13.16, an NVIDIA L4, PyTorch `2.14.1+cu130` and CUDA `13.0`.
+
+The host CPU runs the tokenizer. The `long_docs` test joins consecutive blocks of 100 reviews into 100 documents with 1,307,866 UTF-8 bytes. It compares full encoding with `encode_batch(..., num_threads=1)` against `tok(long_docs, max_length=64, padding=True, num_threads=1)`. The limited call encodes 62 content tokens per document, about 3.6% of the input. Throughput divides the full input size in bytes by wall time. For the GPU rows, the benchmark calls `tok(..., max_length=512, padding=True, return_tensors="np")`. It transfers `input_ids` and `attention_mask` with `torch.from_numpy(...).to("cuda")` and finishes with `torch.cuda.synchronize()`.
 
 ### `bn-bpe-58k`
 
@@ -115,9 +117,9 @@ Tokenization in `banglatok` runs on the host CPU. The `long_docs` test joins con
 | `long_docs` `max_length=64` (1T) | 4,091.3 MB/s (32.0× faster) | 853.1 MB/s (26.1× faster) |
 | `tok(..., return_tensors="np")` batch 64 (1T) | 175.0 MB/s (25.8M tok/s) | 30.2 MB/s (4.5M tok/s) |
 | `tok(..., return_tensors="np")` batch 1,024 (all threads) | 453.3 MB/s (66.9M tok/s) | 54.8 MB/s (8.1M tok/s) |
-| GPU H2D transfer only, batch 1,024 (`.to("cuda")` + sync) | — | 150.1 MB/s (22.1M tok/s) |
-| CPU `return_tensors="np"` + `.to("cuda")`, batch 64 (1T) | — | 22.6 MB/s (3.3M tok/s) |
-| CPU `return_tensors="np"` + `.to("cuda")`, batch 1,024 (12T) | — | 54.4 MB/s (8.0M tok/s) |
+| Host-to-device transfer only, batch 1,024 (`.to("cuda")` + sync) | Not applicable | 150.1 MB/s (22.1M tok/s) |
+| CPU `return_tensors="np"` + `.to("cuda")`, batch 64 (1T) | Not applicable | 22.6 MB/s (3.3M tok/s) |
+| CPU `return_tensors="np"` + `.to("cuda")`, batch 1,024 (12T) | Not applicable | 54.4 MB/s (8.0M tok/s) |
 
 ### `bn-bpe-28k`
 
@@ -135,27 +137,27 @@ Tokenization in `banglatok` runs on the host CPU. The `long_docs` test joins con
 | `long_docs` `max_length=64` (1T) | 4,163.5 MB/s (35.5× faster) | 889.9 MB/s (27.2× faster) |
 | `tok(..., return_tensors="np")` batch 64 (1T) | 168.9 MB/s (27.6M tok/s) | 34.4 MB/s (5.6M tok/s) |
 | `tok(..., return_tensors="np")` batch 1,024 (all threads) | 435.6 MB/s (71.1M tok/s) | 82.5 MB/s (13.5M tok/s) |
-| GPU H2D transfer only, batch 1,024 (`.to("cuda")` + sync) | — | 138.8 MB/s (22.6M tok/s) |
-| CPU `return_tensors="np"` + `.to("cuda")`, batch 64 (1T) | — | 22.2 MB/s (3.6M tok/s) |
-| CPU `return_tensors="np"` + `.to("cuda")`, batch 1,024 (12T) | — | 60.4 MB/s (9.9M tok/s) |
+| Host-to-device transfer only, batch 1,024 (`.to("cuda")` + sync) | Not applicable | 138.8 MB/s (22.6M tok/s) |
+| CPU `return_tensors="np"` + `.to("cuda")`, batch 64 (1T) | Not applicable | 22.2 MB/s (3.6M tok/s) |
+| CPU `return_tensors="np"` + `.to("cuda")`, batch 1,024 (12T) | Not applicable | 60.4 MB/s (9.9M tok/s) |
 
-On the Apple M5, `return_tensors="np"` avoids building a Python list per sequence and runs about 40–48% faster than `encode_batch` for batches of 1,024 (453.3 vs 305.5 MB/s for `bn-bpe-58k`). On the 12-vCPU Colab L4 host, CPU tokenization + GPU transfer (`batch=1,024`) tracks the host tokenization rate closely (54.4 MB/s vs 54.8 MB/s for `bn-bpe-58k`, and 60.4 MB/s vs 82.5 MB/s for `bn-bpe-28k`), while isolated H2D transfer reaches 138.8–150.1 MB/s.
+On the Apple M5, `return_tensors="np"` avoids building a Python list for each sequence. It runs about 40% to 48% faster than `encode_batch` for batches of 1,024. With `bn-bpe-58k`, the rates are 453.3 and 305.5 MB/s, respectively. On the 12-vCPU Colab host with an NVIDIA L4, `bn-bpe-58k` runs at 54.4 MB/s with transfer and 54.8 MB/s without transfer for batches of 1,024. `bn-bpe-28k` runs at 60.4 MB/s with transfer and 82.5 MB/s without transfer. Host-to-device transfer alone runs at 138.8 to 150.1 MB/s.
 
 ## Method
 
 - **Input.** The benchmark applies NFC and whitespace normalization before passing text to each tokenizer. A round trip succeeds when `decode(encode(text)) == text` on the normalized text. Tokens per word divides the number of emitted IDs, excluding special tokens, by the number of whitespace-separated words.
 - **Timing.** The benchmark sets `TOKENIZERS_PARALLELISM=false` and `RAYON_NUM_THREADS=1` and requests `num_threads=1` for banglatok, SentencePiece and tiktoken batches. It reports the median of five passes and shuffles the tokenizer and mode order on each pass. Timing starts at the encode call and ends when it returns a Python list of integer IDs. The benchmark calls the Rust `tokenizers` backend for Hugging Face models. Each batch holds 64 texts. The benchmark excludes model loading and quality checks.
-- **SentencePiece baselines.** [train_sentencepiece_baselines.py](train_sentencepiece_baselines.py) trains SentencePiece Unigram and BPE on the original corpus's normalized training split with byte fallback, `character_coverage=1.0`, identity normalization, and a total vocabulary equal to each bundled model's (27,760 and 57,925). Settings and model hashes are in [results/sentencepiece-baselines.json](results/sentencepiece-baselines.json). They are not published packages.
-- **Candidates.** BNLP's `SentencepieceTokenizer` wraps exactly this `bn_spm.model`; an earlier run measured the wrapper itself with identical IDs. Multilingual-E5 and BGE-M3 use the XLM-R tokenizer unchanged. Versions: sentencepiece 0.2.3, tiktoken 0.14.0, tokenizers 0.23.3, transformers 5.22.2.
-- **Determinism.** Tokens per word, losslessness and UNK counts are deterministic. Speeds vary from run to run.
+- **SentencePiece baselines.** [train_sentencepiece_baselines.py](train_sentencepiece_baselines.py) trains SentencePiece Unigram and BPE on the original corpus's normalized training split. It uses byte fallback, `character_coverage=1.0` and identity normalization. It matches the bundled models' vocabulary sizes of 27,760 and 57,925. [results/sentencepiece-baselines.json](results/sentencepiece-baselines.json) records the settings and model hashes. The project does not publish the baselines as packages.
+- **Candidates.** BNLP's `SentencepieceTokenizer` wraps the `bn_spm.model` used here. An earlier run measured the wrapper and found identical IDs. multilingual-E5 and BGE-M3 use the XLM-R tokenizer unchanged. The comparison used sentencepiece 0.2.3, tiktoken 0.14.0, tokenizers 0.23.3 and transformers 5.22.2.
+- **Determinism.** Tokens per word, lossless round-trip rates and unknown token counts are deterministic. Speeds vary across runs.
 
 ## Limitations
 
 - The benchmark used one machine, warm caches and five repeats per run.
-- The SentencePiece baselines use the original corpus only. They did not see the dialect, private internal or synthetic Banglish data the bundled models add, so the gap to them is not a pure algorithm comparison.
+- The SentencePiece baselines use only the original corpus. Their training data excludes the added dialect, private transcript and synthetic Banglish records. The comparison measures differences in training data as well as tokenizer design.
 - Fewer tokens reduce computation and per-token API costs for the same text. The benchmark does not measure task accuracy. A language model must train on these vocabularies or adapt its embeddings to use them.
-- Script buckets on BanglishRev do not separate English from Banglish within Latin-script text.
-- BanglishRev is review text. Formal domains such as news and law may behave differently.
+- The Latin-script group in BanglishRev includes both English and Banglish.
+- BanglishRev contains product reviews. The benchmark does not test domains such as news or law.
 
 ## Reproduce
 

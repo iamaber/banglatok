@@ -1,11 +1,11 @@
-"""Compare the bundled tokenizer with tokenizers people already use for Bangla.
+"""Compare banglatok with other tokenizers that support Bangla.
 
-Two corpora: the frozen in-domain validation split, and an unseen-source
-sample of natural e-commerce reviews (BanglishRev) in Bengali script, Latin
-script (English and Banglish) and mixed script. Every candidate gets the same
-NFC/whitespace-normalized text. Timings are single-threaded and include each
-API's own preprocessing and conversion to Python ID lists; banglatok batches
-are also timed on every CPU, reported separately.
+The benchmark uses a frozen validation split and a sample of BanglishRev
+reviews from outside the training data. The reviews include Bengali script,
+Latin script and mixed scripts. Every tokenizer receives the same input with
+NFC and whitespace normalization. Single-thread timings include preprocessing
+and conversion to Python lists of IDs. The script times banglatok batches
+across all CPU cores and reports those results separately.
 """
 
 import argparse
@@ -268,7 +268,6 @@ def script(text: str) -> str:
 
 
 def load_reviews(path: Path, limit: int) -> list[tuple[str, str]]:
-    """Unique reviews of 12-2,000 characters from a raw BanglishRev byte prefix."""
     raw = path.read_text(encoding="utf-8", errors="ignore")
     matches = REVIEW.findall(raw)
     if not matches:
@@ -309,7 +308,6 @@ def load_validation(path: Path) -> list[tuple[str, str]]:
 
 
 def all_core_timings(texts: list[str], repeats: int, batch_size: int) -> dict[str, dict]:
-    """banglatok batches on every CPU; every other candidate stays single-threaded."""
     threads = os.cpu_count() or 1
     batches = [texts[i : i + batch_size] for i in range(0, len(texts), batch_size)]
     models = {
