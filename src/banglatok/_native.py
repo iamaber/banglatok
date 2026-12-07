@@ -1,5 +1,3 @@
-"""Owned-buffer C interfaces; the shared library loads on first use."""
-
 import codecs
 import ctypes
 import itertools
@@ -48,6 +46,7 @@ _CLOSED = -1
 _TOO_LARGE = -4
 _DECODE_INVALID_ID = -5
 _DECODE_INVALID_UTF8 = -6
+_AUTO_THREADS = 0
 _MAX_KEPT_IDS = 1 << 20
 _MAX_KEPT_BYTES = 1 << 20
 _MAX_KEPT_OFFSETS = 2 * _MAX_KEPT_IDS
@@ -58,11 +57,10 @@ _LONGER_THAN_ANY_ROW = _MAX_PAYLOAD + 1
 
 
 def threads(value: int | None) -> int:
-    """Resolve num_threads; 0 asks Go for every available CPU."""
     if value is None:
         setting = os.environ.get("BANGLATOK_NUM_THREADS", "").strip()
         if not setting:
-            return 0
+            return _AUTO_THREADS
         try:
             value = int(setting)
         except ValueError:
@@ -335,7 +333,6 @@ class NativeHandle:
         return data
 
     def encode_one(self, text: str) -> list[int]:
-        """Encode one text straight into a reusable per-thread buffer."""
         if _FAST is not None:
             self.check_open()
             return cast(list[int], _FAST.encode_one(self._handle, text))

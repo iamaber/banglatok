@@ -1,5 +1,3 @@
-"""Small, typed Python interface; all text processing stays in Go."""
-
 import ctypes
 import importlib
 import itertools
@@ -203,7 +201,7 @@ def normalize(text: str) -> str:
 
 
 def available_models() -> list[str]:
-    """Names accepted by :meth:`Tokenizer.from_pretrained`, bundled in the wheel."""
+    """Return the names of bundled models accepted by :meth:`Tokenizer.from_pretrained`."""
     names: set[str] = set()
     for name in os.listdir(_PRETRAINED):
         if name.endswith(".json"):
@@ -214,10 +212,10 @@ def available_models() -> list[str]:
 
 
 class Tokenizer:
-    """Load a Go JSON model once; reuse it for single or batch encoding.
+    """Load a tokenizer model for single or batch encoding.
 
-    Concurrent encode/decode calls are supported. Close only after concurrent
-    work has finished. Prefer a context manager for deterministic native cleanup.
+    Threads can share the tokenizer for encoding and decoding. Wait for them
+    before closing it. Use a context manager to release the native model on exit.
     """
 
     def __init__(self, model_path: str | os.PathLike[str]) -> None:
@@ -231,7 +229,7 @@ class Tokenizer:
 
     @classmethod
     def from_pretrained(cls, name: str = DEFAULT_MODEL) -> "Tokenizer":
-        """Load a model bundled with the package; no network access is used."""
+        """Load a bundled model without network access."""
         names = available_models()
         if name not in names:
             raise ValueError(f"unknown model {name!r}; available: {', '.join(names)}")
@@ -261,10 +259,11 @@ class Tokenizer:
     def encode_batch(
         self, texts: Sequence[str], *, num_threads: int | None = None
     ) -> list[list[int]]:
-        """Encode a batch in one native call, preserving input order.
+        """Encode a batch in input order with one native call.
 
-        Large batches are split across ``num_threads`` workers; the default is
-        ``BANGLATOK_NUM_THREADS`` or every CPU. IDs never depend on it.
+        The encoder splits large batches across ``num_threads`` workers.
+        The default is ``BANGLATOK_NUM_THREADS`` or all available CPUs.
+        The worker count does not change the token IDs.
         """
         if _native._FAST is not None:
             self._native.check_open()
@@ -304,7 +303,7 @@ class Tokenizer:
         return self._native.count_rows(*self._batch(texts, num_threads))
 
     def decode(self, ids: Sequence[int], *, skip_special_tokens: bool = False) -> str:
-        """Decode IDs to normalized text. Control IDs raise unless skipped."""
+        """Decode IDs to normalized text. Raise for control IDs unless skipped."""
         self._native.check_open()
         skip = bool(skip_special_tokens)
         if _native._FAST is not None and isinstance(ids, (list, tuple)):
@@ -452,7 +451,7 @@ class Tokenizer:
         return tokens[token_id]
 
     def token_to_id(self, token: str) -> int | None:
-        """Inverse of :meth:`id_to_token`; learned pieces win over byte names."""
+        """Look up an ID by token text. Prefer learned pieces over byte names."""
         return self._token_ids().get(_text(token))
 
     def get_vocab(self) -> dict[str, int]:
@@ -799,7 +798,7 @@ class Tokenizer:
         return ids
 
     def close(self) -> None:
-        """Release the native model; repeated close calls are harmless."""
+        """Release the native model. Later calls to close do nothing."""
         self._native.close()
 
     def __enter__(self) -> "Tokenizer":

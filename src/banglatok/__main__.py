@@ -1,5 +1,3 @@
-"""Command line: ``banglatok "আমি বাংলা বলি"`` or ``python -m banglatok``."""
-
 import argparse
 import io
 import json
@@ -9,9 +7,7 @@ from collections.abc import Iterator, Sequence
 from . import DEFAULT_MODEL, Tokenizer, __version__, available_models
 
 
-def _stdin_batches() -> Iterator[list[str]]:
-    """Yield the complete lines available so far, so piped input is batched
-    but a line is answered as soon as it arrives."""
+def _stdin_lines_by_read() -> Iterator[list[str]]:
     read1 = getattr(getattr(sys.stdin, "buffer", None), "read1", None)
     if read1 is None:
         for line in sys.stdin:
@@ -64,7 +60,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.skip_special_tokens and not args.decode:
         parser.error("--skip-special-tokens requires --decode")
-    # Bangla must survive pipes and redirects on Windows, whose default is a legacy code page.
+    # Use UTF-8 for pipes and redirects instead of the default Windows code page.
     for stream in (sys.stdin, sys.stdout):
         if isinstance(stream, io.TextIOWrapper):
             stream.reconfigure(encoding="utf-8")
@@ -75,7 +71,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         tokenizer = Tokenizer.from_pretrained(args.model)
     else:
         tokenizer = Tokenizer(args.model)
-    batches = iter([[" ".join(args.text)]]) if args.text else _stdin_batches()
+    batches = iter([[" ".join(args.text)]]) if args.text else _stdin_lines_by_read()
     with tokenizer:
         for chunk in batches:
             if args.decode:

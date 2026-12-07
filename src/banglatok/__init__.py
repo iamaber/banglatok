@@ -1,5 +1,3 @@
-"""Fast, lossless subword tokenizers for Bangla, English and Banglish (romanized Bengali)."""
-
 from typing import TYPE_CHECKING
 
 from ._tokenizer import (
