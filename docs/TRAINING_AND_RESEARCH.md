@@ -41,6 +41,8 @@ bin/bntok train -algorithm bpe -pretok unicode-v1 \
 bin/bntok compile models/bn-v3-58k.json
 ```
 
+Use `-stage2-word-punct` instead of `-stage2-word-only` to allow one trailing `।`, `.`, `,`, `?`, or `!` in a learned phrase. Both flags require a v3 BPE pre-tokenizer and a positive `-stage1-vocab` smaller than `-vocab`.
+
 `bntok fuse` and `bntok compile` still support legacy version 2 space-fused models.
 
 ## Model contract

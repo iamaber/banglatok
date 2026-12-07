@@ -865,6 +865,7 @@ class TokenizerTests(unittest.TestCase):
             "আমি ভালো আছি।",
             "ami valo asi 🙂",
             "  a\t\nবাংলা  ",
+            *("\x00" * (size - 1) for size in (1023, 1024, 1025)),
             "long " * 400,
             ("আমি বাংলায় গান গাই। Hello world 1234! " * 260),
         ]

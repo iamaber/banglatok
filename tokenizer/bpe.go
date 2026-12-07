@@ -793,10 +793,29 @@ func TrainBPEv3(counts map[string]float64, preTokenizer string, vocab, maxPieceR
 	return m, nil
 }
 
+// Stage2Mode controls which cross-chunk merges Stage-2 SuperBPE training allows.
+type Stage2Mode int
+
+const (
+	Stage2Unrestricted Stage2Mode = iota
+	Stage2WordOnly
+	Stage2WordPunct
+)
+
 // TrainSuperBPEStage2 extends a Version 3 Stage-1 BPE model with cross-word
 // Stage-2 merges up to vocab. When wordOnly is true, merges involving
 // punctuation, symbols, or digits are skipped.
 func TrainSuperBPEStage2(stage1 Model, weighted []WeightedTokens, vocab, maxPieceRunes int, wordOnly bool, log io.Writer) (Model, error) {
+	mode := Stage2Unrestricted
+	if wordOnly {
+		mode = Stage2WordOnly
+	}
+	return TrainSuperBPEStage2Mode(stage1, weighted, vocab, maxPieceRunes, mode, log)
+}
+
+// TrainSuperBPEStage2Mode extends a Version 3 Stage-1 BPE model with cross-word
+// Stage-2 merges under the given boundary mode.
+func TrainSuperBPEStage2Mode(stage1 Model, weighted []WeightedTokens, vocab, maxPieceRunes int, mode Stage2Mode, log io.Writer) (Model, error) {
 	if stage1.Version != 3 || stage1.Algorithm != "bpe" {
 		return Model{}, fmt.Errorf("stage 2 requires a version 3 BPE stage 1 model")
 	}
@@ -823,7 +842,8 @@ func TrainSuperBPEStage2(stage1 Model, weighted []WeightedTokens, vocab, maxPiec
 		freq = append(freq, item.Weight)
 	}
 	var allow func(a, b int) bool
-	if wordOnly {
+	switch mode {
+	case Stage2WordOnly:
 		wordOK := make([]bool, len(m.Pieces))
 		for i, p := range m.Pieces {
 			wordOK[i] = PieceIsWordOnly(p.Text)
@@ -833,6 +853,22 @@ func TrainSuperBPEStage2(stage1 Model, weighted []WeightedTokens, vocab, maxPiec
 				wordOK = append(wordOK, PieceIsWordOnly(m.Pieces[len(wordOK)].Text))
 			}
 			return wordOK[a] && wordOK[b]
+		}
+	case Stage2WordPunct:
+		leftOK := make([]bool, len(m.Pieces))
+		rightOK := make([]bool, len(m.Pieces))
+		for i, p := range m.Pieces {
+			leftOK[i] = PieceIsStrictWordOnly(p.Text)
+			rightOK[i], _ = PieceIsWordOrTrailingPunct(p.Text)
+		}
+		allow = func(a, b int) bool {
+			for len(leftOK) <= max(a, b) {
+				text := m.Pieces[len(leftOK)].Text
+				leftOK = append(leftOK, PieceIsStrictWordOnly(text))
+				rok, _ := PieceIsWordOrTrailingPunct(text)
+				rightOK = append(rightOK, rok)
+			}
+			return leftOK[a] && rightOK[b]
 		}
 	}
 	if err := runBPEMerges(&m, index, seqs, freq, vocab, maxPieceRunes, allow, log); err != nil {

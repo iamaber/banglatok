@@ -32,12 +32,20 @@ func train(f *flag.FlagSet, args []string) error {
 	stage1Vocab := f.Int("stage1-vocab", 0, "optional v3 SuperBPE stage-1 vocabulary size before cross-word stage-2 merges")
 	stage2Length := f.Int("stage2-max-piece-runes", 24, "maximum piece length in runes for stage-2 SuperBPE merges")
 	stage2WordOnly := f.Bool("stage2-word-only", false, "restrict stage-2 SuperBPE merges to letter/word pieces only (no punctuation/digits)")
+	stage2WordPunct := f.Bool("stage2-word-punct", false, "allow stage-2 SuperBPE merges over words plus a single trailing sentence punctuation mark (।.,?!)")
 	cacheLimit := f.Int("cache-words", 64000, "maximum cached training chunks for v3 models")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
 	if *balanced && *mixtureSpec != "" {
 		return fmt.Errorf("-balanced and -mixture cannot be combined")
+	}
+	if *stage2WordOnly && *stage2WordPunct {
+		return fmt.Errorf("-stage2-word-only and -stage2-word-punct cannot be combined")
+	}
+	useStage2 := *pretok != "" && *stage1Vocab > 0 && *stage1Vocab < *vocab
+	if (*stage2WordOnly || *stage2WordPunct) && !useStage2 {
+		return fmt.Errorf("stage-2 merge restrictions require -pretok and 0 < -stage1-vocab < -vocab")
 	}
 	var mixture map[string]float64
 	switch {
@@ -80,18 +88,25 @@ func train(f *flag.FlagSet, args []string) error {
 			return err
 		}
 		m.CacheWords = selectV3CacheWords(m.Pieces, rawCounts, *cacheLimit)
-		if *stage1Vocab > 0 && *stage1Vocab < *vocab {
+		if useStage2 {
 			stage1Tok, tokErr := tokenizer.New(m)
 			if tokErr != nil {
 				return tokErr
 			}
-			fmt.Fprintf(os.Stderr, "encoding stage-2 SuperBPE sequences (stage1=%d -> target=%d, wordOnly=%v)\n", *stage1Vocab, *vocab, *stage2WordOnly)
+			mode := tokenizer.Stage2Unrestricted
+			switch {
+			case *stage2WordOnly:
+				mode = tokenizer.Stage2WordOnly
+			case *stage2WordPunct:
+				mode = tokenizer.Stage2WordPunct
+			}
+			fmt.Fprintf(os.Stderr, "encoding stage-2 SuperBPE sequences (stage1=%d -> target=%d, wordOnly=%v, wordPunct=%v)\n", *stage1Vocab, *vocab, *stage2WordOnly, *stage2WordPunct)
 			seqs, seqErr := corpus.WeightedStage1Sequences(*input, stage1Tok, mixture, 64)
 			if seqErr != nil {
 				return seqErr
 			}
 			fmt.Fprintf(os.Stderr, "training stage-2 SuperBPE on %d windows\n", len(seqs))
-			m, err = tokenizer.TrainSuperBPEStage2(m, seqs, *vocab, *stage2Length, *stage2WordOnly, os.Stderr)
+			m, err = tokenizer.TrainSuperBPEStage2Mode(m, seqs, *vocab, *stage2Length, mode, os.Stderr)
 			if err != nil {
 				return err
 			}
@@ -149,6 +164,7 @@ func train(f *flag.FlagSet, args []string) error {
 		metaFields["pre_tokenizer"] = m.PreTokenizer
 		metaFields["stage1_merges"] = m.Stage1Merges
 		metaFields["stage2_word_only"] = *stage2WordOnly
+		metaFields["stage2_word_punct"] = *stage2WordPunct
 		metaFields["stage2_max_piece_runes"] = *stage2Length
 		metaFields["cache_words"] = len(m.CacheWords)
 	}

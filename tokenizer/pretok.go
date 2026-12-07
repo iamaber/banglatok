@@ -231,3 +231,86 @@ func PieceIsWordOnly(text string) bool {
 	}
 	return true
 }
+
+// IsStage2TrailingPunct reports whether r is a sentence/clause punctuation
+// mark allowed to attach to the end of a word in portable Stage-2 SuperBPE.
+// Both native encoding and Hugging Face export share this exact set.
+func IsStage2TrailingPunct(r rune) bool {
+	switch r {
+	case '।', '.', ',', '?', '!':
+		return true
+	default:
+		return false
+	}
+}
+
+// PieceIsStrictWordOnly reports whether text is a non-empty sequence of
+// unicode-v1 word atoms (optionally preceded by a single space), with ZWJ/ZWNJ
+// joiners allowed only as continuations of a Bengali run.
+func PieceIsStrictWordOnly(text string) bool {
+	if len(text) > 0 && text[0] == ' ' {
+		text = text[1:]
+	}
+	if len(text) == 0 || text[len(text)-1] == ' ' {
+		return false
+	}
+	inBengali := false
+	tokenLen := 0
+	for _, r := range text {
+		if r == ' ' {
+			if tokenLen == 0 {
+				return false
+			}
+			inBengali = false
+			tokenLen = 0
+			continue
+		}
+		switch classifyRune(r) {
+		case clsBengali:
+			inBengali = true
+		case clsJoiner:
+			if !inBengali {
+				return false
+			}
+		case clsLatin, clsOtherLetter:
+			inBengali = false
+		default:
+			return false
+		}
+		tokenLen++
+	}
+	return tokenLen > 0
+}
+
+// PieceIsWordOrTrailingPunct reports whether text is a strict word-only piece,
+// a single bare trailing punctuation rune, or a strict word-only piece
+// immediately followed by a single trailing punctuation rune (with no space
+// before the punctuation).
+func PieceIsWordOrTrailingPunct(text string) (ok bool, hasPunct bool) {
+	if len(text) == 0 {
+		return false, false
+	}
+	last, size := utf8.DecodeLastRuneInString(text)
+	if IsStage2TrailingPunct(last) {
+		if size == len(text) {
+			return true, true
+		}
+		prefix := text[:len(text)-size]
+		if prefix[len(prefix)-1] == ' ' {
+			return false, false
+		}
+		return PieceIsStrictWordOnly(prefix), true
+	}
+	return PieceIsStrictWordOnly(text), false
+}
+
+// Stage2AllowWordPunct reports whether merging left+right preserves the
+// portable unicode-v1 word+trailing-punctuation boundary shared with
+// Hugging Face export.
+func Stage2AllowWordPunct(left, right string) bool {
+	if !PieceIsStrictWordOnly(left) {
+		return false
+	}
+	ok, _ := PieceIsWordOrTrailingPunct(right)
+	return ok
+}

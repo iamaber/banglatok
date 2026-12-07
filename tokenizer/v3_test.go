@@ -173,3 +173,116 @@ func TestV3LeadSpaceUnicodeAndSuperBPE(t *testing.T) {
 		}
 	}
 }
+
+func TestStage2WordPunctContract(t *testing.T) {
+	allowed := [][2]string{
+		{" ami", " ban"},
+		{" ami", "।"},
+		{" ami", "."},
+		{" ami", " ban।"},
+		{" বাংলা\u200dভাষা", "।"},
+		{"ami", ","},
+		{" ami", " ban?"},
+		{" ami", "!"},
+	}
+	for _, tc := range allowed {
+		if !Stage2AllowWordPunct(tc[0], tc[1]) {
+			t.Fatalf("Stage2AllowWordPunct(%q, %q) = false, want true", tc[0], tc[1])
+		}
+	}
+	disallowed := [][2]string{
+		{" ami।", " ban"},
+		{" ami.", "."},
+		{"।", " ban"},
+		{" ami", " ।"},
+		{" ami", " ."},
+		{" 123", "."},
+		{"'s", "."},
+		{"\u200c", "।"},
+		{" ami", "\u200c"},
+		{" ami", " ban.."},
+		{" ami", ")"},
+		{" ", "."},
+	}
+	for _, tc := range disallowed {
+		if Stage2AllowWordPunct(tc[0], tc[1]) {
+			t.Fatalf("Stage2AllowWordPunct(%q, %q) = true, want false", tc[0], tc[1])
+		}
+	}
+
+	corpusTexts := []string{
+		"আমি বাংলায় গান গাই। আমি বাংলায় গান গাই।",
+		"ami banglay gaan gai! ami banglay gaan gai!",
+		"khub bhalo chilo, abar kinbo. khub bhalo chilo, abar kinbo.",
+		"কি? কী! কি? কী!",
+	}
+	counts := map[string]float64{}
+	for _, text := range corpusTexts {
+		PreTokenize(PreTokenizerUnicodeV1, Normalize(text), func(hasSpace bool, tok string) {
+			if hasSpace {
+				counts[" "+tok]++
+			} else {
+				counts[tok]++
+			}
+		})
+	}
+	stage1Vocab := PieceOffset + 70
+	stage1, err := TrainBPEv3(counts, PreTokenizerUnicodeV1, stage1Vocab, 12, nil)
+	if err != nil {
+		t.Fatalf("TrainBPEv3: %v", err)
+	}
+	tok1, err := New(stage1)
+	if err != nil {
+		t.Fatalf("New(stage1): %v", err)
+	}
+	var seqs []WeightedTokens
+	for _, text := range corpusTexts {
+		ids := tok1.Encode(text)
+		var p []int
+		for _, id := range ids {
+			if id >= PieceOffset {
+				p = append(p, id-PieceOffset)
+			}
+		}
+		seqs = append(seqs, WeightedTokens{IDs: p, Weight: 1})
+	}
+	m, err := TrainSuperBPEStage2Mode(stage1, seqs, stage1Vocab+15, 24, Stage2WordPunct, nil)
+	if err != nil {
+		t.Fatalf("TrainSuperBPEStage2Mode: %v", err)
+	}
+	sawPunctMerge := false
+	for _, mg := range m.Merges[m.Stage1Merges:] {
+		lt, rt := m.Pieces[mg.Left].Text, m.Pieces[mg.Right].Text
+		if !Stage2AllowWordPunct(lt, rt) {
+			t.Fatalf("illegal Stage2WordPunct merge: %q + %q", lt, rt)
+		}
+		if _, hasP := PieceIsWordOrTrailingPunct(rt); hasP {
+			sawPunctMerge = true
+		}
+	}
+	if !sawPunctMerge {
+		t.Fatal("expected at least one word+trailing-punctuation merge")
+	}
+	tok, err := New(m)
+	if err != nil {
+		t.Fatalf("New(wordPunct): %v", err)
+	}
+	for _, text := range v3StressTexts {
+		ids := tok.Encode(text)
+		dec, err := tok.Decode(ids)
+		if err != nil || dec != Normalize(text) {
+			t.Fatalf("round-trip failed for %q: dec=%q err=%v", text, dec, err)
+		}
+		for limit := 1; limit <= min(len(ids), 6); limit++ {
+			lim := tok.AppendEncodeLimit(nil, text, limit)
+			if len(lim) != limit {
+				t.Fatalf("limit=%d len=%d", limit, len(lim))
+			}
+			for i := range lim {
+				if lim[i] != ids[i] {
+					t.Fatalf("limit=%d mismatch at %d for %q", limit, i, text)
+				}
+			}
+		}
+	}
+}

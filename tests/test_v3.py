@@ -6,38 +6,38 @@ from pathlib import Path
 from banglatok import Tokenizer, normalize
 
 
-def _make_v3_superbpe_model() -> dict[str, object]:
-    chars = [" ", "a", "m", "i", "b", "n", "g", "l", "y", "!", "।"]
+def _make_v3_model(
+    chars: str, stage1: list[tuple[str, str]], stage2: list[tuple[str, str]]
+) -> dict[str, object]:
     pieces: list[dict[str, object]] = [{"text": c, "score": 0.0} for c in chars]
     idx = {c: i for i, c in enumerate(chars)}
     merges: list[dict[str, int]] = []
 
-    def add_merge(a: str, b: str) -> str:
+    for a, b in stage1 + stage2:
         res = a + b
         idx[res] = len(pieces)
         pieces.append({"text": res, "score": 0.0})
         merges.append({"left": idx[a], "right": idx[b], "result": idx[res]})
-        return res
-
-    sa = add_merge(" ", "a")
-    sam = add_merge(sa, "m")
-    sami = add_merge(sam, "i")
-    sb = add_merge(" ", "b")
-    sba = add_merge(sb, "a")
-    sban = add_merge(sba, "n")
-    stage1_merges = len(merges)
-    add_merge(sami, sban)
 
     return {
         "version": 3,
         "algorithm": "bpe",
         "normalization": "nfc-whitespace-v1",
         "pre_tokenizer": "unicode-v1",
-        "stage1_merges": stage1_merges,
+        "stage1_merges": len(stage1),
         "pieces": pieces,
         "merges": merges,
-        "cache_words": [" ami", " ban"],
     }
+
+
+def _make_v3_superbpe_model(*extra_stage2: tuple[str, str]) -> dict[str, object]:
+    model = _make_v3_model(
+        " amibngly!।",
+        [(" ", "a"), (" a", "m"), (" am", "i"), (" ", "b"), (" b", "a"), (" ba", "n")],
+        [(" ami", " ban"), *extra_stage2],
+    )
+    model["cache_words"] = [" ami", " ban"]
+    return model
 
 
 class Version3NativeTests(unittest.TestCase):
@@ -123,13 +123,29 @@ class Version3NativeTests(unittest.TestCase):
                     batch_pair["offset_mapping"],
                 )
 
-    def test_save_huggingface_matches_native_ids(self) -> None:
+    def _assert_hf_parity(self, tok: Tokenizer, samples: list[str]) -> None:
         try:
             from tokenizers import Tokenizer as HFTokenizer
         except ImportError:
             self.skipTest("tokenizers is not installed")
 
         hf_dir = Path(self._tmp.name) / "hf"
+        tok.save_huggingface(hf_dir)
+        hf = HFTokenizer.from_file(str(hf_dir / "tokenizer.json"))
+        hf.encode_special_tokens = True
+        for text in samples:
+            with self.subTest(text=text):
+                norm = normalize(text)
+                ids = hf.encode(text, add_special_tokens=False).ids
+                self.assertEqual(ids, tok.encode(text))
+                self.assertEqual(hf.decode(ids, skip_special_tokens=False), norm)
+                # Native offsets index the normalized input.
+                self.assertEqual(
+                    hf.encode(norm, add_special_tokens=True).offsets,
+                    tok(text, return_offsets_mapping=True)["offset_mapping"],
+                )
+
+    def test_save_huggingface_matches_native_ids(self) -> None:
         samples = [
             "ami bangla!",
             "ami ban!",
@@ -139,14 +155,97 @@ class Version3NativeTests(unittest.TestCase):
             "",
         ]
         with Tokenizer(self.model_path) as tok:
-            tok.save_huggingface(hf_dir)
-            hf = HFTokenizer.from_file(str(hf_dir / "tokenizer.json"))
-            hf.encode_special_tokens = True
-            for text in samples:
-                want = tok.encode(text)
-                got = hf.encode(text, add_special_tokens=False).ids
-                self.assertEqual(got, want, f"ID mismatch for {text!r}")
-                self.assertEqual(hf.decode(got, skip_special_tokens=False), normalize(text))
+            self._assert_hf_parity(tok, samples)
+
+    def test_save_huggingface_word_punct_stage2_matches_native(self) -> None:
+        model = _make_v3_superbpe_model((" ban", "!"), (" ami", "।"), (" ami ban", "!"))
+        wp_path = Path(self._tmp.name) / "v3_word_punct.json"
+        wp_path.write_text(json.dumps(model), encoding="utf-8")
+
+        samples = [
+            "ami ban!",
+            "ami ban! ami।",
+            "ami ban!!",
+            "ami।ami ban!",
+            "ami । ban !",
+            "500ami ban!1234",
+            "🚀 ami।",
+            "!ami ban!",
+            "ami's! ami ban!",
+            "",
+        ]
+        with Tokenizer(wp_path) as tok:
+            self.assertIn(" ami ban!", tok.tokenize("ami ban!"))
+            self.assertIn(" ami।", tok.tokenize("ami।ami ban!"))
+            self._assert_hf_parity(tok, samples)
+
+    def test_hf_stage2_contraction_suffix(self) -> None:
+        model = _make_v3_model(
+            " !'aist", [(" ", "a")], [("i", "t"), ("s", "!"), ("s", " a"), ("s a", "!")]
+        )
+        self.model_path.write_text(json.dumps(model), encoding="utf-8")
+        with Tokenizer(self.model_path) as tok:
+            self.assertEqual(tok.encode("it's!"), [260, 268, 262, 269])
+            self.assertIn("s a!", tok.tokenize("it's a!"))
+            self._assert_hf_parity(
+                tok, ["it's!", "it's a!", "it's!!", "it's !", "it's\t a!", "'s!", "it 's!"]
+            )
+
+    def test_hf_stage1_contractions_keep_native_boundaries(self) -> None:
+        model = _make_v3_model(
+            " !'aersR",
+            [(" ", "a"), ("'", "r"), ("'", "R"), ("'", "s")],
+            [("e", "!"), ("s", "!"), ("e", " a"), ("e a", "!")],
+        )
+        self.model_path.write_text(json.dumps(model), encoding="utf-8")
+        with Tokenizer(self.model_path) as tok:
+            self.assertIn("'s", tok.tokenize("a's!"))
+            self.assertIn("e a!", tok.tokenize("a'Re a!"))
+            self._assert_hf_parity(
+                tok, ["a's!", "a'Re a!", "a're!", "a'rea", "a'reµ", "a'reμ", "'re!", "a 're!"]
+            )
+
+    def test_hf_stage2_bengali_joiner_continuation(self) -> None:
+        for joiner in ("\u200d", "\u200c"):
+            with self.subTest(joiner=joiner):
+                joined = "ক" + joiner
+                model = _make_v3_model(
+                    " aক" + joiner, [(" ", "a")], [("ক", joiner), (joined, " a")]
+                )
+                self.model_path.write_text(json.dumps(model), encoding="utf-8")
+                with Tokenizer(self.model_path) as tok:
+                    self.assertEqual(tok.encode(joined), [260, 265])
+                    self.assertIn(joined + " a", tok.tokenize(joined + " a!"))
+                    self._assert_hf_parity(
+                        tok,
+                        [
+                            joined,
+                            joined + " a!",
+                            "a" + joined + "a",
+                            "ক " + joiner + " a",
+                            joiner + "ক",
+                            "a" + joiner + " a",
+                        ],
+                    )
+
+    def test_save_huggingface_rejects_non_portable_stage2_merges(self) -> None:
+        model = _make_v3_superbpe_model(("!", " ami"))
+
+        bad_path = Path(self._tmp.name) / "v3_bad_s2.json"
+        bad_path.write_text(json.dumps(model), encoding="utf-8")
+        with Tokenizer(bad_path) as tok, self.assertRaisesRegex(ValueError, "Hugging Face"):
+            tok.save_huggingface(Path(self._tmp.name) / "hf_bad")
+
+    def test_save_huggingface_rejects_joiner_outside_bengali_run(self) -> None:
+        for left, right in (("a", "\u200d"), ("ক", " \u200d")):
+            with self.subTest(left=left, right=right):
+                model = _make_v3_model(" aক\u200d", [(" ", "\u200d")], [(left, right)])
+                self.model_path.write_text(json.dumps(model), encoding="utf-8")
+                with (
+                    Tokenizer(self.model_path) as tok,
+                    self.assertRaisesRegex(ValueError, "Hugging Face"),
+                ):
+                    tok.save_huggingface(Path(self._tmp.name) / "hf_bad_joiner")
 
 
 if __name__ == "__main__":

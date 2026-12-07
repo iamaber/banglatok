@@ -49,6 +49,26 @@ func TestSelectV3CacheWords(t *testing.T) {
 	}
 }
 
+func TestStage2RestrictionRequiresStage2(t *testing.T) {
+	dir := t.TempDir()
+	for _, mode := range []string{"-stage2-word-punct", "-stage2-word-only"} {
+		for _, args := range [][]string{
+			{"-stage1-vocab", "280"},
+			{"-pretok", "unicode-v1"},
+			{"-pretok", "unicode-v1", "-stage1-vocab", "300"},
+			{"-pretok", "unicode-v1", "-stage1-vocab", "301"},
+		} {
+			cmd := append([]string{
+				"train", "-algorithm", "bpe", "-vocab", "300", mode,
+				"-input", filepath.Join(dir, "train.jsonl"), "-out", filepath.Join(dir, "model.json"),
+			}, args...)
+			if err := run(cmd); err == nil || !strings.Contains(err.Error(), "0 < -stage1-vocab < -vocab") {
+				t.Errorf("%v: want stage-2 configuration error, got %v", cmd, err)
+			}
+		}
+	}
+}
+
 func TestTrainV3Metadata(t *testing.T) {
 	dir := t.TempDir()
 	corpusPath := filepath.Join(dir, "train.jsonl")

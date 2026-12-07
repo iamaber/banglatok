@@ -82,17 +82,8 @@ def library() -> ctypes.CDLL:
     lib.bntok_call.restype = ctypes.c_void_p
     lib.bntok_free.argtypes = [ctypes.c_void_p]
     lib.bntok_free.restype = None
-    # bntok_encode_into omits argtypes to avoid per-call ctypes from_param
-    # overhead on the single-text hot path; callers pass pre-boxed _handle_arg.
+    # Scalar calls pass the boxed 64-bit handle directly, without argtypes conversion.
     lib.bntok_encode_into.restype = ctypes.c_longlong
-    lib.bntok_encode_one.argtypes = [
-        ctypes.c_ulonglong,
-        ctypes.c_char_p,
-        ctypes.c_int,
-        ctypes.c_void_p,
-        ctypes.c_int,
-        ctypes.POINTER(ctypes.c_void_p),
-    ]
     lib.bntok_encode_one.restype = ctypes.c_longlong
     lib.bntok_encode_batch.argtypes = [
         ctypes.c_ulonglong,
@@ -222,6 +213,14 @@ class _IDs:
         self.size = size
 
 
+class _ScalarIDs(_IDs):
+    def __init__(self, size: int) -> None:
+        super().__init__(size)
+        self.in_use = False
+        self.overflow = ctypes.c_void_p()
+        self.overflow_arg = ctypes.byref(self.overflow)
+
+
 class _Offsets:
     def __init__(self, size: int) -> None:
         self.buf = (ctypes.c_int32 * size)()
@@ -240,7 +239,7 @@ class _Buffers(threading.local):
     """Per-thread output buffers, because ctypes releases the GIL during native calls."""
 
     def __init__(self) -> None:
-        self.one = _IDs(1024)
+        self.one = _ScalarIDs(1024)
         self.batch: _IDs | None = _IDs(1024)
         self.decoded: _Bytes | None = _Bytes(4096)
         self.offsets: _Offsets | None = _Offsets(2048)
@@ -328,12 +327,13 @@ class NativeHandle:
             raise RuntimeError("tokenizer is closed")
 
     def _payload(self, text: str) -> bytes:
-        _check_process()
+        if _forked:
+            raise RuntimeError(_FORKED)
         if not isinstance(text, str):
             self.check_open()
             raise TypeError("text must be a string")
         try:
-            data = text.encode("utf-8")
+            data = text.encode()
         except UnicodeEncodeError:
             self.check_open()
             raise
@@ -349,30 +349,30 @@ class NativeHandle:
         data = self._payload(text)
         buffers = self._buffers
         ids = buffers.one
-        allocated = ctypes.c_void_p()
-        count: int = self._encode_one(
-            self._handle,
-            data,
-            len(data),
-            ids.ids,
-            ids.size,
-            ctypes.byref(allocated),
-        )
-        if allocated.value is not None and not 0 <= count <= _MAX_PAYLOAD:
-            self._lib.bntok_free(allocated)
-            raise ValueError("native encoder returned an inconsistent ID count")
-        if allocated.value is None:
+        if ids.in_use:
+            ids = _ScalarIDs(1024)
+        ids.in_use = True
+        try:
+            count: int = self._encode_one(
+                self._handle_arg, data, len(data), ids.ids, ids.size, ids.overflow_arg
+            )
             if count < 0:
                 self.check_open()
                 raise _encode_error(count)
-            return ids.view[:count].tolist()
-        try:
-            raw = (ctypes.c_uint32 * count).from_address(allocated.value)
-            return memoryview(raw).cast("B").cast("I").tolist()
-        finally:
-            self._lib.bntok_free(allocated)
+            if count <= ids.size:
+                return ids.view[:count].tolist()
+            address = ids.overflow.value
+            assert address is not None
+            try:
+                raw = (ctypes.c_uint32 * count).from_address(address)
+                result = memoryview(raw).cast("B").cast("I").tolist()
+            finally:
+                self._lib.bntok_free(ids.overflow)
             if count <= _MAX_KEPT_IDS:
-                buffers.one = _IDs(min(max(count, 2 * ids.size), _MAX_KEPT_IDS))
+                buffers.one = _ScalarIDs(min(max(count, 2 * ids.size), _MAX_KEPT_IDS))
+            return result
+        finally:
+            ids.in_use = False
 
     def count(self, text: str) -> int:
         """Return the number of IDs without materializing them in Python."""
