@@ -38,17 +38,17 @@ It builds:
 - macOS arm64 on an Apple Silicon runner.
 - Windows x86_64 on a Windows runner, with MinGW-w64 GCC from the preinstalled MSYS2 for cgo.
 
-Each wheel has `cp310-abi3` platform tags for the Go shared library and CPython limited-API `_fast` extension. It is built once using CPython 3.11, then installed/tested on Python 3.10–3.15 on its matching runner. Free-threaded Python, PyPy and Windows on ARM are not validated.
+Each wheel has `cp310-abi3` platform tags for the Go shared library and CPython limited-API `_fast` extension. The workflow builds each wheel once with CPython 3.11, then installs and tests it on Python 3.10 through 3.15 on its matching runner. Free-threaded Python, PyPy and Windows on ARM are not validated.
 
-Linux uses the verified setup-go toolchain mounted through cibuildwheel's documented `/host` filesystem. macOS sets a deployment target of 14.0. The filename encodes the platform floor; running on a newer CI OS alone does not validate every older OS release. Further deployment testing is welcome before broadening support claims.
+Linux uses the verified setup-go toolchain mounted through cibuildwheel's documented `/host` filesystem. macOS sets a deployment target of 14.0. The filename encodes the minimum platform version. Running on a newer CI OS does not by itself validate every older OS release. Further deployment testing is welcome before broadening support claims.
 
 Download the `release-distributions` artifact and inspect its source archive and five wheels. After the installed wheel tests pass, the final validation job runs Twine and `tools/check_dist.py`. Release those exact files. Do not substitute a local build for a failed artifact.
 
 ## 3. Configure owner-controlled publishing
 
-These account/repository settings are not performed by a local build:
+A local build does not configure these account and repository settings:
 
-- Confirm the intended GitHub repository is `iamaber/banglatok`; review visibility and enable the appropriate issue/security settings.
+- Confirm the intended GitHub repository is `iamaber/banglatok`. Review visibility and enable the appropriate issue and security settings.
 - Confirm the PyPI project name is available to your account. An absent project page does not reserve the name.
 - Enable PyPI account 2FA and configure a pending Trusted Publisher with project `banglatok`, owner `iamaber`, repository `banglatok`, workflow `release.yml`, environment `pypi`.
 - Create the GitHub environment `pypi` with required reviewers and tag restrictions. Review any environment restrictions before uploading.
@@ -58,7 +58,7 @@ See the [PyPA publishing guide](https://packaging.python.org/en/latest/guides/pu
 
 ## 4. Publish the reviewed tag explicitly
 
-After CI and platform tests pass, create/push the exact `vX.Y.Z` tag on the reviewed commit. Publishing requires repository/account authorization. Then dispatch `release.yml` from that tag with `publish=true`, for example with the authenticated GitHub CLI:
+After CI and platform tests pass, create and push the exact `vX.Y.Z` tag on the reviewed commit. Publishing requires repository and account authorization. Then dispatch `release.yml` from that tag with `publish=true`, for example with the authenticated GitHub CLI:
 
 ```sh
 gh workflow run release.yml --ref vX.Y.Z -f publish=true
@@ -76,6 +76,6 @@ uv pip install --only-binary=:all: banglatok==X.Y.Z       # and: python -m pip i
 
 Run `examples/quickstart.py` and `banglatok --list-models` outside the checkout. Verify the published metadata, licenses and files. Update the installation instructions after the release is visible and installable. If the release is broken, follow PyPI's yanking procedure and publish a new version. Do not replace the published files.
 
-After changing encoder code, regenerate the profile-guided optimization input with `go run ./tools/pgo_profile -corpus data/processed/train.jsonl -out cmd/bntok-shared/default.pgo src/banglatok/pretrained/*.json`; a stale profile still builds correctly, only less optimized.
+After changing encoder code, regenerate the profile-guided optimization input with `go run ./tools/pgo_profile -corpus data/processed/train.jsonl -out cmd/bntok-shared/default.pgo src/banglatok/pretrained/*.json`. A stale profile still builds correctly, but the code is less optimized.
 
-A new or retrained bundled model needs a `docs/MODELS.md` entry with its build command, checksums and limitations, a regenerated `.bntok` sidecar (`go run ./tools/compile_model src/banglatok/pretrained/*.json`), a rerun of `benchmarks/compare_popular.py`, and a new minor version, because IDs change.
+A new or retrained bundled model needs a new minor version, because its IDs change. It also needs a `docs/MODELS.md` entry with its build command, checksums and limitations, a regenerated `.bntok` sidecar (`go run ./tools/compile_model src/banglatok/pretrained/*.json`) and a rerun of `benchmarks/compare_popular.py`.

@@ -119,7 +119,7 @@ A character that is not in the vocabulary is encoded as its UTF-8 bytes, so ever
 
 ### Control tokens
 
-`encode` never adds control tokens. IDs 0–3 are `<pad>`, `<unk>`, `<s>` and `</s>`, available as `PAD_ID`, `UNK_ID`, `BOS_ID` and `EOS_ID`. `decode` raises `ValueError` on them unless you pass `skip_special_tokens=True`:
+`encode` never adds control tokens. IDs 0 through 3 are `<pad>`, `<unk>`, `<s>` and `</s>`. The corresponding constants are `PAD_ID`, `UNK_ID`, `BOS_ID` and `EOS_ID`. `decode` raises `ValueError` for these IDs unless you pass `skip_special_tokens=True`:
 
 ```python
 from banglatok import BOS_ID, EOS_ID
@@ -271,7 +271,7 @@ tok = Tokenizer("models/toy-bpe.json")
 
 ### Count tokens and stay within a budget
 
-`count_tokens` measures text for a model trained with the selected banglatok vocabulary. These counts are not the token counts of GPT, Claude, BanglaBERT or other models with different tokenizers. This recipe budgets independently encoded documents; if you concatenate them, count the final text too because separators can change tokenization:
+`count_tokens` counts IDs for the selected banglatok vocabulary. It does not measure usage for GPT, Claude, BanglaBERT or any other model with a different tokenizer. This recipe counts documents separately. If you concatenate them, count the final text too. Separators can change tokenization.
 
 ```python
 from banglatok import Tokenizer
@@ -291,7 +291,7 @@ for text, size in zip(documents, sizes):
     budget -= size
 ```
 
-To cut one long text to a fixed number of tokens, use `tok(text, max_length=n, add_special_tokens=False)["input_ids"]`. Decoding a cut sequence can fail with `ValueError` if the cut splits a character that was stored as raw bytes; drop the trailing byte tokens or cut at a different point.
+To limit a text to `n` tokens, use `tok(text, max_length=n, add_special_tokens=False)["input_ids"]`. Decoding can raise `ValueError` if the limit splits a character encoded as UTF-8 bytes. Drop the incomplete character's byte tokens or choose a different limit.
 
 ### Tokenize a dataset with Hugging Face Datasets
 
@@ -312,7 +312,7 @@ tokenized = dataset.map(tokenize, batched=True, remove_columns=["text"])
 tokenized[0]["input_ids"]     # [2, 4473, 35655, 32679, 35756, 1101, 3]
 ```
 
-Keep `num_proc` unset for this recipe. A tokenizer cannot be pickled for worker processes; to parallelize, use a worker initializer that creates its own tokenizer as shown in [Threads and processes](#threads-and-processes).
+Keep `num_proc` unset for this recipe. A tokenizer cannot be pickled for worker processes. To parallelize, use a worker initializer that creates its own tokenizer, as shown in [Threads and processes](#threads-and-processes).
 
 The corpus used to train the tokenizer is also available on Hugging Face:
 

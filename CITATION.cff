@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use this software or its bundled models, please cite it as below."
+message: "If you use banglatok or its bundled models, cite banglatok using the information below."
 title: "banglatok: fast, lossless subword tokenizers for Bangla, English and Banglish (romanized Bengali), including code-mixed text"
 type: software
 authors:

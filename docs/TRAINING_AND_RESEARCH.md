@@ -16,7 +16,7 @@ Use one JSON object per line with `text`, `bucket`, `group`, `source` and `split
 
 ## Reproduce the original corpus
 
-Read [CORPUS.md](../data/CORPUS.md) and `data/sources.lock.json` first. Downloading the original sources is a separate, potentially large operation with source-specific rights and privacy limits.
+Read [CORPUS.md](../data/CORPUS.md) and `data/sources.lock.json` first. Downloading the original sources is a separate operation. The download may be large, and each source has its own rights and privacy limits.
 
 ```sh
 go build -o bin/bntok ./cmd/bntok
@@ -41,12 +41,12 @@ bin/bntok train -algorithm bpe -pretok unicode-v1 \
 bin/bntok compile models/bn-v3-58k.json
 ```
 
-Legacy Version 2 space-fused models are still supported via `bntok fuse` and `bntok compile`.
+`bntok fuse` and `bntok compile` still support legacy version 2 space-fused models.
 
 ## Model contract
 
 Models are JSON objects with `version`, `algorithm`, `normalization` and learned `pieces`. BPE models also store merge information. The supported normalization is `nfc-whitespace-v1`. Piece scores must be finite and nonpositive. Version 2 BPE may store `space_fusion` and training-word caches. Version 3 BPE stores `pre_tokenizer`, which is either `leadspace` or `unicode-v1`, along with leading-space pieces and chunk caches. Two-stage models also store `stage1_merges`. Decoding removes the initial space. Training writes a `.meta.json` file with the parameters, corpus and model hashes, toolchain and duration.
 
-NFC and whitespace collapse/trim preserve case, Bengali marks, ZWJ/ZWNJ, punctuation, digits, emoji and spelling. Invalid UTF-8 on the Go side becomes U+FFFD; Python rejects invalid surrogate strings. ID positions `0..3` are reserved for encoder controls and are not emitted or accepted as ordinary decoded text. IDs `4..259` encode raw UTF-8 bytes, learned pieces start at `260`, and version-2 fused IDs follow the base vocabulary. Literal text such as `<unk>`, `▁` or `<0x20>` is never interpreted as an instruction.
+The tokenizer applies NFC normalization, collapses runs of whitespace and trims leading and trailing whitespace. It preserves case, Bengali marks, zero-width joiners and non-joiners, punctuation, digits, emoji and spelling. The Go tokenizer replaces invalid UTF-8 with U+FFFD. The Python interface rejects strings with surrogate code points. IDs 0 through 3 are control tokens. The tokenizer does not emit them for ordinary text or decode them as ordinary text. IDs 4 through 259 represent raw UTF-8 bytes. Learned pieces start at ID 260, and version 2 fused IDs follow the base vocabulary. Literal text such as `<unk>`, `▁` or `<0x20>` remains ordinary text.
 
-Unigram uses substring seeding, EM, expected-count pruning and Viterbi decoding; BPE uses ranked merges over Unicode characters. Neither format is a SentencePiece model. Replacing an encoder's tokenizer requires a compatible embedding table and adaptation. Tokenization speed, fertility or smaller vocabularies do not establish embedding quality.
+Unigram uses substring seeding, expectation maximization, expected-count pruning and Viterbi decoding. BPE uses ranked merges over Unicode characters. Neither format is a SentencePiece model. Replacing an encoder's tokenizer requires a compatible embedding table and adaptation. Tokenization speed, fertility or smaller vocabularies do not establish embedding quality.

@@ -1,7 +1,7 @@
 [project]
 name = "banglatok"
 version = "0.6.1"
-description = "Fast, lossless subword tokenizers for Bangla, English and Banglish (romanized Bengali), including code-mixed text."
+description = "Fast, lossless subword tokenizers for Bangla, English, Banglish and text that mixes them."
 readme = "README.md"
 authors = [
     { name = "Aber Islam", email = "aber.islam.dev@gmail.com" }

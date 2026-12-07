@@ -1,6 +1,6 @@
 # Bundled models
 
-banglatok bundles two models which load offline with
+banglatok bundles two models that load offline with
 `Tokenizer.from_pretrained(name)`. The package, Python import and command are
 all named `banglatok`; the `bn-bpe-*` names select its models. See the
 [user guide](USAGE.md#choosing-a-model) for examples.
@@ -20,8 +20,8 @@ The maintainers added the following sources to both models. They deduplicated th
 
 - Ben-10 dialect speech transcripts, 12,171 records. Bengali.AI,
   [bengaliAI/Ben-10](https://huggingface.co/datasets/bengaliAI/Ben-10) at
-  `ec1613b99066de1cd92dde0e9f054cbb2905d67f`, CC0 1.0. 431 rows with
-  self-introductions, institutions or numbers were removed. Ben-10's valid
+  `ec1613b99066de1cd92dde0e9f054cbb2905d67f`, CC0 1.0. The maintainers removed
+  431 rows with self-introductions, institutions or numbers. Ben-10's valid
   split is held out.
 - FeniVerse v1 (Feni dialect), 497 records, doi:10.17632/25r923frfj.1,
   CC BY 4.0.
@@ -45,16 +45,15 @@ Each model adds these to a different base:
   CC BY 3.0/4.0). Its combined training split has 633,629 records.
 
 The combined training files are not published, because they include the
-private internal dataset. Their checksums are below. No other private data
-was used. Dataset text keeps
-its source-specific terms, separate from the tokenizer files' CC BY-SA 4.0
-license.
+private internal dataset. Their checksums are below. The models use no other
+private data. Dataset text keeps its source-specific terms, separate from the
+tokenizer files' CC BY-SA 4.0 license.
 
 ## How they were built
 
-1. The added sources were deduplicated against the frozen validation and test
-   splits and the evaluation holdouts.
-2. `bntok train -algorithm bpe -pretok unicode-v1` trained each **Version 3**
+1. The maintainers deduplicated the added sources against the frozen
+   validation and test splits and the evaluation holdouts.
+2. `bntok train -algorithm bpe -pretok unicode-v1` trained each version 3
    model with the default 40/25/25/10 mixture:
    - **Stage 1** learns subwords with native leading spaces. `unicode-v1` separates scripts, digits and punctuation. The maximum piece length is 13 runes. Stage 1 uses 50,000 IDs for `bn-bpe-58k` and 24,000 for `bn-bpe-28k`.
    - **Stage 2** uses `-stage2-word-only` to merge frequent sequences of words without merging punctuation or digits into phrases. The maximum piece length is 24 runes. The final vocabularies have 57,925 and 27,760 IDs.
@@ -86,19 +85,20 @@ go run ./tools/compile_model src/banglatok/pretrained/*.json
 | 28k training split | `1da5f0ca8bf3db55f188a282c9cd8900d4d7ce32f575affce6d57bba03ab105e` |
 
 The combined training splits are not distributed in the Python package. Their
-hashes identify the exact local training inputs (identical to `0.4.0` / `0.5.0`).
+hashes identify the exact local training inputs, which are identical to the
+inputs for `0.4.0` and `0.5.0`.
 
 ## Behavior
 
 - Lossless: `decode(encode(text)) == normalize(text)` for any string. Normalization is NFC plus whitespace collapse and trim.
 - No unknown tokens. Characters not in the vocabulary fall back to their UTF-8 bytes.
-- Case, Bengali marks, ZWJ/ZWNJ, digits, punctuation and emoji are preserved. Nothing is transliterated, lowercased or stemmed.
+- The tokenizer preserves case, Bengali marks, ZWJ/ZWNJ, digits, punctuation and emoji. It does not transliterate, lowercase or stem anything.
 - Control IDs are `0 <pad>`, `1 <unk>` (never emitted), `2 <s>` and `3 </s>`. `encode` never adds them. Use `tokenizer(texts, add_special_tokens=True)` when you need them.
 - They export to Hugging Face format with `save_huggingface(directory)`, but their vocabulary IDs differ from pretrained encoders such as BanglaBERT or XLM-R. Using one with such an encoder means re-initializing or adapting its embeddings.
 
 ## Evaluation
 
-Change in total tokens against the previous `0.5.0` v2 release of the same name (trained on the exact same training splits). Lower is better.
+The table shows the change in total tokens against the `0.5.0` version 2 release of the same name. Both releases trained on the same training splits. Lower is better.
 
 | Evaluation | `bn-bpe-58k` | `bn-bpe-28k` |
 |---|---:|---:|
@@ -116,8 +116,9 @@ Caveats:
 - One 84-word passage appears in both the training and held-out parts of the
   private internal dataset.
 - Ben-10 has no speaker IDs, so its train and valid splits may share speakers.
-- The private held-out gain held after removing the affected records: on the other 170
-  records, 58k emits 75,407 tokens against 79,853 for the previous release.
+- The private held-out gain held after removing the affected records. On the
+  other 170 records, `bn-bpe-58k` emits 75,407 tokens against 79,853 for the
+  previous release.
 
 The same-machine comparison with popular tokenizers is in
 [POPULAR_COMPARISON.md](../benchmarks/POPULAR_COMPARISON.md).
