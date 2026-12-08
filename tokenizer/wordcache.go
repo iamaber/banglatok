@@ -5,6 +5,8 @@ import (
 	"math/rand/v2"
 	"strings"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 type wordCache struct {
@@ -65,7 +67,8 @@ func newWordCache(words []string, ids []uint32, ends []uint32) *wordCache {
 			} else {
 				r, _ = utf8.DecodeRuneInString(rest)
 			}
-			if nfcFlags(r)&nfcBoundaryBefore != 0 {
+			f := nfcFlags(r)
+			if f&nfcBoundaryBefore != 0 || (f == 0 && norm.NFC.PropertiesString(rest).BoundaryBefore()) {
 				flags = slotBoundaryBefore
 			}
 		}

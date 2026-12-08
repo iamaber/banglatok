@@ -7,6 +7,7 @@ recursive-include src/banglatok/pretrained *.json *.bntok
 recursive-include tests *.py
 recursive-include examples *.py *.jsonl
 include tools/check_dist.py
+include benchmarks/evaluate_axes.py benchmarks/compare_popular.py
 include CONTRIBUTING.md SECURITY.md CITATION.cff MODEL_LICENSE.md docs/MODELS.md docs/USAGE.md
 prune data
 prune models

@@ -1,5 +1,3 @@
-"""Check the evaluator's exit code and the reports it leaves behind."""
-
 import io
 import json
 import os
@@ -10,6 +8,7 @@ import unittest
 from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from importlib.util import find_spec
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import banglatok
@@ -21,6 +20,11 @@ TEXT = "ab ab ab ab ab ab ab ab ab ab"
 HAS_TOKENIZERS = find_spec("tokenizers") is not None
 
 
+def load_evaluator():
+    with patch.object(sys, "path", sys.path.copy()):
+        return runpy.run_path(str(SCRIPT))
+
+
 class EvaluateAxesTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -29,8 +33,8 @@ class EvaluateAxesTests(unittest.TestCase):
         self.corpus = self.root / "test.jsonl"
         self.corpus.write_text(json.dumps({"bucket": "en", "text": TEXT}) + "\n")
         self.output = self.root / "report.json"
-        self.model = self.root / f"{DEFAULT_MODEL}.json"
-        self.model.write_text(
+        self.same_basename_model = self.root / f"{DEFAULT_MODEL}.json"
+        self.same_basename_model.write_text(
             json.dumps(
                 {
                     "version": 1,
@@ -64,7 +68,9 @@ class EvaluateAxesTests(unittest.TestCase):
                 argv.append("--skip-memory")
                 stack.enter_context(
                     patch.object(
-                        Tokenizer, "from_pretrained", side_effect=lambda _: Tokenizer(self.model)
+                        Tokenizer,
+                        "from_pretrained",
+                        side_effect=lambda _: Tokenizer(self.same_basename_model),
                     )
                 )
             stack.enter_context(
@@ -81,9 +87,10 @@ class EvaluateAxesTests(unittest.TestCase):
         return exit_.exception.code, stdout.getvalue(), stderr.getvalue()
 
     def test_same_basename_and_unavailable_parity(self):
-        # Use a real bundled model and a different candidate with the same basename.
         with patch.dict(sys.modules, tokenizers=None):
-            code, markdown, _ = self.cli("--model", str(self.model), memory=os.name == "posix")
+            code, markdown, _ = self.cli(
+                "--model", str(self.same_basename_model), memory=os.name == "posix"
+            )
         self.assertNotEqual(code, 0)
         report = json.loads(self.output.read_text())
         (candidate,) = [k for k, v in report["candidates"].items() if v["kind"] == "banglatok_path"]
@@ -96,9 +103,9 @@ class EvaluateAxesTests(unittest.TestCase):
                 report["candidates"][BASELINE]["vocab_size"],
                 report["candidates"][candidate]["vocab_size"],
             )
-        self.assertEqual(report["candidates"][candidate]["target"], str(self.model.resolve()))
+        self.assertEqual(report["candidates"][candidate]["target"], self.same_basename_model.name)
         self.assertEqual(report["candidates"][BASELINE]["target"], DEFAULT_MODEL)
-        with Tokenizer(self.model) as tok:
+        with Tokenizer(self.same_basename_model) as tok:
             self.assertEqual(
                 report["compression"][candidate]["en"]["tokens"], len(tok.encode(TEXT))
             )
@@ -115,15 +122,33 @@ class EvaluateAxesTests(unittest.TestCase):
         self.assertNotIn("No external tokenizer beat", markdown)
 
     def test_duplicate_result_keys_are_rejected_before_timing(self):
-        other = self.root / "other" / self.model.name
+        other = self.root / "other" / self.same_basename_model.name
         other.parent.mkdir()
-        other.write_bytes(self.model.read_bytes())
+        other.write_bytes(self.same_basename_model.read_bytes())
         with patch("time.perf_counter", side_effect=AssertionError("timed duplicate models")):
-            code, _, stderr = self.cli("--model", str(self.model), "--model", str(other))
+            code, _, stderr = self.cli(
+                "--model", str(self.same_basename_model), "--model", str(other)
+            )
         self.assertEqual(code, 2)
         self.assertIn("duplicate candidate result keys", stderr)
-        self.assertIn(self.model.stem, stderr)
+        self.assertIn(self.same_basename_model.name, stderr)
         self.assertFalse(self.output.exists())
+
+    @unittest.skipIf(os.name == "nt", "'|' is not allowed in Windows file names")
+    def test_json_and_bntok_candidates_with_markdown_unsafe_names(self):
+        json_path = self.root / "p|q.json"
+        bntok_path = self.root / "p|q.bntok"
+        json_path.write_bytes(self.same_basename_model.read_bytes())
+        bundled = Path(banglatok.__file__).parent / "pretrained" / f"{DEFAULT_MODEL}.bntok"
+        bntok_path.write_bytes(bundled.read_bytes())
+        with patch.dict(sys.modules, tokenizers=None):
+            _, markdown, _ = self.cli("--model", str(json_path), "--model", str(bntok_path))
+        report = json.loads(self.output.read_text())
+        for path in (json_path, bntok_path):
+            meta = report["candidates"][f"banglatok candidate: {path.name}"]
+            self.assertEqual(meta["target"], path.name)
+            self.assertIn(f"| banglatok candidate: p\\|q{path.suffix} |", markdown)
+        self.assertNotIn("p|q", markdown)
 
     @unittest.skipUnless(HAS_TOKENIZERS, "requires tokenizers")
     def test_native_only_passes_without_external_contenders(self):
@@ -137,7 +162,7 @@ class EvaluateAxesTests(unittest.TestCase):
     @unittest.skipUnless(HAS_TOKENIZERS, "requires tokenizers")
     def test_unexportable_model_fails_without_counting_unchecked_samples(self):
         path = self.root / "unigram.json"
-        model = json.loads(self.model.read_text())
+        model = json.loads(self.same_basename_model.read_text())
         model["algorithm"] = "unigram"
         del model["merges"]
         path.write_text(json.dumps(model))
@@ -159,7 +184,7 @@ class EvaluateAxesTests(unittest.TestCase):
 
     @unittest.skipUnless(HAS_TOKENIZERS, "requires tokenizers")
     def test_mismatched_export_fails_with_an_example(self):
-        model = json.loads(self.model.read_text())
+        model = json.loads(self.same_basename_model.read_text())
         model["merges"] = []
         model["pieces"].pop()
         other = self.root / "unmerged.json"
@@ -177,3 +202,30 @@ class EvaluateAxesTests(unittest.TestCase):
         self.assertGreater(p["mismatches"], 0)
         self.assertEqual(p["first_mismatch"]["text_preview"], TEXT)
         self.assertIn(TEXT, markdown)
+
+
+class EvaluatorUnitTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ev = load_evaluator()
+
+    def test_tied_target_scores_expected_rank(self):
+        engine = SimpleNamespace(batch=lambda texts: [t.split() for t in texts])
+        docs = ["x y", "x y", "z w"]
+        case = self.ev["RetrievalCase"](query=" x", target_idx=0)
+        metrics = self.ev["_bm25_eval"](engine, docs, [case])
+        self.assertEqual(metrics["mrr_at_10"], 0.75)
+        self.assertEqual(metrics["recall_at_1"], 0.5)
+        self.assertEqual(metrics["recall_at_10"], 1.0)
+
+    def test_query_keeps_mid_document_leading_space(self):
+        text = "one two three four five six seven eight nine ten."
+        _, (case,) = self.ev["_build_passage_retrieval_cases"]([text])
+        self.assertEqual(case.query, " seven eight nine ten")
+
+    def test_display_path_never_absolute(self):
+        display = self.ev["_display_path"]
+        inside = self.ev["REPO_ROOT"] / "src" / "banglatok" / "m.json"
+        self.assertEqual(display(inside), "src/banglatok/m.json")
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(display(Path(tmp) / "m.bntok"), "m.bntok")

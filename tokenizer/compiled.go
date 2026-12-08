@@ -312,6 +312,55 @@ func decodeCompiled(data string) (*Tokenizer, error) {
 		start = ends[i]
 	}
 	t.cache = cache
+	// Detach strings from the raw compiled file buffer so the multi-megabyte
+	// file slice can be collected after load while keeping t.model identical
+	// to loadJSON.
+	if len(words) == 1 && t.cache != nil {
+		// strings.Join returns elems[0] without copying when len(elems) == 1.
+		t.cache.words = strings.Clone(t.cache.words)
+	}
+	t.model.Algorithm = strings.Clone(t.model.Algorithm)
+	t.model.Normalization = strings.Clone(t.model.Normalization)
+	t.model.PreTokenizer = strings.Clone(t.model.PreTokenizer)
+	if len(t.model.CacheWords) > 0 {
+		tailBytes := 0
+		for _, w := range t.model.CacheWords {
+			tailBytes += len(w)
+		}
+		if t.cache != nil && tailBytes <= len(t.cache.words) {
+			pos := len(t.cache.words) - tailBytes
+			for i, w := range t.model.CacheWords {
+				if t.cache.words[pos:pos+len(w)] == w {
+					t.model.CacheWords[i] = t.cache.words[pos : pos+len(w)]
+				} else {
+					t.model.CacheWords[i] = strings.Clone(w)
+				}
+				pos += len(w)
+			}
+		} else {
+			for i, w := range t.model.CacheWords {
+				t.model.CacheWords[i] = strings.Clone(w)
+			}
+		}
+	}
+	totalPieceBytes := 0
+	for _, p := range t.model.Pieces {
+		totalPieceBytes += len(p.Text)
+	}
+	if totalPieceBytes > 0 {
+		var buf strings.Builder
+		buf.Grow(totalPieceBytes)
+		for _, p := range t.model.Pieces {
+			buf.WriteString(p.Text)
+		}
+		packed := buf.String()
+		pos := 0
+		for i := range t.model.Pieces {
+			n := len(t.model.Pieces[i].Text)
+			t.model.Pieces[i].Text = packed[pos : pos+n]
+			pos += n
+		}
+	}
 	return t, nil
 }
 

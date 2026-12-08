@@ -286,3 +286,122 @@ func TestStage2WordPunctContract(t *testing.T) {
 		}
 	}
 }
+
+func TestV3FastPathMatchesNormalizedFallback(t *testing.T) {
+	tok, err := Load(filepath.Join("..", "src", "banglatok", "pretrained", "bn-bpe-58k.bntok"))
+	if err != nil {
+		t.Fatalf("Load bundled model: %v", err)
+	}
+	fastCases := []string{
+		"",
+		"   \t\n\r\v\f  ",
+		"  আমি\nবাংলায়\tগান  গাই।  ",
+		"a\x00b\vc\fd",
+		"hello\t's world\n're",
+		"য়্য য়্ব ২،০০০ টাকা",
+		"বাংলা×বাংলা 静岡県 café",
+		"hello\n\u0301 world\r\n\t1234",
+		"hello\t\u0301 world",
+		"\u09af\u09bc\u09cd",
+		strings.Repeat("আমি বাংলায় গান গাই। ", 80) + "২،০০০ য়্য 静岡県\n" + strings.Repeat("ami bangla boli. ", 80),
+	}
+	fallbackCases := []string{
+		"e\u0301",
+		"ক\u09c7\u09be",
+		"বাংলা\u00a0ভাষা",
+		"a\xffb বাংলা",
+		"I's\u0301 world",
+		"a\u212b world",
+		"hello\u0301 world",
+		"hello\u00a0world",
+		"hello\n\xff world",
+		"hello\re\u0301 world",
+		"a\u09be",
+		"১\u09be",
+		"ক\u09cd\u09bc",
+		"\u09df\u09cd",
+	}
+	for _, text := range fastCases {
+		if _, ok := tok.appendV3IfNormalized(nil, text, 0); !ok {
+			t.Fatalf("expected fast path ok=true for %q", text[:min(len(text), 40)])
+		}
+	}
+	for _, text := range fallbackCases {
+		if _, ok := tok.appendV3IfNormalized(nil, text, 0); ok {
+			t.Fatalf("expected fast path ok=false for %q", text[:min(len(text), 40)])
+		}
+	}
+	allCases := append(append([]string(nil), fastCases...), fallbackCases...)
+	for _, text := range allCases {
+		norm := Normalize(text)
+		got := tok.Encode(text)
+		want := tok.appendV3(nil, norm, 0)
+		if len(got) != len(want) {
+			t.Fatalf("len mismatch for %q: got %d want %d", text[:min(len(text), 40)], len(got), len(want))
+		}
+		for i := range got {
+			if got[i] != want[i] {
+				t.Fatalf("ID mismatch at %d for %q: got %d want %d", i, text[:min(len(text), 40)], got[i], want[i])
+			}
+		}
+		for _, limit := range []int{1, 2, 5, 16, 64} {
+			if limit > len(want) {
+				continue
+			}
+			lim := tok.AppendEncodeLimit(nil, text, limit)
+			if len(lim) != limit {
+				t.Fatalf("limit=%d len=%d for %q", limit, len(lim), text[:min(len(text), 40)])
+			}
+			for i := range lim {
+				if lim[i] != want[i] {
+					t.Fatalf("limit=%d mismatch at %d for %q: got %d want %d", limit, i, text[:min(len(text), 40)], lim[i], want[i])
+				}
+			}
+		}
+	}
+}
+
+func TestWordCacheNonFastRangeBoundaryBefore(t *testing.T) {
+	m := Model{
+		Version:       3,
+		Algorithm:     "bpe",
+		Normalization: Normalization,
+		PreTokenizer:  PreTokenizerUnicodeV1,
+		Pieces: []Piece{
+			{Text: " "}, {Text: "a"}, {Text: "b"}, {Text: "e"},
+			{Text: "×"}, {Text: "é"}, {Text: "\u0301"},
+		},
+		CacheWords: []string{"×", "é", "\u0301"},
+	}
+	path := filepath.Join(t.TempDir(), "boundary.json")
+	if err := m.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	tok, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Cached non-fastRanges boundary-before runes stay on the fast path.
+	for _, fast := range []string{"a×b", "aé"} {
+		got, ok := tok.appendV3IfNormalized(nil, fast, 0)
+		if !ok {
+			t.Fatalf("expected fast path ok=true for %q", fast)
+		}
+		want := tok.appendV3(nil, Normalize(fast), 0)
+		if len(got) != len(want) {
+			t.Fatalf("%q: len %d != %d", fast, len(got), len(want))
+		}
+		for i := range got {
+			if got[i] != want[i] {
+				t.Fatalf("%q: ID %d: %d != %d", fast, i, got[i], want[i])
+			}
+		}
+	}
+	// Cached combining mark (\u0301, BoundaryBefore==false) must still fall back when !hasSpace.
+	if _, ok := tok.appendV3IfNormalized(nil, "e\u0301", 0); ok {
+		t.Fatal("expected fast path ok=false for e\\u0301 even when \\u0301 is cached")
+	}
+	if got, want := tok.Encode("e\u0301"), tok.Encode("é"); len(got) != len(want) || got[0] != want[0] {
+		t.Fatalf("e\\u0301 encoded as %v, want %v", got, want)
+	}
+}

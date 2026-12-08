@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"unsafe"
 )
 
 var compiledTexts = []string{"", "abab aaaa আমি বাংলা", " aaaa\tabab ", "🙂🙂🙂 banglish \xff", "é কা"}
@@ -220,4 +221,67 @@ func FuzzCompiledPayload(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestDecodeCompiledDetachesPayload(t *testing.T) {
+	singleWord := Model{
+		Version:       3,
+		Algorithm:     "bpe",
+		Normalization: Normalization,
+		PreTokenizer:  PreTokenizerUnicodeV1,
+		Pieces:        []Piece{{Text: "a"}},
+	}
+	singleCacheOnly := Model{
+		Version:       3,
+		Algorithm:     "bpe",
+		Normalization: Normalization,
+		PreTokenizer:  PreTokenizerUnicodeV1,
+		Pieces:        []Piece{{Text: " "}},
+		CacheWords:    []string{"a"},
+	}
+	dupCache := smallBPE(t)
+	dupCache.CacheWords = []string{"abab", "abab", "aaaa"}
+
+	for _, m := range []Model{singleWord, singleCacheOnly, dupCache} {
+		path := filepath.Join(t.TempDir(), "model.json")
+		if err := m.Save(path); err != nil {
+			t.Fatal(err)
+		}
+		source, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := compile(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload := string(raw[compiledHeader:])
+		tok, err := decodeCompiled(payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		base := uintptr(unsafe.Pointer(unsafe.StringData(payload)))
+		end := base + uintptr(len(payload))
+		check := func(name, s string) {
+			if len(s) == 0 {
+				return
+			}
+			ptr := uintptr(unsafe.Pointer(unsafe.StringData(s)))
+			if ptr >= base && ptr < end {
+				t.Fatalf("%s (%q) still points inside raw compiled payload", name, s)
+			}
+		}
+		check("Algorithm", tok.model.Algorithm)
+		check("Normalization", tok.model.Normalization)
+		check("PreTokenizer", tok.model.PreTokenizer)
+		for _, p := range tok.model.Pieces {
+			check("Piece", p.Text)
+		}
+		for _, w := range tok.model.CacheWords {
+			check("CacheWord", w)
+		}
+		if tok.cache != nil {
+			check("cache.words", tok.cache.words)
+		}
+	}
 }

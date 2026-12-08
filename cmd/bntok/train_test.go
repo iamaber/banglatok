@@ -69,6 +69,13 @@ func TestStage2RestrictionRequiresStage2(t *testing.T) {
 	}
 }
 
+func TestStage2RestrictionsAreExclusive(t *testing.T) {
+	err := run([]string{"train", "-algorithm", "bpe", "-stage2-word-only", "-stage2-word-punct"})
+	if err == nil || !strings.Contains(err.Error(), "cannot be combined") {
+		t.Fatalf("want exclusivity error, got %v", err)
+	}
+}
+
 func TestTrainV3Metadata(t *testing.T) {
 	dir := t.TempDir()
 	corpusPath := filepath.Join(dir, "train.jsonl")
@@ -93,7 +100,7 @@ func TestTrainV3Metadata(t *testing.T) {
 		if meta["version"] != float64(1) {
 			t.Fatalf("v1 meta version = %v, want 1", meta["version"])
 		}
-		for _, k := range []string{"pre_tokenizer", "stage1_merges", "stage2_word_only", "stage2_max_piece_runes", "cache_words"} {
+		for _, k := range []string{"pre_tokenizer", "stage1_merges", "stage2_word_only", "stage2_word_punct", "stage2_max_piece_runes", "cache_words"} {
 			if _, exists := meta[k]; exists {
 				t.Fatalf("v1 meta unexpectedly contained v3 key %q", k)
 			}
@@ -173,6 +180,46 @@ func TestTrainV3Metadata(t *testing.T) {
 		}
 		if meta["cache_words"] != float64(len(m.CacheWords)) {
 			t.Fatalf("meta cache_words = %v, want %d", meta["cache_words"], len(m.CacheWords))
+		}
+	})
+
+	t.Run("v3_word_punct_stage2", func(t *testing.T) {
+		punctPath := filepath.Join(dir, "punct.jsonl")
+		record := "{\"text\":\"ami boli. tumi boli! ami boli. tumi boli! ami boli. tumi boli!\",\"bucket\":\"banglish\",\"group\":\"p\",\"source\":\"test\",\"split\":\"train\"}\n"
+		if err := os.WriteFile(punctPath, []byte(record), 0600); err != nil {
+			t.Fatal(err)
+		}
+		out := filepath.Join(dir, "v3-wp.json")
+		if err := run([]string{
+			"train", "-algorithm", "bpe", "-pretok", "unicode-v1",
+			"-stage1-vocab", "280", "-vocab", "285", "-stage2-word-punct",
+			"-mixture", "auto", "-input", punctPath, "-out", out,
+		}); err != nil {
+			t.Fatalf("train word-punct stage2: %v", err)
+		}
+		var m tokenizer.Model
+		if b, err := os.ReadFile(out); err != nil || json.Unmarshal(b, &m) != nil {
+			t.Fatalf("read word-punct model: %v", err)
+		}
+		var meta map[string]any
+		if b, err := os.ReadFile(out + ".meta.json"); err != nil || json.Unmarshal(b, &meta) != nil {
+			t.Fatalf("read word-punct meta: %v", err)
+		}
+		if meta["stage2_word_punct"] != true || meta["stage2_word_only"] != false {
+			t.Fatalf("meta stage2_word_punct=%v stage2_word_only=%v", meta["stage2_word_punct"], meta["stage2_word_only"])
+		}
+		punct := false
+		for _, mg := range m.Merges[m.Stage1Merges:] {
+			left, right := m.Pieces[mg.Left].Text, m.Pieces[mg.Right].Text
+			if !tokenizer.Stage2AllowWordPunct(left, right) {
+				t.Fatalf("illegal word-punct merge %q + %q", left, right)
+			}
+			if _, hasPunct := tokenizer.PieceIsWordOrTrailingPunct(right); hasPunct {
+				punct = true
+			}
+		}
+		if !punct {
+			t.Fatal("expected a word plus trailing punctuation merge")
 		}
 	})
 }

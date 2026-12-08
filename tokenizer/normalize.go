@@ -228,6 +228,31 @@ func alreadyNormalizedNoSpace(s string) bool {
 	return true
 }
 
+// isNormalizedNoSpaceChunk reports whether tok (which must be non-empty and
+// contain no ASCII space) is unchanged by Normalize. When requireBoundaryBefore
+// is true, it also verifies that tok begins with an NFC boundary so appending
+// it to an already-normalized prefix cannot compose or reorder across the join.
+func isNormalizedNoSpaceChunk(tok string, requireBoundaryBefore bool) bool {
+	if alreadyNormalizedNoSpace(tok) {
+		return !requireBoundaryBefore || hasNFCBoundaryBefore(tok)
+	}
+	if !utf8.ValidString(tok) {
+		return false
+	}
+	if requireBoundaryBefore && !norm.NFC.PropertiesString(tok).BoundaryBefore() {
+		return false
+	}
+	if !norm.NFC.IsNormalString(tok) {
+		return false
+	}
+	for _, r := range tok {
+		if unicode.IsSpace(r) {
+			return false
+		}
+	}
+	return true
+}
+
 // decodeThreeBytes decodes a valid three-byte UTF-8 rune, such as Bengali,
 // at the start of s; it reports false for anything else.
 func decodeThreeBytes(s string) (rune, bool) {

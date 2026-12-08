@@ -30,11 +30,9 @@ _OTHER_LETTER = r"(?:(?![\x{0980}-\x{09FF}]|" + _LATIN + r")\p{L})"
 _WORD_ATOM = (
     r"(?:" + _BENGALI_START + _BENGALI_CONT + r"*|" + _LATIN + r"+|" + _OTHER_LETTER + r"+)"
 )
-# Native contractions have ASCII suffixes and stop before any non-Latin rune.
 _CONTRACTION = r"(?<! )'(?:[rR][eE]|[vV][eE]|[lL][lL]|[sStTmMdD])(?!" + _LATIN + r")"
-# Sentence/clause punctuation supported as a single bare trailing mark in
-# portable unicode-v1 Stage-2 SuperBPE merges (matches tokenizer.IsStage2TrailingPunct).
 _STAGE2_TRAILING_PUNCT = frozenset("।.,?!")
+_CONTRACTION_PREFIXES = frozenset(["'r", "'re", "'v", "'ve", "'l", "'ll", "'s", "'t", "'m", "'d"])
 
 
 def _is_bengali_word_char(ch: str) -> bool:
@@ -42,14 +40,61 @@ def _is_bengali_word_char(ch: str) -> bool:
     return 0x0980 <= code <= 0x09E5 or 0x09F0 <= code <= 0x09FF
 
 
-def _is_strict_word_only(text: str, *, after: str = "") -> bool:
+def _rune_class(ch: str) -> str:
+    code = ord(ch)
+    if code < 0x80:
+        if ch.isalpha():
+            return "latin"
+        return "digit" if ch.isdigit() else "other"
+    if 0x09E6 <= code <= 0x09EF:
+        return "bengali-digit"
+    if 0x0980 <= code <= 0x09FF:
+        return "bengali"
+    if code in (0x200C, 0x200D):
+        return "joiner"
+    if unicodedata.category(ch).startswith("L"):
+        return "latin" if code < 0x250 else "other-letter"
+    return "other"
+
+
+def _is_chunk_fragment(text: str) -> bool:
+    starts_chunk = text.startswith(" ")
+    body = text[1:] if starts_chunk else text
+    if not body or " " in body:
+        return False
+    if len(body) == 1:
+        return True
+    if not starts_chunk and body.isascii() and body.lower() in _CONTRACTION_PREFIXES:
+        return True
+    classes = {_rune_class(ch) for ch in body}
+    if classes <= {"bengali", "joiner"}:
+        return not starts_chunk or _rune_class(body[0]) == "bengali"
+    if len(classes) != 1:
+        return False
+    cls = classes.pop()
+    if cls in ("digit", "bengali-digit"):
+        return len(body) <= 3
+    return cls in ("latin", "other-letter")
+
+
+def _check_stage1_merges(pieces: list[str], merges: list[tuple[int, int]]) -> None:
+    for left, right in merges:
+        if not _is_chunk_fragment(pieces[left] + pieces[right]):
+            raise ValueError(
+                f"unicode-v1 Stage-1 merge {pieces[left]!r} + {pieces[right]!r} crosses native "
+                "pre-token chunks and has no exact Hugging Face equivalent"
+            )
+
+
+def _is_strict_word_only(text: str, *, left_context: str = "") -> bool:
     if text.startswith(" "):
         text = text[1:]
-        after = ""
+        left_context = ""
     if not text or text.endswith(" "):
         return False
-    # The validated left operand can supply the Bengali run for a right-hand joiner.
-    in_bengali = bool(after) and (_is_bengali_word_char(after[-1]) or after[-1] in "\u200c\u200d")
+    in_bengali = bool(left_context) and (
+        _is_bengali_word_char(left_context[-1]) or left_context[-1] in "\u200c\u200d"
+    )
     token_len = 0
     for ch in text:
         if ch == " ":
@@ -72,10 +117,9 @@ def _is_strict_word_only(text: str, *, after: str = "") -> bool:
     return token_len > 0
 
 
-def _stage2_trailing_punct(
+def _check_stage2_merges(
     pieces: list[str], merges: list[tuple[int, int]], stage1_merges: int
 ) -> str:
-    """Validate unicode-v1 Stage-2 merges and return any trailing punctuation class."""
     trailing: set[str] = set()
     for left, right in merges[stage1_merges:]:
         lt, rt = pieces[left], pieces[right]
@@ -85,24 +129,15 @@ def _stage2_trailing_punct(
                 "Hugging Face equivalent"
             )
         if rt and rt[-1] in _STAGE2_TRAILING_PUNCT:
-            if len(rt) == 1 or _is_strict_word_only(rt[:-1], after=lt):
+            if len(rt) == 1 or _is_strict_word_only(rt[:-1], left_context=lt):
                 trailing.add(rt[-1])
                 continue
-        elif _is_strict_word_only(rt, after=lt):
+        elif _is_strict_word_only(rt, left_context=lt):
             continue
         raise ValueError(
             "unicode-v1 Stage-2 merges outside word/trailing-punctuation boundaries "
             "have no exact Hugging Face equivalent"
         )
-    if trailing:
-        for left, right in merges[:stage1_merges]:
-            combined = pieces[left] + pieces[right]
-            if any(ch in trailing for ch in combined):
-                if len(combined) != 2 or combined[0] != " " or combined[1] not in trailing:
-                    raise ValueError(
-                        "Stage-1 merge involves trailing Stage-2 punctuation; "
-                        "cannot guarantee Hugging Face equivalence"
-                    )
     return "".join(sorted(trailing))
 
 
@@ -135,8 +170,6 @@ def _v3_pre_tokenizer(
         word = r" ?" + _WORD_ATOM
         word_branch = r"(?:" + _CONTRACTION + "|" + word + ")"
         if stage1_merges > 0:
-            # A contraction starts its own Stage-1 chunk. Its last unmerged
-            # letters can still merge with following words or punctuation in Stage 2.
             word_branch += r"(?:" + word + r")*"
             if trailing_punct:
                 word_branch += _regex_char_class(trailing_punct) + "?"
@@ -195,7 +228,8 @@ def tokenizer_json(
         decoders.append({"type": "Strip", "content": " ", "start": 1, "stop": 0})
         trailing_punct = ""
         if pre_tokenizer == "unicode-v1" and stage1_merges > 0:
-            trailing_punct = _stage2_trailing_punct(pieces, merges, stage1_merges)
+            _check_stage1_merges(pieces, merges[:stage1_merges])
+            trailing_punct = _check_stage2_merges(pieces, merges, stage1_merges)
         pre_tok = _v3_pre_tokenizer(pre_tokenizer, stage1_merges, trailing_punct)
     else:
         pre_tok = {

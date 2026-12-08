@@ -82,7 +82,6 @@ def library() -> ctypes.CDLL:
     lib.bntok_call.restype = ctypes.c_void_p
     lib.bntok_free.argtypes = [ctypes.c_void_p]
     lib.bntok_free.restype = None
-    # Scalar calls pass the boxed 64-bit handle directly, without argtypes conversion.
     lib.bntok_encode_into.restype = ctypes.c_longlong
     lib.bntok_encode_one.restype = ctypes.c_longlong
     lib.bntok_encode_batch.argtypes = [
@@ -301,7 +300,7 @@ class NativeHandle:
         self._lib = library()
         response = call(self._lib, {"op": "load", "path": path})
         self._handle = response["handle"]
-        self._handle_arg = ctypes.c_ulonglong(self._handle)
+        self._handle_c_ulonglong = ctypes.c_ulonglong(self._handle)
         self.vocab_size = response["vocabulary"]
         self.algorithm = response.get("algorithm", "")
         self.version = response.get("version", 1)
@@ -354,7 +353,7 @@ class NativeHandle:
         ids.in_use = True
         try:
             count: int = self._encode_one(
-                self._handle_arg, data, len(data), ids.ids, ids.size, ids.overflow_arg
+                self._handle_c_ulonglong, data, len(data), ids.ids, ids.size, ids.overflow_arg
             )
             if count < 0:
                 self.check_open()
@@ -380,7 +379,7 @@ class NativeHandle:
             self.check_open()
             return cast(int, _FAST.count_one(self._handle, text))
         data = self._payload(text)
-        count: int = self._encode_into(self._handle_arg, data, len(data), None, 0)
+        count: int = self._encode_into(self._handle_c_ulonglong, data, len(data), None, 0)
         if count < 0:
             self.check_open()
             raise _encode_error(count)

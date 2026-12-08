@@ -201,16 +201,16 @@ CPU tokenization limits throughput on the NVIDIA L4 host. Tokenization alone ran
 
 ### 3. Multi-axis trade-offs (speed, compression, memory, and lexical retrieval)
 
-The evaluator ran on 7,935 held-out texts: 4,726 from the frozen test split and 3,209 BanglishRev reviews outside the main review sample. The texts cover Bangla, Banglish, English and mixed scripts. It ran once on an Apple M5 with one thread, and each speed is the median of five passes. `bn-bpe-58k` was the fastest on short texts and used the fewest tokens among lossless tokenizers. It was about as fast as SentencePiece Unigram 27,760 on long documents. It used more memory than SentencePiece, and SentencePiece scored slightly higher in 3 of 7 subword-BM25 retrieval buckets. See the [raw results](https://github.com/iamaber/banglatok/blob/main/benchmarks/results/multi-axis-evaluation.json).
+The evaluator ran on 7,935 held-out texts: 4,726 from the frozen test split and 3,209 BanglishRev reviews outside the main review sample. The texts cover Bangla, Banglish, English and mixed scripts. It ran once with `v0.6.1` model files on an Apple M5 with one thread, and each speed is the median of five passes. `bn-bpe-58k` was faster than every external tokenizer on short texts and long documents, and used the fewest tokens among lossless tokenizers. It used more memory than SentencePiece, and same-size SentencePiece scored slightly higher in 3 of 7 subword-BM25 retrieval buckets. See the [raw results](https://github.com/iamaber/banglatok/blob/main/benchmarks/results/multi-axis-evaluation.json).
 
 | Axis | `bn-bpe-58k` | Best external tokenizer tested | Winner |
 |---|---:|---:|---|
-| Speed, short single calls (1T) | **127.7 MB/s** | 49.8 MB/s (`SentencePiece Unigram 27,760`) | `bn-bpe-58k` (2.6×) |
-| Speed, batches of 64 (1T) | **156.7 MB/s** | 49.6 MB/s (`SentencePiece Unigram 27,760`) | `bn-bpe-58k` (3.2×) |
-| Speed, long-document single calls (1T) | 67.4 MB/s | 65.2 MB/s (`SentencePiece Unigram 27,760`) | Tie (1.03× in one run) |
+| Speed, short single calls (1T) | **132.4 MB/s** | 49.9 MB/s (`SentencePiece Unigram 27,760`) | `bn-bpe-58k` (2.7×) |
+| Speed, batches of 64 (1T) | **158.6 MB/s** | 48.6 MB/s (`SentencePiece Unigram 27,760`) | `bn-bpe-58k` (3.3×) |
+| Speed, long-document single calls (1T) | **110.5 MB/s** | 55.9 MB/s (`SentencePiece Unigram 27,760`) | `bn-bpe-58k` (2.0×) |
 | Lossless compression, all 7 buckets | **1.317 tokens/word** (100% round trip) | 1.379 tokens/word (`SentencePiece BPE 57,925`, 100% round trip) | `bn-bpe-58k` (4.5% fewer tokens) |
-| Memory, load delta / peak RSS | 28.3 / 61.5 MiB | **5.4 / 38.3 MiB** (`SentencePiece BPE 27,760`) | External (23 MiB less; `bn-bpe-58k` loads with 4.7× to 19.6× less memory than mBERT, Qwen3 and XLM-R) |
-| Subword BM25 retrieval, unpunctuated queries (MRR@10, 120 queries per bucket) | 0.892 to 0.996 | Higher in 3 of 7 buckets (same-size SentencePiece, +0.004 to +0.009) | External in English, Latin-script reviews and mixed script; `bn-bpe-58k` in 3 buckets; tie in code-mixed |
+| Memory, load delta / peak RSS | 28.3 / 59.2 MiB | **6.0 / 36.9 MiB** (`SentencePiece BPE 27,760`) | External (22 MiB less; `bn-bpe-58k` loads with 1.9× to 13.4× less memory than mBERT, Qwen3 and XLM-R) |
+| Subword BM25 retrieval, unpunctuated queries (MRR@10, 120 queries per bucket) | 0.887 to 0.996 | Higher in 3 of 7 buckets (same-size SentencePiece, +0.003 to +0.009) | External in English, Latin-script reviews and mixed script; `bn-bpe-58k` in 3 buckets; tie in code-mixed |
 
 Only the lossy sagorsarker Bangla-BERT used fewer tokens per word, on Banglish and Latin-script reviews. It reproduced 0.07% and 0% of those texts. Both bundled models matched their Hugging Face exports on all 7,951 checked inputs.
 

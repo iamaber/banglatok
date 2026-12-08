@@ -3,12 +3,12 @@
 Evaluates banglatok models (bundled and candidate JSON/bntok paths) alongside external
 tokenizers across four separate axes without conflating them:
 
-1. Speed: single-call 1T, batched 1T, and long-document (>1,500-token) single-call 1T.
+1. Speed: single-call 1T, batched 1T, and long-document (80 joined texts) single-call 1T.
 2. Compression & fidelity: total tokens, tokens/word, lossless round-trip rate, and UNK
    counts broken down separately across fresh Bangla, Banglish, English, and mixed-script
    sources.
-3. Memory: isolated-subprocess RSS delta after loading the tokenizer and peak RSS delta
-   during encoding (in MiB).
+3. Memory: isolated-subprocess peak-RSS growth while loading the tokenizer, and further
+   growth of that high-water mark while encoding a sample (in MiB).
 4. Subword lexical retrieval (BM25 over token IDs): MRR@10 and Recall@1/10 on held-out
    passages per bucket (plus optional judged queries/documents/qrels), explicitly testing
    whether phrase or punctuation merges hurt exact subword matching.
@@ -32,6 +32,7 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -53,13 +54,27 @@ from compare_popular import (  # noqa: E402
 )
 
 SEED = 20261207
+REPO_ROOT = Path(__file__).resolve().parents[1]
 _PUNCT_STRIP = re.compile(r"[।.,?!;:\"'()\[\]{}]+")
+LONG_DOC_TEXTS = 80
+LONG_DOCS = 12
+
+
+def _display_path(path: Path) -> str:
+    path = path.resolve()
+    return path.relative_to(REPO_ROOT).as_posix() if path.is_relative_to(REPO_ROOT) else path.name
+
+
+def _cell(text: str) -> str:
+    return text.replace("|", "\\|").replace("\n", " ")
 
 
 @dataclass(kw_only=True)
 class EvaluationCandidate(Candidate):
+    target: str
     memory_spec: dict[str, str]
     native: Tokenizer | None = None
+    hf_json: Callable[[], str] | None = None
 
 
 @dataclass(frozen=True)
@@ -68,19 +83,18 @@ class RetrievalCase:
     target_idx: int
 
 
-def _rss_mib() -> float:
-    """Return current process peak RSS in MiB (macOS reports bytes, Linux KiB)."""
+def _peak_rss_mib() -> float:
     import resource
 
     usage = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    # ru_maxrss is bytes on macOS and KiB on Linux.
     if sys.platform == "darwin":
         return usage / (1024 * 1024)
     return usage / 1024
 
 
 def _measure_memory_worker(spec: dict[str, Any], sample_texts: list[str]) -> dict[str, float]:
-    """Run inside an isolated subprocess to measure load and encode peak RSS."""
-    baseline = _rss_mib()
+    baseline = _peak_rss_mib()
     kind = spec["kind"]
     if kind == "banglatok_bundled":
         tok = Tokenizer.from_pretrained(spec["target"])
@@ -99,25 +113,23 @@ def _measure_memory_worker(spec: dict[str, Any], sample_texts: list[str]) -> dic
         enc = tiktoken.get_encoding(spec["target"])
         encode_batch = lambda xs: enc.encode_batch(xs, disallowed_special=(), num_threads=1)  # noqa: E731
     elif kind == "hf":
-        from transformers import AutoTokenizer
+        from tokenizers import Tokenizer as HFTokenizer
 
-        hf_tok = AutoTokenizer.from_pretrained(
-            spec["target"], cache_dir=spec["hf_cache"], use_fast=True, local_files_only=True
-        ).backend_tokenizer
+        hf_tok = HFTokenizer.from_file(spec["tokenizer_json"])
         encode_batch = lambda xs: [r.ids for r in hf_tok.encode_batch(xs, add_special_tokens=False)]  # noqa: E731
     else:
         raise ValueError(f"unknown memory probe kind: {kind!r}")
 
-    after_load = _rss_mib()
+    after_load = _peak_rss_mib()
     for i in range(0, len(sample_texts), 64):
         encode_batch(sample_texts[i : i + 64])
-    after_encode = _rss_mib()
+    after_encode = _peak_rss_mib()
     return {
         "baseline_rss_mib": round(baseline, 2),
         "after_load_rss_mib": round(after_load, 2),
         "peak_rss_mib": round(after_encode, 2),
         "load_delta_mib": round(max(0.0, after_load - baseline), 2),
-        "encode_delta_mib": round(max(0.0, after_encode - after_load), 2),
+        "peak_growth_during_encode_mib": round(max(0.0, after_encode - after_load), 2),
     }
 
 
@@ -126,23 +138,23 @@ def measure_memory(
     sample_texts: list[str],
 ) -> dict[str, dict[str, float]]:
     results: dict[str, dict[str, float]] = {}
-    with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8", delete=False) as tmp:
-        json.dump(sample_texts, tmp, ensure_ascii=False)
-        sample_path = tmp.name
-    try:
-        for engine in engines:
-            env = {
-                **os.environ,
-                "TOKENIZERS_PARALLELISM": "false",
-                "RAYON_NUM_THREADS": "1",
-            }
+    env = {**os.environ, "TOKENIZERS_PARALLELISM": "false", "RAYON_NUM_THREADS": "1"}
+    with tempfile.TemporaryDirectory() as tmp:
+        sample_path = Path(tmp) / "sample.json"
+        sample_path.write_text(json.dumps(sample_texts, ensure_ascii=False), encoding="utf-8")
+        for i, engine in enumerate(engines):
+            spec = engine.memory_spec
+            if engine.hf_json is not None:
+                tokenizer_json = Path(tmp) / f"{i}-tokenizer.json"
+                tokenizer_json.write_text(engine.hf_json(), encoding="utf-8")
+                spec = {**spec, "tokenizer_json": str(tokenizer_json)}
             proc = subprocess.run(
                 [
                     sys.executable,
                     str(Path(__file__).resolve()),
                     "--_mem-worker",
-                    json.dumps(engine.memory_spec),
-                    sample_path,
+                    json.dumps(spec),
+                    str(sample_path),
                 ],
                 capture_output=True,
                 text=True,
@@ -150,8 +162,6 @@ def measure_memory(
                 check=True,
             )
             results[engine.name] = json.loads(proc.stdout.strip().splitlines()[-1])
-    finally:
-        Path(sample_path).unlink(missing_ok=True)
     return results
 
 
@@ -208,10 +218,13 @@ def measure_speed(
     return out
 
 
+def _query_from_passage_end(words: list[str]) -> str:
+    return " " + normalize(_PUNCT_STRIP.sub(" ", " ".join(words[-4:])))
+
+
 def _build_passage_retrieval_cases(
     texts: list[str], *, max_docs: int = 500, max_queries: int = 120, seed: int = SEED
 ) -> tuple[list[str], list[RetrievalCase]]:
-    """Build deterministic unpunctuated-query -> punctuated-passage retrieval tasks."""
     eligible = [t for t in texts if len(t.split()) >= 10]
     rng = random.Random(seed)
     rng.shuffle(eligible)
@@ -220,14 +233,18 @@ def _build_passage_retrieval_cases(
     for idx, doc in enumerate(docs):
         if len(cases) >= max_queries:
             break
-        words = doc.split()
-        # Pick a contiguous 4-word span anchored on the end of the passage (where sentence
-        # punctuation lives) and strip punctuation from the query, mimicking real search queries.
-        span = words[-4:]
-        query = normalize(_PUNCT_STRIP.sub(" ", " ".join(span)))
+        query = _query_from_passage_end(doc.split())
         if len(query.split()) >= 3:
             cases.append(RetrievalCase(query=query, target_idx=idx))
     return docs, cases
+
+
+def _expected_rank_metrics(above: int, tied: int) -> tuple[float, float, float]:
+    top10 = range(above + 1, min(above + tied + 1, 10) + 1)
+    reciprocal_rank_at_10 = sum(1.0 / r for r in top10) / (tied + 1)
+    recall_at_1 = (above == 0) / (tied + 1)
+    recall_at_10 = len(top10) / (tied + 1)
+    return reciprocal_rank_at_10, recall_at_1, recall_at_10
 
 
 def _bm25_eval(
@@ -257,8 +274,8 @@ def _bm25_eval(
     query_tokens = engine.batch([c.query for c in cases])
 
     mrr_sum = 0.0
-    r1 = 0
-    r10 = 0
+    r1 = 0.0
+    r10 = 0.0
     for case, q_toks in zip(cases, query_tokens, strict=True):
         scores: dict[int, float] = defaultdict(float)
         for tid in set(q_toks):
@@ -269,13 +286,15 @@ def _bm25_eval(
                 dl = doc_lens[d_idx]
                 denom = tf + k1 * (1.0 - b + b * dl / avgdl)
                 scores[d_idx] += w * (tf * (k1 + 1.0)) / denom
-        ranked = sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))[:10]
-        rank = next((i + 1 for i, (d_idx, _) in enumerate(ranked) if d_idx == case.target_idx), 0)
-        if rank > 0:
-            mrr_sum += 1.0 / rank
-            r10 += 1
-            if rank == 1:
-                r1 += 1
+        target = scores.get(case.target_idx, 0.0)
+        above = sum(s > target for s in scores.values())
+        tied = sum(s == target for s in scores.values()) - 1
+        if target == 0.0:
+            tied += n_docs - len(scores)
+        reciprocal_rank_at_10, recall_at_1, recall_at_10 = _expected_rank_metrics(above, tied)
+        mrr_sum += reciprocal_rank_at_10
+        r1 += recall_at_1
+        r10 += recall_at_10
 
     n_q = len(cases)
     return {
@@ -336,16 +355,10 @@ def check_hf_parity(
     return report
 
 
-def find_external_wins(result: dict[str, Any], baseline_name: str) -> list[dict[str, Any]]:
-    """Report every axis/bucket where an external tokenizer beats the baseline."""
+def _speed_wins(
+    result: dict[str, Any], baseline_name: str, external: set[str]
+) -> list[dict[str, Any]]:
     wins: list[dict[str, Any]] = []
-    cand_meta = result["candidates"]
-
-    external = set(result["external_contenders"])
-    if not external:
-        return wins
-
-    # 1. Speed (higher MB/s wins)
     speed = result["speed"]
     base_speed = speed[baseline_name]
     for metric in (key for key in base_speed if key.endswith("_MB_per_s")):
@@ -364,8 +377,13 @@ def find_external_wins(result: dict[str, Any], baseline_name: str) -> list[dict[
                     "baseline_value": base_speed[metric],
                 }
             )
+    return wins
 
-    # 2. Compression per bucket (lower tokens_per_word wins) — check both lossless & all
+
+def _compression_wins(
+    result: dict[str, Any], baseline_name: str, external: set[str]
+) -> list[dict[str, Any]]:
+    wins: list[dict[str, Any]] = []
     comp = result["compression"]
     base_comp = comp[baseline_name]
     for bucket, base_q in base_comp.items():
@@ -390,46 +408,70 @@ def find_external_wins(result: dict[str, Any], baseline_name: str) -> list[dict[
                         "winner_round_trip_pct": round(comp[best][bucket]["round_trip_percent"], 2),
                     }
                 )
-
-    # 3. Memory (lower load_delta_mib and peak_rss_mib win)
-    mem = result.get("memory", {})
-    if baseline_name in mem:
-        for metric in ("load_delta_mib", "peak_rss_mib"):
-            ext_names = [n for n in mem if n in external]
-            if not ext_names:
-                continue
-            best = min(ext_names, key=lambda n: mem[n][metric])
-            if mem[best][metric] < mem[baseline_name][metric]:
-                wins.append(
-                    {
-                        "axis": "memory",
-                        "metric": metric,
-                        "winner": best,
-                        "winner_value": mem[best][metric],
-                        "baseline_value": mem[baseline_name][metric],
-                    }
-                )
-
-    # 4. Retrieval (higher MRR@10 wins)
-    ret = result.get("retrieval", {})
-    if baseline_name in ret:
-        for bucket, base_r in ret[baseline_name].items():
-            ext_names = [n for n in ret if n in external and bucket in ret[n]]
-            if not ext_names:
-                continue
-            best = max(ext_names, key=lambda n: ret[n][bucket]["mrr_at_10"])
-            if ret[best][bucket]["mrr_at_10"] > base_r["mrr_at_10"]:
-                wins.append(
-                    {
-                        "axis": "retrieval (subword BM25)",
-                        "metric": f"{bucket} MRR@10",
-                        "winner": best,
-                        "winner_value": ret[best][bucket]["mrr_at_10"],
-                        "baseline_value": base_r["mrr_at_10"],
-                        "winner_vocab": cand_meta[best]["vocab_size"],
-                    }
-                )
     return wins
+
+
+def _memory_wins(
+    result: dict[str, Any], baseline_name: str, external: set[str]
+) -> list[dict[str, Any]]:
+    wins: list[dict[str, Any]] = []
+    mem = result.get("memory", {})
+    if baseline_name not in mem:
+        return wins
+    for metric in ("load_delta_mib", "peak_rss_mib"):
+        ext_names = [n for n in mem if n in external]
+        if not ext_names:
+            continue
+        best = min(ext_names, key=lambda n: mem[n][metric])
+        if mem[best][metric] < mem[baseline_name][metric]:
+            wins.append(
+                {
+                    "axis": "memory",
+                    "metric": metric,
+                    "winner": best,
+                    "winner_value": mem[best][metric],
+                    "baseline_value": mem[baseline_name][metric],
+                }
+            )
+    return wins
+
+
+def _retrieval_wins(
+    result: dict[str, Any], baseline_name: str, external: set[str]
+) -> list[dict[str, Any]]:
+    wins: list[dict[str, Any]] = []
+    ret = result.get("retrieval", {})
+    if baseline_name not in ret:
+        return wins
+    for bucket, base_r in ret[baseline_name].items():
+        ext_names = [n for n in ret if n in external and bucket in ret[n]]
+        if not ext_names:
+            continue
+        best = max(ext_names, key=lambda n: ret[n][bucket]["mrr_at_10"])
+        if ret[best][bucket]["mrr_at_10"] > base_r["mrr_at_10"]:
+            wins.append(
+                {
+                    "axis": "retrieval (subword BM25)",
+                    "metric": f"{bucket} MRR@10",
+                    "winner": best,
+                    "winner_value": ret[best][bucket]["mrr_at_10"],
+                    "baseline_value": base_r["mrr_at_10"],
+                    "winner_vocab": result["candidates"][best]["vocab_size"],
+                }
+            )
+    return wins
+
+
+def find_external_wins(result: dict[str, Any], baseline_name: str) -> list[dict[str, Any]]:
+    external = set(result["external_contenders"])
+    if not external:
+        return []
+    return [
+        *_speed_wins(result, baseline_name, external),
+        *_compression_wins(result, baseline_name, external),
+        *_memory_wins(result, baseline_name, external),
+        *_retrieval_wins(result, baseline_name, external),
+    ]
 
 
 def format_markdown(result: dict[str, Any], baseline_name: str) -> str:
@@ -448,7 +490,7 @@ def format_markdown(result: dict[str, Any], baseline_name: str) -> str:
     lines.append("|---|---:|---:|---:|")
     for name, s in result["speed"].items():
         lines.append(
-            f"| {name} | {s['short_single_MB_per_s']:.1f} | "
+            f"| {_cell(name)} | {s['short_single_MB_per_s']:.1f} | "
             f"{s[f'short_batch{batch_size}_MB_per_s']:.1f} | {s['long_single_MB_per_s']:.1f} |"
         )
 
@@ -460,7 +502,7 @@ def format_markdown(result: dict[str, Any], baseline_name: str) -> str:
     for name, comp in result["compression"].items():
         vocab = result["candidates"][name]["vocab_size"]
         row = (
-            f"| {name} | {vocab:,} | {comp['all']['tokens_per_word']:.3f} | "
+            f"| {_cell(name)} | {vocab:,} | {comp['all']['tokens_per_word']:.3f} | "
             f"{comp['all']['round_trip_percent']:.2f}% | "
             + " | ".join(f"{comp[b]['tokens_per_word']:.3f}" for b in buckets)
             + " |"
@@ -472,7 +514,7 @@ def format_markdown(result: dict[str, Any], baseline_name: str) -> str:
         lines.append("| Tokenizer | Load delta (MiB) | Peak RSS (MiB) |")
         lines.append("|---|---:|---:|")
         for name, m in result["memory"].items():
-            lines.append(f"| {name} | {m['load_delta_mib']:.1f} | {m['peak_rss_mib']:.1f} |")
+            lines.append(f"| {_cell(name)} | {m['load_delta_mib']:.1f} | {m['peak_rss_mib']:.1f} |")
 
     if result.get("retrieval"):
         ret_buckets = list(result["retrieval"][baseline_name].keys())
@@ -484,7 +526,9 @@ def format_markdown(result: dict[str, Any], baseline_name: str) -> str:
         lines.append("|---|" + "---:|" * len(ret_buckets))
         for name, r in result["retrieval"].items():
             lines.append(
-                f"| {name} | " + " | ".join(f"{r[b]['mrr_at_10']:.4f}" for b in ret_buckets) + " |"
+                f"| {_cell(name)} | "
+                + " | ".join(f"{r[b]['mrr_at_10']:.4f}" for b in ret_buckets)
+                + " |"
             )
 
     gate = result["hf_parity_status"].replace("_", " ")
@@ -497,10 +541,12 @@ def format_markdown(result: dict[str, Any], baseline_name: str) -> str:
         if first := p.get("first_mismatch"):
             example = f"First mismatch at sample {first['index']}: {first['text_preview']!r}"
             detail = f"{detail}; {example}" if detail else example
-        detail = detail.replace("|", "\\|").replace("\n", " ")
+        detail = _cell(detail)
         exportable = {True: "yes", False: "no", None: "unknown"}[p["exportable"]]
         status = p["status"].replace("_", " ")
-        lines.append(f"| {name} | {status} | {exportable} | {p['checked']:,} | {mm} | {detail} |")
+        lines.append(
+            f"| {_cell(name)} | {status} | {exportable} | {p['checked']:,} | {mm} | {detail} |"
+        )
 
     lines.append(f"\n## Where another external tokenizer beats `{baseline_name}`\n")
     wins = result["external_wins"]
@@ -529,7 +575,6 @@ def _load_fresh_sources(
     review_limit: int,
     per_bucket_cap: int,
 ) -> list[tuple[str, str]]:
-    """Assemble fresh held-out texts across Bangla, Banglish, English, and mixed-script."""
     grouped: dict[str, list[str]] = defaultdict(list)
     if test_path and test_path.exists():
         for bucket, text in load_validation(test_path):
@@ -561,7 +606,6 @@ def load_candidates_resilient(
     model_paths: list[Path],
     native_only: bool,
 ) -> list[EvaluationCandidate]:
-    """Load banglatok models plus any locally available external tokenizers."""
     result: list[EvaluationCandidate] = []
     for name in sorted(available_models(), key=lambda n: n != DEFAULT_MODEL):
         ours = Tokenizer.from_pretrained(name)
@@ -575,7 +619,7 @@ def load_candidates_resilient(
                 ours.decode,
                 UNK_ID,
                 "banglatok bundled model",
-                byte_fallback_ids=range(4, 260),
+                target=name,
                 memory_spec={"kind": "banglatok_bundled", "target": name},
                 native=ours,
             )
@@ -584,7 +628,7 @@ def load_candidates_resilient(
         native = Tokenizer(path)
         result.append(
             EvaluationCandidate(
-                f"banglatok candidate: {path.stem}",
+                f"banglatok candidate: {path.name}",
                 f"{path.name} sha256 {sha256(path)}",
                 native.vocab_size,
                 native.encode,
@@ -593,6 +637,7 @@ def load_candidates_resilient(
                 UNK_ID,
                 "banglatok candidate model",
                 byte_fallback_ids=range(4, 260),
+                target=_display_path(path),
                 memory_spec={"kind": "banglatok_path", "target": str(path.resolve())},
                 native=native,
             )
@@ -626,6 +671,7 @@ def load_candidates_resilient(
                     sp.unk_id(),
                     f"sentencepiece {sp_ver}",
                     byte_fallback_ids=byte_range,
+                    target=_display_path(path),
                     memory_spec={"kind": "sentencepiece", "target": str(path.resolve())},
                 )
             )
@@ -653,6 +699,7 @@ def load_candidates_resilient(
                     lambda ids, enc=enc: enc.decode(ids),
                     None,
                     f"tiktoken {installed_versions(['tiktoken']).get('tiktoken', '')}",
+                    target=name,
                     memory_spec={"kind": "tiktoken", "target": name},
                 )
             )
@@ -684,7 +731,9 @@ def load_candidates_resilient(
                     lambda ids, b=backend: b.decode(ids, skip_special_tokens=False),
                     hf.unk_token_id,
                     f"tokenizers {tok_ver}",
-                    memory_spec={"kind": "hf", "target": repo, "hf_cache": str(hf_cache.resolve())},
+                    target=repo,
+                    memory_spec={"kind": "hf"},
+                    hf_json=backend.to_str,
                 )
             )
     except ImportError:
@@ -744,8 +793,11 @@ def main() -> int:
     for b, t in corpus:
         by_bucket[b].append(t)
 
-    # Build 12 long documents (~1,800-2,400 tokens each) for long-input single-call speed.
-    long_docs = [" ".join(texts[i * 80 : (i + 1) * 80]) for i in range(min(12, len(texts) // 80))]
+    mixed = random.Random(SEED).sample(texts, len(texts))
+    long_docs = [
+        " ".join(mixed[i * LONG_DOC_TEXTS : (i + 1) * LONG_DOC_TEXTS])
+        for i in range(min(LONG_DOCS, len(mixed) // LONG_DOC_TEXTS))
+    ]
 
     speed = measure_speed(engines, texts, long_docs, args.repeats, args.batch_size)
     compression = {
@@ -755,7 +807,7 @@ def main() -> int:
 
     memory: dict[str, dict[str, float]] = {}
     if not args.skip_memory:
-        memory = measure_memory(engines, texts[:1000])
+        memory = measure_memory(engines, mixed[:1000])
 
     retrieval_tasks = {
         b: _build_passage_retrieval_cases(grp, seed=SEED + idx)
@@ -792,7 +844,12 @@ def main() -> int:
         ),
         "harness_sha256": sha256(Path(__file__)),
         "baseline": baseline_name,
+        "seed": SEED,
+        "repeats": args.repeats,
         "batch_size": args.batch_size,
+        "review_offset": args.review_offset,
+        "review_limit": args.review_limit,
+        "per_bucket_cap": args.per_bucket_cap,
         "corpus_summary": {
             "total_texts": len(texts),
             "utf8_bytes": sum(len(t.encode()) for t in texts),
@@ -804,7 +861,7 @@ def main() -> int:
         "candidates": {
             e.name: {
                 "kind": e.memory_spec["kind"],
-                "target": e.memory_spec["target"],
+                "target": e.target,
                 "source": e.source,
                 "vocab_size": e.vocab_size,
                 "note": e.note,

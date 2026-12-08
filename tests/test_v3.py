@@ -139,7 +139,6 @@ class Version3NativeTests(unittest.TestCase):
                 ids = hf.encode(text, add_special_tokens=False).ids
                 self.assertEqual(ids, tok.encode(text))
                 self.assertEqual(hf.decode(ids, skip_special_tokens=False), norm)
-                # Native offsets index the normalized input.
                 self.assertEqual(
                     hf.encode(norm, add_special_tokens=True).offsets,
                     tok(text, return_offsets_mapping=True)["offset_mapping"],
@@ -246,6 +245,37 @@ class Version3NativeTests(unittest.TestCase):
                     self.assertRaisesRegex(ValueError, "Hugging Face"),
                 ):
                     tok.save_huggingface(Path(self._tmp.name) / "hf_bad_joiner")
+
+    def _assert_hf_refused(self, model: dict[str, object]) -> None:
+        self.model_path.write_text(json.dumps(model), encoding="utf-8")
+        with Tokenizer(self.model_path) as tok, self.assertRaisesRegex(ValueError, "Hugging Face"):
+            tok.save_huggingface(Path(self._tmp.name) / "hf_refused")
+
+    def test_save_huggingface_rejects_stage1_merge_past_contraction(self) -> None:
+        self._assert_hf_refused(
+            _make_v3_model(" 'aist", [(" ", "a"), ("'", "s"), ("'s", " a")], [("i", "t")])
+        )
+
+    def test_save_huggingface_rejects_stage1_merge_across_space(self) -> None:
+        self._assert_hf_refused(_make_v3_model(" at", [(" ", "a"), ("t", " a")], [("a", "t")]))
+
+    def test_save_huggingface_rejects_stage1_word_punct_merge(self) -> None:
+        stage1 = [(" ", "a"), (" a", "m"), (" am", "i"), (" ", "b"), (" b", "a"), (" ba", "n")]
+        self._assert_hf_refused(
+            _make_v3_model(" amibn!", [*stage1, ("n", "!")], [(" ami", " ban"), (" ban", "!")])
+        )
+
+    def test_hf_stage1_spaced_punct_with_trailing_punct_stage2(self) -> None:
+        stage1 = [(" ", "a"), (" a", "m"), (" am", "i"), (" ", "b"), (" b", "a"), (" ba", "n")]
+        model = _make_v3_model(" amibn!", [*stage1, (" ", "!")], [(" ami", " ban"), (" ban", "!")])
+        self.model_path.write_text(json.dumps(model), encoding="utf-8")
+        with Tokenizer(self.model_path) as tok:
+            self.assertIn(" !", tok.tokenize("ami !"))
+            self.assertIn(" ban!", tok.tokenize("ban!"))
+            self._assert_hf_parity(
+                tok,
+                ["ban!", "ami ban!", "ami ban !", "ami !", "! ami", "ami ban!!", "ami ! ban", "!!"],
+            )
 
 
 if __name__ == "__main__":

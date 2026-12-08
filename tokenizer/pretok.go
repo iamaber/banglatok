@@ -232,9 +232,8 @@ func PieceIsWordOnly(text string) bool {
 	return true
 }
 
-// IsStage2TrailingPunct reports whether r is a sentence/clause punctuation
-// mark allowed to attach to the end of a word in portable Stage-2 SuperBPE.
-// Both native encoding and Hugging Face export share this exact set.
+// IsStage2TrailingPunct reports whether r is a sentence or clause punctuation
+// mark that portable Stage-2 training may attach to the end of a word.
 func IsStage2TrailingPunct(r rune) bool {
 	switch r {
 	case '।', '.', ',', '?', '!':

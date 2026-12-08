@@ -447,10 +447,7 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) ([]i
 	i := 0
 	for i < n {
 		b := text[i]
-		if b == ' ' {
-			if hasSpace || i+1 == n {
-				return dst, false
-			}
+		if b == ' ' || (b >= '\t' && b <= '\r') {
 			hasSpace = true
 			i++
 			continue
@@ -571,10 +568,10 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) ([]i
 		var c *wordSlot
 		if !hasSpace {
 			c = cache.find(text[start:i])
-		} else if start > 0 {
+		} else if start > 0 && text[start-1] == ' ' {
 			c = cache.find(text[start-1 : i])
 		} else {
-			c = cache.findSpaced(text[:i])
+			c = cache.findSpaced(text[start:i])
 		}
 
 		oldLen := len(ids)
@@ -622,10 +619,8 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) ([]i
 			}
 		} else {
 			tok := text[start:i]
-			if !triviallyNorm {
-				if !alreadyNormalized(tok) || (!hasSpace && !hasNFCBoundaryBefore(tok)) {
-					return dst, false
-				}
+			if !triviallyNorm && !isNormalizedNoSpaceChunk(tok, !hasSpace) {
+				return dst, false
 			}
 			if hasSpace {
 				ids = t.appendBPESpaced(ids, tok)
@@ -637,7 +632,7 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) ([]i
 			}
 		}
 		hasSpace = false
-		canStopAtRunEnd := limit > 0 && (i == n || text[i] == ' ')
+		canStopAtRunEnd := limit > 0 && (i == n || text[i] == ' ' || (text[i] >= '\t' && text[i] <= '\r'))
 		if canStopAtRunEnd {
 			finalized := len(ids)
 			if useStage2 {
