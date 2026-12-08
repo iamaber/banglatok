@@ -128,8 +128,7 @@ def chart(data: dict[str, object], theme: str = "light") -> str:
 
     # Right panel top: NVIDIA L4 GPU feeding (batch 1,024)
     parts.append(
-        '<text class="title" x="492" y="72">'
-        "NVIDIA L4 GPU pipeline (MB/s, higher is better)</text>"
+        '<text class="title" x="492" y="72">NVIDIA L4 GPU pipeline (MB/s, higher is better)</text>'
     )
     rx_label, rx_bar, r_max_w = 636, 646, 165
     gpu_rows = [
