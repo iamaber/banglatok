@@ -1,6 +1,6 @@
 [project]
 name = "banglatok"
-version = "0.6.1"
+version = "0.6.2"
 description = "Fast, lossless subword tokenizers for Bangla, English, Banglish and text that mixes them."
 readme = "README.md"
 authors = [
