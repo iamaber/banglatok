@@ -16,7 +16,7 @@ text { font: 12.5px -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fil
 <rect class="gpu" x="856" y="23" width="11" height="11" rx="2"/>
 <text class="note" x="872" y="33">NVIDIA L4</text>
 <line x1="468" y1="54" x2="468" y2="342" stroke="#21262d" stroke-width="1"/>
-<text class="title" x="24" y="72">Core operations (MB/s)</text>
+<text class="title" x="24" y="72">Core operations (MB/s, higher is better)</text>
 <text x="160" y="113" text-anchor="end">encode (1T)</text>
 <rect class="arm" x="170.0" y="92.0" width="34.7" height="14" rx="3"/>
 <text class="val" x="210.7" y="103.5">115.8</text>
@@ -42,7 +42,7 @@ text { font: 12.5px -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fil
 <text class="val" x="384.5" y="303.5">695.1</text>
 <rect class="x86" x="170.0" y="310.0" width="66.4" height="14" rx="3"/>
 <text class="val" x="242.4" y="321.5">221.2</text>
-<text class="title" x="492" y="72">NVIDIA L4 GPU pipeline (batch 1,024)</text>
+<text class="title" x="492" y="72">NVIDIA L4 GPU pipeline (MB/s, higher is better)</text>
 <text x="636" y="102" text-anchor="end">CPU NumPy (12T)</text>
 <rect class="x86" x="646.0" y="90.0" width="45.2" height="15" rx="3"/>
 <text class="val" x="697.2" y="102">54.8 (8.1M tok/s)</text>
@@ -52,7 +52,7 @@ text { font: 12.5px -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fil
 <text x="636" y="156" text-anchor="end">CPU + .to(&quot;cuda&quot;)</text>
 <rect class="gpu" x="646.0" y="144.0" width="44.8" height="15" rx="3"/>
 <text class="val" x="696.8" y="156">54.4 (8.0M tok/s)</text>
-<text class="title" x="492" y="198">Bounded max_length=64 on long docs (1T)</text>
+<text class="title" x="492" y="198">Bounded max_length=64 on long docs (1T, higher is better)</text>
 <text x="636" y="239" text-anchor="end">Apple M5 (1T)</text>
 <rect class="muted" x="646.0" y="218.0" width="4.7" height="14" rx="3"/>
 <text class="note" x="656.7" y="229.5">127.7 full encode</text>

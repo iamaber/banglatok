@@ -104,7 +104,9 @@ def chart(data: dict[str, object], theme: str = "light") -> str:
     )
 
     # Left panel: core operations paired bars
-    parts.append('<text class="title" x="24" y="72">Core operations (MB/s)</text>')
+    parts.append(
+        '<text class="title" x="24" y="72">Core operations (MB/s, higher is better)</text>'
+    )
     lx_label, lx_bar, l_max_w = 160, 170, 210
     l_peak = max(max(float(arm_m[k]["MB_per_s"]), float(x86_m[k]["MB_per_s"])) for _, k in LEFT_OPS)
     l_scale = max(500.0, ((int(l_peak) + 99) // 100) * 100.0)
@@ -125,7 +127,10 @@ def chart(data: dict[str, object], theme: str = "light") -> str:
         )
 
     # Right panel top: NVIDIA L4 GPU feeding (batch 1,024)
-    parts.append('<text class="title" x="492" y="72">NVIDIA L4 GPU pipeline (batch 1,024)</text>')
+    parts.append(
+        '<text class="title" x="492" y="72">'
+        "NVIDIA L4 GPU pipeline (MB/s, higher is better)</text>"
+    )
     rx_label, rx_bar, r_max_w = 636, 646, 165
     gpu_rows = [
         (
@@ -160,7 +165,8 @@ def chart(data: dict[str, object], theme: str = "light") -> str:
 
     # Right panel bottom: Bounded max_length=64 on 100 concatenated long docs (1T)
     parts.append(
-        '<text class="title" x="492" y="198">Bounded max_length=64 on long docs (1T)</text>'
+        '<text class="title" x="492" y="198">'
+        "Bounded max_length=64 on long docs (1T, higher is better)</text>"
     )
     b_peak = max(
         float(arm_m["long_docs_max_length_64_1t"]["MB_per_s"]),

@@ -1,11 +1,11 @@
-"""Draw the README benchmark chart from a compare_popular.py result file.
+"""Draw the README benchmark chart from compare_popular.py or evaluate_axes.py JSON.
 
 Writes a standalone SVG with no plotting dependency, in a light or dark theme:
 
     python benchmarks/plot_comparison.py \
-        benchmarks/results/popular-comparison.json assets/benchmark.svg
+        benchmarks/results/multi-axis-evaluation.json assets/benchmark.svg
     python benchmarks/plot_comparison.py --theme dark \
-        benchmarks/results/popular-comparison.json assets/benchmark-dark.svg
+        benchmarks/results/multi-axis-evaluation.json assets/benchmark-dark.svg
 """
 
 import argparse
@@ -21,6 +21,16 @@ ROWS = [
         "SentencePiece Unigram 57,925, original training data",
         "SentencePiece Unigram, original data",
     ),
+    ("tiktoken o200k_base", "tiktoken o200k_base (GPT-4o)"),
+    ("MuRIL (Google)", "MuRIL"),
+    ("BanglaBERT (csebuetnlp)", "BanglaBERT"),
+    ("XLM-R / mE5 / BGE-M3", "XLM-R / mE5 / BGE-M3"),
+    ("Qwen3", "Qwen3"),
+]
+MULTI_AXIS_ROWS = [
+    ("banglatok bn-bpe-58k", "banglatok bn-bpe-58k"),
+    ("banglatok bn-bpe-28k", "banglatok bn-bpe-28k"),
+    ("SentencePiece Unigram 57,925", "SentencePiece Unigram 58k"),
     ("tiktoken o200k_base", "tiktoken o200k_base (GPT-4o)"),
     ("MuRIL (Google)", "MuRIL"),
     ("BanglaBERT (csebuetnlp)", "BanglaBERT"),
@@ -72,13 +82,31 @@ def panel(x: float, title: str, values: list[float], digits: int) -> list[str]:
 
 def chart(result: dict, theme: str = "light") -> str:
     colors = THEMES[theme]
-    candidates = result["corpora"][CORPUS]["candidates"]
-    tokens = [candidates[name]["quality"]["all"]["tokens_per_word"] for name, _ in ROWS]
-    speed = [candidates[name]["speed"]["single_MB_per_second"] for name, _ in ROWS]
+    if "corpora" in result:
+        rows = ROWS
+        candidates = result["corpora"][CORPUS]["candidates"]
+        tokens = [candidates[name]["quality"]["all"]["tokens_per_word"] for name, _ in rows]
+        speed = [candidates[name]["speed"]["single_MB_per_second"] for name, _ in rows]
+        reviews = result["corpora"][CORPUS]["records"]
+        cpu = result.get("cpu_model", "Apple M5")
+        footer = (
+            f"{reviews:,} unseen BanglishRev reviews, {cpu}, Python {result['python']}."
+            " Source: benchmarks/POPULAR_COMPARISON.md"
+        )
+    else:
+        rows = MULTI_AXIS_ROWS
+        tokens = [result["compression"][name]["all"]["tokens_per_word"] for name, _ in rows]
+        speed = [result["speed"][name]["short_single_MB_per_s"] for name, _ in rows]
+        total = result["corpus_summary"]["total_texts"]
+        cpu = result.get("cpu_model", "Apple M5")
+        footer = (
+            f"{total:,} held-out texts (Bangla, Banglish, English, mixed), {cpu},"
+            f" Python {result['python']}. Source: benchmarks/results/multi-axis-evaluation.json"
+        )
     left = LABEL_WIDTH
     right = left + PANEL_WIDTH + GAP + 40
-    width = right + PANEL_WIDTH + 60
-    height = TOP + len(ROWS) * ROW + 40
+    width = right + PANEL_WIDTH + 76
+    height = TOP + len(rows) * ROW + 40
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}"'
         f' viewBox="0 0 {width} {height}" role="img"'
@@ -93,20 +121,15 @@ def chart(result: dict, theme: str = "light") -> str:
         f'<rect x="0.5" y="0.5" width="{width - 1}" height="{height - 1}" rx="10"'
         f' fill="{colors["background"]}" stroke="{colors["border"]}"/>',
     ]
-    for i, (_, label) in enumerate(ROWS):
+    for i, (_, label) in enumerate(rows):
         y = TOP + i * ROW + BAR - 6
         weight = ' font-weight="600"' if i < 2 else ""
         parts.append(
             f'<text x="{left - 12}" y="{y}" text-anchor="end"{weight}>{escape(label)}</text>'
         )
-    parts += panel(left, "Tokens per word (lower is better)", tokens, 2)
-    parts += panel(right, "MB/s on one thread (higher is better)", speed, 1)
-    reviews = result["corpora"][CORPUS]["records"]
-    parts.append(
-        f'<text class="note" x="{left}" y="{height - 14}">{reviews:,} unseen BanglishRev reviews,'
-        f" {escape(result['cpu_model'])}, Python {escape(result['python'])}."
-        " Source: benchmarks/POPULAR_COMPARISON.md</text>"
-    )
+    parts += panel(left, "Tokens per word (↓ lower is better)", tokens, 2)
+    parts += panel(right, "MB/s on one thread (↑ higher is better)", speed, 1)
+    parts.append(f'<text class="note" x="24" y="{height - 14}">{escape(footer)}</text>')
     parts.append("</svg>")
     return "\n".join(parts) + "\n"
 
