@@ -1,19 +1,6 @@
-"""Hugging Face ``tokenizers`` export for BPE models, built without extra dependencies.
-
-The exported pipeline reproduces native IDs exactly:
-
-- normalizer: NFC, then every Unicode whitespace run becomes one space, then strip;
-- pre-tokenizer: split on spaces, each space kept at the start of the next word;
-- model: the learned BPE merges in rank order with UTF-8 byte fallback, followed by
-  one lowest-priority merge per fused ID, joining the leading space with the
-  word's first token after BPE;
-- post-processor: ``<s> $A </s>`` when special tokens are requested.
-"""
-
 import json
 import unicodedata
 
-# The first IDs of every model are <pad>, <unk>, <s> and </s>.
 _SPECIAL_COUNT = 4
 _PIECE_OFFSET = 260
 
@@ -205,7 +192,6 @@ def tokenizer_json(
     pre_tokenizer: str = "",
     stage1_merges: int = 0,
 ) -> str:
-    """Serialize a BPE model; ``tokens`` is the full ID-ordered token list."""
     if len(set(tokens)) != len(tokens):
         raise ValueError("token strings are not unique; the model cannot be exported")
     if any(base < _PIECE_OFFSET for base in fusion):

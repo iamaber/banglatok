@@ -1,5 +1,3 @@
-"""Exercise the release gate with actual wheel/sdist archives."""
-
 import importlib.util
 import io
 import subprocess
@@ -155,40 +153,44 @@ class DistributionTests(unittest.TestCase):
         from setuptools.command.bdist_wheel import bdist_wheel
 
         wheel_cmd = mod.PlatformWheel.__new__(mod.PlatformWheel)
-        with (
-            unittest.mock.patch.object(
-                bdist_wheel, "get_tag", return_value=("cp313", "cp313t", "linux_x86_64")
+        cases = [
+            (
+                ("cp313", "cp313t", "linux_x86_64"),
+                "cpython",
+                1,
+                False,
+                ["banglatok._go"],
+                ("py3", "none", "linux_x86_64"),
             ),
-            unittest.mock.patch.object(mod.sys, "implementation", SimpleNamespace(name="cpython")),
-            unittest.mock.patch.object(mod.sysconfig, "get_config_var", return_value=1),
-        ):
-            self.assertFalse(mod._use_limited_api())
-            self.assertEqual([e.name for e in mod._ext_modules()], ["banglatok._go"])
-            self.assertEqual(wheel_cmd.get_tag(), ("py3", "none", "linux_x86_64"))
-
-        with (
-            unittest.mock.patch.object(
-                bdist_wheel, "get_tag", return_value=("pp310", "pypy310_pp73", "linux_x86_64")
+            (
+                ("pp310", "pypy310_pp73", "linux_x86_64"),
+                "pypy",
+                None,
+                False,
+                ["banglatok._go"],
+                ("py3", "none", "linux_x86_64"),
             ),
-            unittest.mock.patch.object(mod.sys, "implementation", SimpleNamespace(name="pypy")),
-            unittest.mock.patch.object(mod.sysconfig, "get_config_var", return_value=None),
-        ):
-            self.assertFalse(mod._use_limited_api())
-            self.assertEqual([e.name for e in mod._ext_modules()], ["banglatok._go"])
-            self.assertEqual(wheel_cmd.get_tag(), ("py3", "none", "linux_x86_64"))
-
-        with (
-            unittest.mock.patch.object(
-                bdist_wheel, "get_tag", return_value=("cp312", "cp312", "linux_x86_64")
+            (
+                ("cp312", "cp312", "linux_x86_64"),
+                "cpython",
+                0,
+                True,
+                ["banglatok._go", "banglatok._fast"],
+                ("cp310", "abi3", "linux_x86_64"),
             ),
-            unittest.mock.patch.object(mod.sys, "implementation", SimpleNamespace(name="cpython")),
-            unittest.mock.patch.object(mod.sysconfig, "get_config_var", return_value=0),
-        ):
-            self.assertTrue(mod._use_limited_api())
-            self.assertEqual(
-                [e.name for e in mod._ext_modules()], ["banglatok._go", "banglatok._fast"]
-            )
-            self.assertEqual(wheel_cmd.get_tag(), ("cp310", "abi3", "linux_x86_64"))
+        ]
+        for super_tag, impl, gil_disabled, want_limited, want_exts, want_tag in cases:
+            with (
+                self.subTest(impl=impl, gil_disabled=gil_disabled),
+                unittest.mock.patch.object(bdist_wheel, "get_tag", return_value=super_tag),
+                unittest.mock.patch.object(mod.sys, "implementation", SimpleNamespace(name=impl)),
+                unittest.mock.patch.object(
+                    mod.sysconfig, "get_config_var", return_value=gil_disabled
+                ),
+            ):
+                self.assertEqual(mod._use_limited_api(), want_limited)
+                self.assertEqual([e.name for e in mod._ext_modules()], want_exts)
+                self.assertEqual(wheel_cmd.get_tag(), want_tag)
 
 
 if __name__ == "__main__":

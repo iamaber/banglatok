@@ -156,7 +156,6 @@ func TestDecodeBatchEnforcesByteBudgetBeforeAlloc(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
-	// ~2.4 MiB of packed IDs referencing a 4 KiB piece would expand to ~2.4 GiB.
 	const count = 600_000
 	ids := make([]uint32, count)
 	for i := range ids {
@@ -171,9 +170,6 @@ func TestDecodeBatchEnforcesByteBudgetBeforeAlloc(t *testing.T) {
 }
 
 func TestDecodeBatchDoesNotHoardSpeculativeBudget(t *testing.T) {
-	// Include a huge piece so MaxDecodedBytesPerID() is 1 MiB while the rows
-	// themselves decode to 1 byte per ID. Total worst-case is 8 GiB (> 2 GiB),
-	// whereas real decoded size is only 8 KiB.
 	model, err := tokenizer.New(tokenizer.Model{
 		Version:       1,
 		Algorithm:     "unigram",
@@ -209,7 +205,6 @@ func TestDecodeBatchDoesNotHoardSpeculativeBudget(t *testing.T) {
 		}
 	}
 
-	// Exact boundary test with tight budget across many small rows & workers.
 	smallRows := make([][]int, 256)
 	for i := range smallRows {
 		row := make([]int, 32)
@@ -218,7 +213,6 @@ func TestDecodeBatchDoesNotHoardSpeculativeBudget(t *testing.T) {
 		}
 		smallRows[i] = row
 	}
-	// Add a trailing row of only special tokens (0 decoded bytes when skipped).
 	smallRows = append(smallRows, []int{0, bosID, eosID})
 	flat, lengths := packIDs(smallRows)
 	const exactBytes = 256 * 32

@@ -148,7 +148,6 @@ def _text(value: str) -> str:
 
 
 def _utf8(texts: Iterable[str]) -> tuple[bytes, "array[int]"]:
-    """One UTF-8 payload for a batch, with each text's byte length."""
     if _native._FAST is not None:
         if isinstance(texts, (str, bytes, bytearray)):
             raise TypeError("texts must be a sequence of strings, not a single string")
@@ -162,7 +161,6 @@ def _utf8(texts: Iterable[str]) -> tuple[bytes, "array[int]"]:
     except (TypeError, UnicodeEncodeError):
         encoded = None
     if encoded is None:
-        # Raise for the first invalid text, exactly as encoding one by one does.
         for text in items:
             _text(text).encode("utf-8")
         raise TypeError("texts must be strings")
@@ -278,7 +276,6 @@ class Tokenizer:
     def _batch(
         self, texts: Sequence[str], num_threads: int | None
     ) -> tuple[bytes, "array[int]", int]:
-        """Validate a batch and return its UTF-8 payload, row lengths and worker count."""
         self._native.check_open()
         if isinstance(texts, (str, bytes, bytearray)):
             raise TypeError("texts must be a sequence of strings, not a single string")
@@ -485,8 +482,6 @@ class Tokenizer:
         (target / "tokenizer.json").write_text(document, encoding="utf-8")
         (target / "tokenizer_config.json").write_text(tokenizer_config(), encoding="utf-8")
 
-    # str is itself a Sequence[str]; this overload wins because it is listed first,
-    # matching the runtime isinstance(texts, str) check.
     @overload
     def __call__(  # type: ignore[overload-overlap]
         self,

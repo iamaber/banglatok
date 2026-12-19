@@ -45,7 +45,6 @@ def _stdin_lines_by_read() -> Iterator[list[str]]:
     pending = bytearray()
     while data := read1(1 << 16):
         pending += data
-        # Hold a trailing '\r' across reads in case the next chunk starts with '\n'.
         limit = len(pending) - 1 if pending.endswith(b"\r") else len(pending)
         end = max(pending.rfind(b"\n", 0, limit), pending.rfind(b"\r", 0, limit))
         if end < 0:

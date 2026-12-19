@@ -175,9 +175,6 @@ func TestV3LeadSpaceUnicodeAndSuperBPE(t *testing.T) {
 }
 
 func TestStage2WordOnlyContract(t *testing.T) {
-	// Build a valid v3 Stage-1 model containing valid words plus pieces that
-	// Stage2WordOnly must reject: standalone joiners, Latin+joiner, trailing
-	// spaces, and double spaces.
 	baseRunes := []string{" ", "a", "b", "ক", "খ", "\u200c", "\u200d"}
 	pieces := make([]Piece, 0, 20)
 	idx := map[string]int{}
@@ -219,21 +216,17 @@ func TestStage2WordOnlyContract(t *testing.T) {
 	}
 
 	seqs := []WeightedTokens{
-		// Huge weights on disallowed pairs to prove Stage2WordOnly rejects them.
-		{IDs: []int{idSpaceA, idx["\u200d"]}, Weight: 1000},     // standalone ZWJ
-		{IDs: []int{idx["\u200c"], idSpaceA}, Weight: 1000},     // standalone ZWNJ
-		{IDs: []int{idSpaceJoiner, idSpaceA}, Weight: 1000},     // space + standalone joiner
-		{IDs: []int{idLatinJoiner, idSpaceB}, Weight: 1000},     // Latin + joiner
-		{IDs: []int{idTrailingSpace, idSpaceB}, Weight: 1000},   // trailing space
-		{IDs: []int{idDoubleSpace, idSpaceA}, Weight: 1000},     // double space
-		{IDs: []int{idDoubleSpaceWord, idSpaceB}, Weight: 1000}, // leading double space + word
-		// Valid word pairs with lower weight must be the only ones merged.
+		{IDs: []int{idSpaceA, idx["\u200d"]}, Weight: 1000},
+		{IDs: []int{idx["\u200c"], idSpaceA}, Weight: 1000},
+		{IDs: []int{idSpaceJoiner, idSpaceA}, Weight: 1000},
+		{IDs: []int{idLatinJoiner, idSpaceB}, Weight: 1000},
+		{IDs: []int{idTrailingSpace, idSpaceB}, Weight: 1000},
+		{IDs: []int{idDoubleSpace, idSpaceA}, Weight: 1000},
+		{IDs: []int{idDoubleSpaceWord, idSpaceB}, Weight: 1000},
 		{IDs: []int{idSpaceA, idSpaceB}, Weight: 10},
 		{IDs: []int{idSpaceKa, idBengaliJoined}, Weight: 8},
 	}
 
-	// Exactly 2 valid pairs exist; requesting 2 must pick only the valid pairs
-	// despite the 1000x higher weights on every disallowed pair.
 	targetVocab := PieceOffset + len(stage1.Pieces) + 2
 	m, err := TrainSuperBPEStage2(stage1, seqs, targetVocab, 24, true, nil)
 	if err != nil {
@@ -257,7 +250,6 @@ func TestStage2WordOnlyContract(t *testing.T) {
 	if _, err := New(m); err != nil {
 		t.Fatalf("New(stage2): %v", err)
 	}
-	// Requesting one more merge must fail rather than accepting any disallowed pair.
 	if _, err := TrainSuperBPEStage2(stage1, seqs, targetVocab+1, 24, true, nil); err == nil {
 		t.Fatal("expected insufficient merge candidates error when only disallowed pairs remain")
 	}
@@ -470,7 +462,6 @@ func TestWordCacheNonFastRangeBoundaryBefore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Cached non-fastRanges boundary-before runes stay on the fast path.
 	for _, fast := range []string{"a×b", "aé"} {
 		got, ok := tok.appendV3IfNormalized(nil, fast, 0)
 		if !ok {
@@ -486,7 +477,6 @@ func TestWordCacheNonFastRangeBoundaryBefore(t *testing.T) {
 			}
 		}
 	}
-	// Cached combining mark (\u0301, BoundaryBefore==false) must still fall back when !hasSpace.
 	if _, ok := tok.appendV3IfNormalized(nil, "e\u0301", 0); ok {
 		t.Fatal("expected fast path ok=false for e\\u0301 even when \\u0301 is cached")
 	}

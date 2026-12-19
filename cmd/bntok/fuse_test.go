@@ -91,7 +91,6 @@ func TestFuseCollisionAndCaseVariantKeys(t *testing.T) {
 	if err := run([]string{"train", "-algorithm", "bpe", "-vocab", "272", "-mixture", "auto", "-input", corpusPath, "-out", basePath}); err != nil {
 		t.Fatal(err)
 	}
-	// Collision with -base or -training must fail without overwriting -base.
 	beforeBase, err := os.ReadFile(basePath)
 	if err != nil {
 		t.Fatal(err)
@@ -110,8 +109,6 @@ func TestFuseCollisionAndCaseVariantKeys(t *testing.T) {
 		t.Fatal("base model was modified on colliding fuse call")
 	}
 
-	// Base JSON with differently cased duplicate "pieces" / "PIECES" must keep
-	// the exact vocabulary used during fusion when reloaded.
 	aliasBase := filepath.Join(dir, "alias-base.json")
 	aliasJSON := `{
 		"version": 1,
@@ -152,8 +149,6 @@ func TestFuseRejectsNonV1BaseBeforeScanningCorpus(t *testing.T) {
 	if err := model.Save(v3Base); err != nil {
 		t.Fatal(err)
 	}
-	// Point -training at a nonexistent file to prove fuse rejects Version != 1
-	// up front before touching or scanning the training corpus.
 	missingCorpus := filepath.Join(dir, "does-not-exist.jsonl")
 	outPath := filepath.Join(dir, "fused.json")
 	err := run([]string{"fuse", "-base", v3Base, "-training", missingCorpus, "-budget", "300", "-out", outPath})

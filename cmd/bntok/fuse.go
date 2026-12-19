@@ -124,8 +124,6 @@ func fuse(f *flag.FlagSet, args []string) error {
 	if err != nil {
 		return err
 	}
-	// Keep unrelated raw JSON fields while serializing all known Model fields
-	// canonically from the validated struct (removing any case-variant aliases).
 	fields := map[string]json.RawMessage{}
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		return err

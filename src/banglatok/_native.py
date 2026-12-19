@@ -51,7 +51,6 @@ _MAX_KEPT_IDS = 1 << 20
 _MAX_KEPT_BYTES = 1 << 20
 _MAX_KEPT_OFFSETS = 2 * _MAX_KEPT_IDS
 _MAX_PAYLOAD = 2**31 - 1
-# Batch worker limit; more workers than CPUs only add scheduling.
 _MAX_THREADS = 1024
 _LONGER_THAN_ANY_ROW = _MAX_PAYLOAD + 1
 
@@ -219,8 +218,6 @@ def normalize(text: str) -> str:
 
 
 class _IDs:
-    """A reusable uint32 output buffer."""
-
     def __init__(self, size: int) -> None:
         self.ids = (ctypes.c_uint32 * size)()
         self.view = memoryview(self.ids).cast("B").cast("I")
@@ -250,8 +247,6 @@ class _Bytes:
 
 
 class _Buffers(threading.local):
-    """Per-thread output buffers, because ctypes releases the GIL during native calls."""
-
     def __init__(self) -> None:
         self.one = _ScalarIDs(1024)
         self.batch: _IDs | None = _IDs(1024)
@@ -309,8 +304,6 @@ def _build_offset_lists(
 
 
 class NativeHandle:
-    """Own a loaded model and keep its wire formats private to this module."""
-
     def __init__(self, path: str) -> None:
         self._lib = library()
         response = call(self._lib, {"op": "load", "path": path})
@@ -389,7 +382,6 @@ class NativeHandle:
             ids.in_use = False
 
     def count(self, text: str) -> int:
-        """Return the number of IDs without materializing them in Python."""
         if _FAST is not None:
             self.check_open()
             return cast(int, _FAST.count_one(self._handle, text))
@@ -399,6 +391,34 @@ class NativeHandle:
             self.check_open()
             raise _encode_error(count)
         return count
+
+    def _consume_batch_ids(
+        self,
+        out: _IDs,
+        allocated: ctypes.c_void_p,
+        size: int,
+        build: Callable[[memoryview, int], T],
+    ) -> T:
+        if allocated.value is not None and not 0 <= size <= _MAX_PAYLOAD:
+            self._lib.bntok_free(allocated)
+            raise ValueError("native batch returned an inconsistent ID count")
+        if allocated.value is None:
+            try:
+                if size < 0:
+                    self.check_open()
+                    raise _batch_error(size)
+                ptr = ctypes.addressof(out.ids) if size else 0
+                return build(out.view[:size], ptr)
+            finally:
+                self._buffers.batch = out
+        try:
+            ids = (ctypes.c_uint32 * size).from_address(allocated.value)
+            return build(memoryview(ids).cast("B").cast("I"), allocated.value)
+        finally:
+            self._lib.bntok_free(allocated)
+            if size <= _MAX_KEPT_IDS:
+                out = _IDs(min(max(size, 2 * out.size), _MAX_KEPT_IDS))
+            self._buffers.batch = out
 
     def encode_rows(
         self,
@@ -412,22 +432,11 @@ class NativeHandle:
         left_pad: bool = False,
         width: int = 0,
     ) -> T:
-        """Encode ``data`` cut into texts of ``lengths[i]`` bytes.
-
-        ``build`` receives a view of the uint32 IDs, a pointer to the IDs,
-        and the unpadded row lengths in ``lengths``.
-
-        The encoder truncates rows to ``max_length`` IDs unless it is zero.
-        It adds ``<s>`` and ``</s>`` when ``special`` is true. A ``width`` of
-        -1 pads to the longest row. A ``width`` of 0 skips padding. Set
-        ``left_pad`` to pad on the left.
-        """
         if 4 * len(lengths) + len(data) > _MAX_PAYLOAD:
             raise ValueError("encode input exceeds 2 GiB")
         max_length = min(max_length, _LONGER_THAN_ANY_ROW)
         width = min(width, _LONGER_THAN_ANY_ROW)
         buffers = self._buffers
-        # Borrow the buffer so a re-entrant call on this thread cannot overwrite it.
         out, buffers.batch = buffers.batch or _IDs(1024), None
         allocated = ctypes.c_void_p()
         flags = (1 if special else 0) | (2 if left_pad else 0)
@@ -445,26 +454,9 @@ class NativeHandle:
             out.size,
             ctypes.byref(allocated),
         )
-        if allocated.value is not None and not 0 <= size <= _MAX_PAYLOAD:
-            self._lib.bntok_free(allocated)
-            raise ValueError("native batch returned an inconsistent ID count")
-        if allocated.value is None:
-            try:
-                if size < 0:
-                    self.check_open()
-                    raise _batch_error(size)
-                ptr = ctypes.addressof(out.ids) if size else 0
-                return build(out.view[:size], ptr, lengths)
-            finally:
-                buffers.batch = out
-        try:
-            ids = (ctypes.c_uint32 * size).from_address(allocated.value)
-            return build(memoryview(ids).cast("B").cast("I"), allocated.value, lengths)
-        finally:
-            self._lib.bntok_free(allocated)
-            if size <= _MAX_KEPT_IDS:
-                out = _IDs(min(max(size, 2 * out.size), _MAX_KEPT_IDS))
-            buffers.batch = out
+        return self._consume_batch_ids(
+            out, allocated, size, lambda view, ptr: build(view, ptr, lengths)
+        )
 
     def encode_pair_rows(
         self,
@@ -509,31 +501,9 @@ class NativeHandle:
             out.size,
             ctypes.byref(allocated),
         )
-        if allocated.value is not None and not 0 <= size <= _MAX_PAYLOAD:
-            self._lib.bntok_free(allocated)
-            raise ValueError("native batch returned an inconsistent ID count")
-        if allocated.value is None:
-            try:
-                if size < 0:
-                    self.check_open()
-                    raise _batch_error(size)
-                ptr = ctypes.addressof(out.ids) if size else 0
-                return build(out.view[:size], ptr, lengths_a, lengths_b)
-            finally:
-                buffers.batch = out
-        try:
-            ids = (ctypes.c_uint32 * size).from_address(allocated.value)
-            return build(
-                memoryview(ids).cast("B").cast("I"),
-                allocated.value,
-                lengths_a,
-                lengths_b,
-            )
-        finally:
-            self._lib.bntok_free(allocated)
-            if size <= _MAX_KEPT_IDS:
-                out = _IDs(min(max(size, 2 * out.size), _MAX_KEPT_IDS))
-            buffers.batch = out
+        return self._consume_batch_ids(
+            out, allocated, size, lambda view, ptr: build(view, ptr, lengths_a, lengths_b)
+        )
 
     def offsets_into(
         self,
@@ -698,7 +668,6 @@ class NativeHandle:
         return response.get("pieces", []), response.get("space_fusion", [])
 
     def merges(self) -> list[tuple[int, int]]:
-        """BPE merges in rank order as (left, right) piece indices."""
         response = call(self._lib, {"op": "merges", "handle": self._handle})
         return [(merge["left"], merge["right"]) for merge in response.get("merges", [])]
 

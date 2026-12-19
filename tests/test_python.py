@@ -1,5 +1,3 @@
-"""Integration tests exercise the actual installed Go library, without mocks."""
-
 import gc
 import importlib.util
 import json
@@ -36,7 +34,6 @@ def environment(name: str, value: str) -> Iterator[None]:
 def reference_call(
     tok: Tokenizer, texts: list[str], special: bool, max_length: int | None, padding: object
 ) -> dict[str, list[list[int]]]:
-    """The original list implementation of Tokenizer.__call__ for one batch."""
     batch = [tok.encode(text) for text in texts]
     reserve = 2 if special else 0
     if max_length is not None:
@@ -150,7 +147,7 @@ class TokenizerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             tok.decode([0])
         with self.assertRaises(ValueError):
-            tok.decode([259])  # Invalid standalone UTF-8 byte.
+            tok.decode([259])
         with self.assertRaises(TypeError):
             tok.decode([True])
         with self.assertRaises(TypeError):
@@ -714,7 +711,6 @@ class TokenizerTests(unittest.TestCase):
         from array import array
 
         tok = Tokenizer(self.path)
-        # Warm both _tokens and _ids caches before closing.
         self.assertIn("আমি", tok.get_vocab())
         self.assertIsNotNone(tok.token_to_id("আমি"))
         self.assertEqual(tok.id_to_token(0), "<pad>")
@@ -779,71 +775,42 @@ class MutateOnIndex:
         self.fn()
         return self.value
 
+def assert_runtime_error(fn, label):
+    try:
+        fn()
+    except RuntimeError:
+        return
+    raise AssertionError("expected RuntimeError: " + label)
+
 with Tokenizer({str(self.path)!r}) as tok:
     assert tok.decode([GoodIdx(260)]) == "আমি"
     assert tok.decode_batch([[GoodIdx(260)], [GoodIdx(261)]]) == ["আমি", "hello"]
 
-    # Case 1: clearing ids during decode()
     ids = []
     ids.extend([MutateOnIndex(ids.clear), 36])
-    try:
-        tok.decode(ids)
-    except RuntimeError:
-        pass
-    else:
-        raise AssertionError("expected RuntimeError when ids is cleared")
+    assert_runtime_error(lambda: tok.decode(ids), "ids cleared")
 
-    # Case 1b: clearing ids on final element
     ids_one = []
     ids_one.append(MutateOnIndex(ids_one.clear))
-    try:
-        tok.decode(ids_one)
-    except RuntimeError:
-        pass
-    else:
-        raise AssertionError("expected RuntimeError when single-element ids is cleared")
+    assert_runtime_error(lambda: tok.decode(ids_one), "single-element ids cleared")
 
-    # Case 2: extending row2 during decode_batch()
     row2 = [36]
     batch_extend = [[MutateOnIndex(lambda: row2.extend([36] * 4096))], row2]
-    try:
-        tok.decode_batch(batch_extend)
-    except RuntimeError:
-        pass
-    else:
-        raise AssertionError("expected RuntimeError when row2 is extended")
+    assert_runtime_error(lambda: tok.decode_batch(batch_extend), "row2 extended")
 
-    # Case 2b: tuple outer batch with mutable row2 extended
     row2_t = [36]
     tuple_batch = ([MutateOnIndex(lambda: row2_t.extend([36] * 4096))], row2_t)
-    try:
-        tok.decode_batch(tuple_batch)
-    except RuntimeError:
-        pass
-    else:
-        raise AssertionError("expected RuntimeError when tuple batch row2 is extended")
+    assert_runtime_error(lambda: tok.decode_batch(tuple_batch), "tuple batch row2 extended")
 
-    # Case 3: popping batch[1] during decode_batch()
     batch_pop = []
     batch_pop.extend([[MutateOnIndex(batch_pop.pop)], [36]])
-    try:
-        tok.decode_batch(batch_pop)
-    except RuntimeError:
-        pass
-    else:
-        raise AssertionError("expected RuntimeError when batch[1] is popped")
+    assert_runtime_error(lambda: tok.decode_batch(batch_pop), "batch[1] popped")
 
-    # Case 4: replacing batch[1] with 12345 during decode_batch()
     batch_replace = []
     def _replace():
         batch_replace[1] = 12345
     batch_replace.extend([[MutateOnIndex(_replace)], [36]])
-    try:
-        tok.decode_batch(batch_replace)
-    except RuntimeError:
-        pass
-    else:
-        raise AssertionError("expected RuntimeError when batch[1] is replaced with int")
+    assert_runtime_error(lambda: tok.decode_batch(batch_replace), "batch[1] replaced with int")
 
 print("OK")
 """
@@ -1039,7 +1006,6 @@ print("OK")
                 fast_dec_single = [tok.decode(r) for r in fast_batch]
                 fast_dec_batch = tok.decode_batch(fast_batch)
                 fast_call = tok(texts, padding=True, return_offsets_mapping=True)
-                # Exercise build_int_list above the 65,536 int-cache limit.
                 huge_text = "x " * 140000
                 fast_huge_count = tok.count_tokens_batch([huge_text])
                 self.assertGreater(fast_huge_count[0], 65536)

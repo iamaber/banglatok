@@ -14,7 +14,6 @@ const (
 	minChunkBytes    = 1 << 10
 )
 
-// chunk is a contiguous run of texts encoded by one worker.
 type chunk struct {
 	first, last int
 	buffer      *[]int
@@ -45,8 +44,6 @@ func encodeChunks(model *tokenizer.Tokenizer, texts []string, counts []int, thre
 	return chunks, workers
 }
 
-// parallelFor runs task(i) for every i in [0, n) with up to workers goroutines;
-// a single worker (or n <= 1) runs on the calling goroutine.
 func parallelFor(n, workers int, task func(int)) {
 	if n <= 0 {
 		return
@@ -74,8 +71,6 @@ func parallelFor(n, workers int, task func(int)) {
 	done.Wait()
 }
 
-// split partitions texts into chunks of similar byte size, about four per
-// worker so that uneven text costs still balance, and picks the worker count.
 func split(texts []string, threads int) ([]chunk, int) {
 	total := 0
 	for _, text := range texts {

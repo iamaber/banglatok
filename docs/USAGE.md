@@ -413,5 +413,5 @@ Everything is importable from `banglatok`.
 | `close()`, `with ... as tok:` | Release the native model |
 | `normalize(text)` | NFC plus whitespace collapse and trim |
 | `available_models()`, `DEFAULT_MODEL` | Bundled model names |
-| `PAD_ID`, `UNK_ID`, `BOS_ID`, `EOS_ID`, `SPECIAL_TOKENS` | Control-token IDs `0`–`3` and their strings |
+| `PAD_ID`, `UNK_ID`, `BOS_ID`, `EOS_ID`, `SPECIAL_TOKENS` | Control-token IDs `0` to `3` and their strings |
 | `__version__` | Installed version |

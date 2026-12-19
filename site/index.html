@@ -75,7 +75,7 @@
             <div><dt>Contract</dt><dd><code>decode(encode(text)) == normalize(text)</code></dd></div>
             <div><dt>Runtime</dt><dd>Zero required Python dependencies; runs offline</dd></div>
             <div><dt>Models</dt><dd>Two bundled: <code>bn-bpe-58k</code> (default), <code>bn-bpe-28k</code></dd></div>
-            <div><dt>Licenses</dt><dd>Code MIT; v3 models CC BY-SA 4.0 (<a href="https://github.com/iamaber/banglatok/blob/main/docs/V4_CLEAN_ROOM_PLAN.md">v4 plan</a>)</dd></div>
+            <div><dt>Licenses</dt><dd>Code MIT; v3 models CC BY-SA 4.0</dd></div>
           </dl>
         </aside>
 
@@ -118,28 +118,10 @@ tok.tokenize("meetingটা ১০টায়, don't be late 🙂")</code></pre
         <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০২</span><span class="chapter-word">Downstream</span></p>
         <div class="chapter-body">
           <h2 id="embed-title">Powered by banglatok: <code>iamaber/banglatok-embed-base</code></h2>
-          <p class="chapter-lede">A 107M-parameter (427 MB) retrieval embedding model trained natively on <code>bn-bpe-28k</code>. Replacing XLM-R's 250k vocabulary cuts embedding parameters 12x, from 256M to 21.3M, keeping the full encoder 5.3x smaller than <code>BAAI/bge-m3</code> (567M, 2.27 GB).</p>
-
-          <dl class="figures">
-            <div><dt>Human Banglish nDCG@10 (dense)</dt><dd>0.9946</dd></div>
-            <div><dt><code>belebele-bn-latn</code> (2.0x <code>bge-m3</code>)</dt><dd>0.7735</dd></div>
-            <div><dt>Bangla-script mean (+ BM25 w=0.10)</dt><dd>0.8629</dd></div>
-          </dl>
-
-          <figure class="listing">
-            <figcaption>Python</figcaption>
-            <pre><code>from sentence_transformers import SentenceTransformer
-
-model = SentenceTransformer("iamaber/banglatok-embed-base")
-q = model.encode(["dhaka theke sylhet train er time koto?"], prompt_name="query")
-p = model.encode(["ঢাকা থেকে সিলেটগামী পারাবত এক্সপ্রেস সকাল ৬টা ৩০ মিনিটে ছাড়ে।"], prompt_name="passage")</code></pre>
-          </figure>
-
-          <p class="note">Pure dense scores reach <code>0.8391</code> on native Bengali <code>indicqa-bn-eval</code> (vs <code>0.8362</code> for <code>bge-m3</code>), <code>0.8330</code> Bangla-script mean, and <code>0.6484</code> zero-shot <code>wands-en</code>. With script-gated BM25 (<code>w=0.10</code>), Bangla-script mean lifts to <code>0.8629</code> (<code>+0.0139</code> over <code>bge-m3</code>) and zero-shot <code>wands-en</code> reaches <code>0.6985</code> (<code>+0.0223</code> over <code>bge-m3</code>) while human Banglish stays at <code>0.9946</code>.</p>
-
+          <p class="chapter-lede"><a href="https://huggingface.co/iamaber/banglatok-embed-base"><code>iamaber/banglatok-embed-base</code></a> is a 107M (<code>427 MB</code>) Bangla and Banglish retrieval model trained natively on <code>bn-bpe-28k</code>, cutting embedding parameters from <code>256M</code> to <code>21.3M</code>.</p>
           <ul class="routes">
             <li><a href="https://huggingface.co/iamaber/banglatok-embed-base">Model card on Hugging Face <span aria-hidden="true">↗</span></a></li>
-            <li><a href="https://github.com/iamaber/banglatok-embed">Training code and hybrid search on GitHub <span aria-hidden="true">↗</span></a></li>
+            <li><a href="https://github.com/iamaber/banglatok-embed">Source and retrieval benchmarks on GitHub <span aria-hidden="true">↗</span></a></li>
           </ul>
         </div>
       </section>
@@ -214,7 +196,7 @@ p = model.encode(["ঢাকা থেকে সিলেটগামী পা�
               </tbody>
             </table>
           </div>
-          <p class="note">The <a href="https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md">model notes</a> document training data, checksums, evaluation and limitations. Both <code>v3</code> vocabularies stay frozen under CC BY-SA 4.0 for <code>banglatok-embed-base v1</code>; see the <a href="https://github.com/iamaber/banglatok/blob/main/docs/V4_CLEAN_ROOM_PLAN.md">clean-room v4 plan</a> for the upcoming Apache-2.0 / MIT build.</p>
+          <p class="note">The <a href="https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md">model notes</a> document training data, checksums, evaluation and limitations.</p>
         </div>
       </section>
 
@@ -253,8 +235,7 @@ p = model.encode(["ঢাকা থেকে সিলেটগামী পা�
             <li><a href="https://huggingface.co/iamaber/banglatok-embed-base"><span class="index-kind">Embeddings</span><span class="index-title">banglatok-embed-base</span><span class="index-desc">107M retrieval encoder trained natively on bn-bpe-28k</span></a></li>
             <li><a href="https://github.com/iamaber/banglatok-embed"><span class="index-kind">Source</span><span class="index-title">banglatok-embed</span><span class="index-desc">Embedding training, evaluation and script-gated hybrid search</span></a></li>
             <li><a href="https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md"><span class="index-kind">Guide</span><span class="index-title">User guide</span><span class="index-desc">Install, API, CLI, recipes and troubleshooting</span></a></li>
-            <li><a href="https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md"><span class="index-kind">Reference</span><span class="index-title">Model notes</span><span class="index-desc">Training data, checksums, downstream proof and limitations</span></a></li>
-            <li><a href="https://github.com/iamaber/banglatok/blob/main/docs/V4_CLEAN_ROOM_PLAN.md"><span class="index-kind">Plan</span><span class="index-title">Clean-room v4 plan</span><span class="index-desc">Apache-2.0 / MIT vocabulary plan for banglatok-embed-base v2</span></a></li>
+            <li><a href="https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md"><span class="index-kind">Reference</span><span class="index-title">Model notes</span><span class="index-desc">Training data, checksums, downstream model and limitations</span></a></li>
             <li><a href="https://github.com/iamaber/banglatok/blob/main/docs/TRAINING_AND_RESEARCH.md"><span class="index-kind">Research</span><span class="index-title">Train your own</span><span class="index-desc">Corpus format, commands and model contract</span></a></li>
             <li><a href="https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md"><span class="index-kind">Evidence</span><span class="index-title">Benchmarks</span><span class="index-desc">Reproducible method, arm64 vs x86_64 + L4 results and caveats</span></a></li>
             <li><a href="https://pypi.org/project/banglatok/"><span class="index-kind">Package</span><span class="index-title">PyPI</span><span class="index-desc">Install the latest release and inspect wheels</span></a></li>

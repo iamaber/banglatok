@@ -55,19 +55,8 @@ tok.tokenize("meetingটা ১০টায়, don't be late 🙂")
 
 ## Powered by banglatok: `iamaber/banglatok-embed-base`
 
-[`iamaber/banglatok-embed-base`](https://huggingface.co/iamaber/banglatok-embed-base) ([GitHub: `iamaber/banglatok-embed`](https://github.com/iamaber/banglatok-embed)) is a 107M-parameter (`427 MB`) cross-script retrieval encoder trained natively on `bn-bpe-28k`.
-
-- **12x smaller embedding matrix.** Replacing XLM-R's 250k vocabulary (`256M` embedding params) with `bn-bpe-28k` (`27,760` tokens, `21.3M` embedding params) shrinks the model to `427 MB`, 5.3x smaller than `BAAI/bge-m3` (`567M`, `2.27 GB`).
-- **Pure dense retrieval (nDCG@10).** Scores `0.9946` on human Banglish, `0.7735` on `belebele-bn-latn` (2.0x `bge-m3`'s `0.3870`), `0.8391` on native Bengali `indicqa-bn-eval` (vs `0.8362` for `bge-m3`), `0.8330` Bangla-script mean, and `0.6484` on zero-shot `wands-en`.
-- **With script-gated BM25 (`w=0.10`).** Holds `0.9946` on human Banglish, reaches `0.8629` Bangla-script mean (`+0.0139` over `bge-m3`'s `0.8490`), and reaches `0.6985` on zero-shot `wands-en` (`+0.0223` over `bge-m3`'s `0.6762`).
-
-```python
-from sentence_transformers import SentenceTransformer
-
-model = SentenceTransformer("iamaber/banglatok-embed-base")
-q = model.encode(["dhaka theke sylhet train er time koto?"], prompt_name="query")
-p = model.encode(["ঢাকা থেকে সিলেটগামী পারাবত এক্সপ্রেস সকাল ৬টা ৩০ মিনিটে ছাড়ে।"], prompt_name="passage")
-```
+[`iamaber/banglatok-embed-base`](https://huggingface.co/iamaber/banglatok-embed-base) is a 107M (`427 MB`) Bangla and Banglish retrieval model trained natively on `bn-bpe-28k`, cutting embedding parameters from `256M` to `21.3M`.
+See the [Hugging Face model card](https://huggingface.co/iamaber/banglatok-embed-base) and [GitHub repository (`iamaber/banglatok-embed`)](https://github.com/iamaber/banglatok-embed) for usage and retrieval benchmarks.
 
 <p align="center">
   <picture>
@@ -268,8 +257,7 @@ banglatok -m models/toy-v3.json --json 'আমি বাংলা বলি। a
 | [Project website](https://iamaber.github.io/banglatok/) | Quickstart, benchmarks, playground, and links to guides |
 | [Launch article](https://iamaber.github.io/banglatok/articles/fast-lossless-bangla-tokenizer/) | Historical `v0.4.1` write-up on Bangla, Banglish, and mixed-script splitting |
 | [User guide](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md) | Install, API, command line, Hugging Face, recipes, and troubleshooting |
-| [Models](https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md) | How bundled models were built, training sources, checksums, downstream proof, and limitations |
-| [Clean-room v4 plan](https://github.com/iamaber/banglatok/blob/main/docs/V4_CLEAN_ROOM_PLAN.md) | Engineering plan for `Apache-2.0` / `MIT` clean-room `v4` vocabularies for `banglatok-embed-base v2` |
+| [Models](https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md) | How bundled models were built, training sources, checksums, downstream model, and limitations |
 | [Full benchmark report](https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md) | All 15 tokenizers, BanglishRev and in-domain splits, arm64 vs x86_64 + NVIDIA L4 tables |
 | [Training guide](https://github.com/iamaber/banglatok/blob/main/docs/TRAINING_AND_RESEARCH.md) | Training custom models, corpus format, and model contract |
 | [Training dataset](https://huggingface.co/datasets/iamaber/banglatok-training-corpus) | Downloadable base splits, sources, attribution, and licenses |
@@ -287,5 +275,3 @@ See [CONTRIBUTING.md](https://github.com/iamaber/banglatok/blob/main/CONTRIBUTIN
 | Go native runtime in wheels | BSD-3-Clause | [THIRD_PARTY_NOTICES.md](https://github.com/iamaber/banglatok/blob/main/THIRD_PARTY_NOTICES.md) |
 
 The SPDX expression is `MIT AND BSD-3-Clause AND CC-BY-SA-4.0`. Training corpus text retains its source terms; the Python package does not include the training corpus.
-
-The bundled `v3` vocabularies stay frozen under `CC-BY-SA-4.0` to preserve token-ID compatibility with `iamaber/banglatok-embed-base` `v1`. See the [clean-room v4 plan](https://github.com/iamaber/banglatok/blob/main/docs/V4_CLEAN_ROOM_PLAN.md) for the upcoming `Apache-2.0` / `MIT` vocabulary build targeting `banglatok-embed-base v2`.

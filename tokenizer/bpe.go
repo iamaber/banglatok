@@ -18,7 +18,6 @@ type Merge struct {
 	Result int `json:"result"`
 }
 
-// denseRunes covers Latin, Bengali and general punctuation with a slice lookup.
 const denseRunes = 0x2100
 
 const (
@@ -130,7 +129,6 @@ func newMergeTable(n, vocabSize, maxMerges int) mergeTable {
 	return mergeTable{slots: make([]mergeSlot, 1<<b), shift: 64 - b}
 }
 
-// home is the first probed slot: a multiplicative (Fibonacci) hash.
 func (m *mergeTable) home64(key uint64) uint64 { return key * 0x9e3779b97f4a7c15 >> m.shift }
 func (m *mergeTable) home32(key uint32) uint32 { return key * 0x9e3779b1 >> m.shift }
 
@@ -220,7 +218,6 @@ func (t *Tokenizer) character(r rune) (int, bool) {
 	return id, ok
 }
 
-// merge returns rank<<32 | result ID for a pair, or noMerge.
 func (t *Tokenizer) merge(left, right int) uint64 {
 	return t.mergeRanks.find(pairKey(left, right))
 }
@@ -550,8 +547,6 @@ func bestMerge32(merges []uint32) (int, bool) {
 	return int(uint32(first)), first>>32 != 0xffff
 }
 
-// bestMerge returns the position of the lowest-ranked merge, the first one if
-// several share that rank, without a data-dependent branch.
 func bestMerge(merges []uint64) (int, bool) {
 	first := uint64(noMerge)
 	for i, m := range merges {
@@ -592,8 +587,6 @@ func appendBPELongRange(ids []int, start, wordLen int, table *mergeTable) int {
 	var batch []uint64
 	var merged []int
 	for len(h) > 0 {
-		// Apply every occurrence of the lowest rank, left to right, before any
-		// pair it creates competes; a new pair never repeats the current rank.
 		rank := h[0] >> 32
 		batch = batch[:0]
 		for len(h) > 0 && h[0]>>32 == rank {

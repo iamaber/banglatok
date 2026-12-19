@@ -94,12 +94,12 @@ func TestEvaluateCountsV3SpaceAndFallbackTokens(t *testing.T) {
 		PreTokenizer:  tokenizer.PreTokenizerUnicodeV1,
 		Stage1Merges:  2,
 		Pieces: []tokenizer.Piece{
-			{Text: " "},    // 0
-			{Text: "a"},    // 1
-			{Text: "b"},    // 2
-			{Text: " a"},   // 3
-			{Text: " b"},   // 4
-			{Text: " a b"}, // 5 (Stage-2 multiword)
+			{Text: " "},
+			{Text: "a"},
+			{Text: "b"},
+			{Text: " a"},
+			{Text: " b"},
+			{Text: " a b"},
 		},
 		Merges: []tokenizer.Merge{
 			{Left: 0, Right: 1, Result: 3},
@@ -112,8 +112,6 @@ func TestEvaluateCountsV3SpaceAndFallbackTokens(t *testing.T) {
 		t.Fatal(err)
 	}
 	input := filepath.Join(dir, "validation.jsonl")
-	// Record 1 ("a 🙂"): [" a", " ", <0xF0>, <0x9F>, <0x99>, <0x82>] -> 6 tokens, 2 words, 1 space, 4 fallback, 5 nonSpace
-	// Record 2 ("a b a"): [" a b", " a"] -> 2 tokens, 3 words, 2 spaces (one inside "a b", one leading " a"), 0 fallback, 2 nonSpace
 	records := "" +
 		"{\"text\":\"a 🙂\",\"bucket\":\"fallback\",\"split\":\"validation\"}\n" +
 		"{\"text\":\"a b a\",\"bucket\":\"words\",\"split\":\"validation\"}\n"

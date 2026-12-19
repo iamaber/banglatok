@@ -1,5 +1,3 @@
-"""Bundled models and the higher-level API, exercised through the real native library."""
-
 import contextlib
 import importlib.util
 import io
@@ -73,7 +71,6 @@ class PretrainedTests(unittest.TestCase):
 
     def test_output_buffer_growth_across_threads(self) -> None:
         tok = self.models["bn-bpe-28k"]
-        # Thousands of byte-fallback IDs exceed the initial per-thread buffer.
         texts = ["\U00010000" * n for n in (1, 300, 3000, 10)]
         expected = tok.encode_batch(texts)
         self.assertGreater(len(expected[2]), 4096)
@@ -257,7 +254,6 @@ class CommandLineTests(unittest.TestCase):
                 timer.cancel()
 
     def test_stdin_cr_lines_and_partial_decode_error(self) -> None:
-        # CR-only records match universal newlines.
         cr_res = subprocess.run(
             [sys.executable, "-m", "banglatok", "--ids"],
             input="ami\rvalo\r",
@@ -272,7 +268,6 @@ class CommandLineTests(unittest.TestCase):
             )
             ami_id = tok.encode("ami")[0]
         self.assertEqual(cr_res.stdout, want_ids)
-        # Valid lines preceding a bad line in the same chunk are emitted before failing.
         for bad_line in ("notanint", "0"):
             with self.subTest(bad_line=bad_line):
                 dec = subprocess.run(

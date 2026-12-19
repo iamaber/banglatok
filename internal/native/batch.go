@@ -7,8 +7,6 @@ import (
 	"github.com/iamaber/banglatok/tokenizer"
 )
 
-// Control IDs added by Layout.Special, matching Python's BOS_ID and EOS_ID;
-// padding uses PAD_ID 0.
 const (
 	bosID = 2
 	eosID = 3
@@ -87,7 +85,6 @@ func encodeBatch(model *tokenizer.Tokenizer, texts []string, threads int, layout
 		}
 		limit = layout.MaxLength - reserve
 		if limit == 0 {
-			// Rows hold only control IDs, and limit 0 would mean no limit.
 			texts = make([]string, len(texts))
 		}
 	}
@@ -125,11 +122,9 @@ func (l Layout) valid() bool {
 	if l.MaxLength < 0 || (l.MaxLength > 0 && l.MaxLength < least) || l.Width < -1 {
 		return false
 	}
-	// A fixed width must hold every truncated row.
 	return l.Width <= 0 || (l.MaxLength > 0 && l.MaxLength <= l.Width)
 }
 
-// row returns the unpadded output length of text i.
 func (b *Batch) row(i int) int {
 	n, reserve := b.counts[i], 0
 	if b.layout.Special {
@@ -456,8 +451,6 @@ func (b *PairBatch) Release() {
 	b.slices = nil
 }
 
-// splitBytes cuts text into consecutive texts of the given byte lengths; it
-// reports false unless they cover text exactly.
 func splitBytes(text string, lengths []uint32) ([]string, bool) {
 	texts := make([]string, len(lengths))
 	start := 0

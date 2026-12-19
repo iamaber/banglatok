@@ -70,6 +70,7 @@ func decodeBatch(model *tokenizer.Tokenizer, ids []uint32, counts []uint32, skip
 		c := &b.chunks[chunkIdx]
 		c.buffer = byteScratch.Get().(*[]byte)
 		out := (*c.buffer)[:0]
+		defer func() { c.bytes = out }()
 		pos := c.idStart
 		var localPending int64
 		curUsed := usedBytes.Load()
@@ -91,7 +92,6 @@ func decodeBatch(model *tokenizer.Tokenizer, ids []uint32, counts []uint32, skip
 			avail := maxBytes - curUsed - localPending
 			if avail < 0 {
 				c.err = ErrBatchSize
-				c.bytes = out
 				return
 			}
 			fastCap := min(flushThreshold, avail/int64(max(workers, 1)))
@@ -106,17 +106,13 @@ func decodeBatch(model *tokenizer.Tokenizer, ids []uint32, counts []uint32, skip
 						rowErr = ErrBatchSize
 					}
 					c.err = rowErr
-					c.bytes = out
 					return
 				}
 				actual := int64(len(out) - start)
 				localPending += actual
-				if localPending >= flushThreshold {
-					if !flush() {
-						c.err = ErrBatchSize
-						c.bytes = out
-						return
-					}
+				if localPending >= flushThreshold && !flush() {
+					c.err = ErrBatchSize
+					return
 				}
 				b.lengths[i] = int(actual)
 				pos += n
@@ -124,13 +120,11 @@ func decodeBatch(model *tokenizer.Tokenizer, ids []uint32, counts []uint32, skip
 			}
 			if !flush() {
 				c.err = ErrBatchSize
-				c.bytes = out
 				return
 			}
 			curUsed = usedBytes.Load()
 			if curUsed > maxBytes {
 				c.err = ErrBatchSize
-				c.bytes = out
 				return
 			}
 			limit := int(min(maxBytes-curUsed, math.MaxInt32))
@@ -140,13 +134,11 @@ func decodeBatch(model *tokenizer.Tokenizer, ids []uint32, counts []uint32, skip
 					err = ErrBatchSize
 				}
 				c.err = err
-				c.bytes = out
 				return
 			}
 			curUsed = usedBytes.Add(int64(rowBytes))
 			if curUsed > maxBytes {
 				c.err = ErrBatchSize
-				c.bytes = out
 				return
 			}
 			start := len(out)
@@ -154,7 +146,6 @@ func decodeBatch(model *tokenizer.Tokenizer, ids []uint32, counts []uint32, skip
 			out, err = model.AppendDecode(out, rowIDs, skipSpecial)
 			if err != nil {
 				c.err = err
-				c.bytes = out
 				return
 			}
 			b.lengths[i] = len(out) - start
@@ -163,7 +154,6 @@ func decodeBatch(model *tokenizer.Tokenizer, ids []uint32, counts []uint32, skip
 		if !flush() {
 			c.err = ErrBatchSize
 		}
-		c.bytes = out
 	})
 	for i := range b.chunks {
 		if b.chunks[i].err != nil {

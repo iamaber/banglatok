@@ -29,8 +29,6 @@ import (
 
 var registry native.Registry
 
-// Status codes returned by bntok_encode_into in place of an ID count.
-// bntok_encode_batch also returns encodeLengths and encodeTooLarge.
 const (
 	encodeClosed      = -1
 	encodeInvalid     = -2
@@ -116,6 +114,19 @@ func makeLayout(maxLength C.longlong, special C.int, width C.longlong) native.La
 	return layout
 }
 
+func batchErrorStatus(err error) C.longlong {
+	switch {
+	case errors.Is(err, native.ErrBatchLengths):
+		return encodeLengths
+	case errors.Is(err, native.ErrLayout):
+		return encodeInvalid
+	case errors.Is(err, native.ErrBatchSize):
+		return encodeTooLarge
+	default:
+		return encodeClosed
+	}
+}
+
 // bntok_encode_batch encodes count consecutive texts of data, given as byte
 // lengths, with up to threads workers (every CPU when threads <= 0), and
 // shapes the rows as native.Layout describes. It overwrites lengths with each
@@ -136,15 +147,8 @@ func bntok_encode_batch(handle C.ulonglong, data *C.char, length C.int, lengths 
 	rows := unsafe.Slice((*uint32)(unsafe.Pointer(lengths)), int(count))
 	layout := makeLayout(maxLength, special, width)
 	batch, err := registry.EncodeBatch(uint64(handle), text, rows, int(threads), layout)
-	switch {
-	case errors.Is(err, native.ErrBatchLengths):
-		return encodeLengths
-	case errors.Is(err, native.ErrLayout):
-		return encodeInvalid
-	case errors.Is(err, native.ErrBatchSize):
-		return encodeTooLarge
-	case err != nil:
-		return encodeClosed
+	if err != nil {
+		return batchErrorStatus(err)
 	}
 	size := batch.Size()
 	if size > int(capacity) {
@@ -181,15 +185,8 @@ func bntok_encode_pair_batch(
 	rowsB := unsafe.Slice((*uint32)(unsafe.Pointer(lengthsB)), int(count))
 	layout := makeLayout(maxLength, special, width)
 	batch, err := registry.EncodePairBatch(uint64(handle), textA, rowsA, textB, rowsB, int(threads), layout)
-	switch {
-	case errors.Is(err, native.ErrBatchLengths):
-		return encodeLengths
-	case errors.Is(err, native.ErrLayout):
-		return encodeInvalid
-	case errors.Is(err, native.ErrBatchSize):
-		return encodeTooLarge
-	case err != nil:
-		return encodeClosed
+	if err != nil {
+		return batchErrorStatus(err)
 	}
 	size := batch.Size()
 	if size > int(capacity) {

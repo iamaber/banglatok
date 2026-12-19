@@ -24,7 +24,7 @@ def __getattr__(name: str) -> str:
     global __version__
     try:
         __version__ = version("banglatok")
-    except PackageNotFoundError:  # Imported from a source tree without installation.
+    except PackageNotFoundError:
         __version__ = "0+unknown"
     return __version__
 
