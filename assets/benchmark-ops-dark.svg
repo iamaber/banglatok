@@ -52,16 +52,17 @@ text { font: 12.5px -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fil
 <text x="636" y="156" text-anchor="end">CPU + .to(&quot;cuda&quot;)</text>
 <rect class="gpu" x="646.0" y="144.0" width="44.8" height="15" rx="3"/>
 <text class="val" x="696.8" y="156">54.4 (8.0M tok/s)</text>
-<text class="title" x="492" y="198">Bounded max_length=64 on long docs (1T, higher is better)</text>
+<text class="title" x="492" y="198">Early-stop max_length=64 on 100 long docs (1T, docs/s)</text>
 <text x="636" y="239" text-anchor="end">Apple M5 (1T)</text>
-<rect class="muted" x="646.0" y="218.0" width="4.7" height="14" rx="3"/>
-<text class="note" x="656.7" y="229.5">127.7 full encode</text>
-<rect class="arm" x="646.0" y="236.0" width="150.0" height="14" rx="3"/>
-<text class="val" x="802.0" y="247.5">4,091.3 (32.0×)</text>
+<rect class="muted" x="646.0" y="218.0" width="3.7" height="14" rx="3"/>
+<text class="note" x="655.7" y="229.5">9.8k full (10.24 ms)</text>
+<rect class="arm" x="646.0" y="236.0" width="120.0" height="14" rx="3"/>
+<text class="val" x="772.0" y="247.5">312.8k (0.32 ms, 32.0x)</text>
 <text x="636" y="289" text-anchor="end">Linux x86_64 (1T)</text>
 <rect class="muted" x="646.0" y="268.0" width="2.0" height="14" rx="3"/>
-<text class="note" x="653.2" y="279.5">32.7 full encode</text>
-<rect class="x86" x="646.0" y="286.0" width="31.3" height="14" rx="3"/>
-<text class="val" x="683.3" y="297.5">853.1 (26.1×)</text>
+<text class="note" x="654.0" y="279.5">2.5k full (40.00 ms)</text>
+<rect class="x86" x="646.0" y="286.0" width="25.0" height="14" rx="3"/>
+<text class="val" x="677.0" y="297.5">65.2k (1.53 ms, 26.1x)</text>
+<text class="note" x="492" y="328">Stops after 62 content tokens (~3.6% of each 13 KB doc); full-doc MB/s not used.</text>
 <text class="note" x="24" y="368">10,000 unseen BanglishRev reviews (3 warmups, median of 10 passes). Tokenization runs on CPU; L4 rows use PyTorch 2.14.1 + CUDA 13.0. Source: benchmarks/POPULAR_COMPARISON.md</text>
 </svg>

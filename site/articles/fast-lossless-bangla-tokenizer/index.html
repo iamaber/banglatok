@@ -43,9 +43,10 @@
     <header class="masthead">
       <div class="masthead-inner">
         <a class="wordmark" href="/banglatok/" aria-label="banglatok home"><span class="wordmark-glyph" lang="bn" aria-hidden="true">ব</span><span class="wordmark-name">banglatok</span></a>
-        <p class="running-head">Launch article · <span class="nowrap">banglatok 0.4.1</span></p>
+        <p class="running-head">Historical launch article (<span class="nowrap">v0.4.1</span>) · current <a href="/banglatok/">v0.6.3</a></p>
         <nav class="masthead-nav" aria-label="Primary navigation">
           <a href="/banglatok/#install">Install</a>
+          <a href="/banglatok/#embed">Embed model</a>
           <a href="/banglatok/#benchmarks">Benchmarks</a>
           <a href="/banglatok/#documentation">Docs</a>
           <a href="https://huggingface.co/spaces/iamaber/banglatok-playground">Playground</a>
@@ -61,9 +62,14 @@
           <p class="deck">banglatok encodes Bengali script, Latin script and text that mixes them. Decoding returns the normalized input.</p>
           <ul class="byline" aria-label="Article details">
             <li>By <a href="https://github.com/iamaber">Aber Islam</a></li>
-            <li>banglatok 0.4.1</li>
-            <li><a href="https://huggingface.co/spaces/iamaber/banglatok-playground">Try the playground <span aria-hidden="true">↗</span></a></li>
+            <li>Historical archive: banglatok 0.4.1</li>
+            <li><a href="/banglatok/">Current release: v0.6.3 <span aria-hidden="true">→</span></a></li>
+            <li><a href="https://huggingface.co/iamaber/banglatok-embed-base">banglatok-embed-base <span aria-hidden="true">↗</span></a></li>
           </ul>
+          <aside class="caveat caveat-full" aria-label="Current release notice">
+            <h3>Historical launch article (v0.4.1)</h3>
+            <p>This article records the <code>banglatok 0.4.1</code> release and its original benchmarks. The current release is <a href="/banglatok/"><strong>banglatok v0.6.3</strong></a> (<code>1.317</code> tokens/word and <code>132.4 MB/s</code> single-thread on 7,935 held-out texts with v3 BPE and <code>unicode-v1</code> pre-tokenization). For a production downstream encoder trained natively on <code>bn-bpe-28k</code>, see <a href="https://huggingface.co/iamaber/banglatok-embed-base"><code>iamaber/banglatok-embed-base</code></a> (<a href="https://github.com/iamaber/banglatok-embed">GitHub</a>).</p>
+          </aside>
         </header>
 
         <div class="essay-grid">
@@ -205,9 +211,12 @@ tok.tokenize("meetingটা ১০টায়, don't be late 🙂")</code></pre
                 <div>
                   <h3>Models</h3>
                   <ul>
+                    <li><a href="https://huggingface.co/iamaber/banglatok-embed-base">banglatok-embed-base (107M retrieval encoder)</a></li>
+                    <li><a href="https://github.com/iamaber/banglatok-embed">banglatok-embed source on GitHub</a></li>
                     <li><a href="https://huggingface.co/iamaber/banglatok-bn-bpe-58k">Default 58k model card</a></li>
                     <li><a href="https://huggingface.co/iamaber/banglatok-bn-bpe-28k">Smaller 28k model card</a></li>
                     <li><a href="https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md">Model provenance and limitations</a></li>
+                    <li><a href="https://github.com/iamaber/banglatok/blob/main/docs/V4_CLEAN_ROOM_PLAN.md">Clean-room v4 vocabulary plan</a></li>
                   </ul>
                 </div>
                 <div>

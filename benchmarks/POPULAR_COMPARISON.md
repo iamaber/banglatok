@@ -1,6 +1,6 @@
 # Comparison with popular Bangla-capable tokenizers
 
-[compare_popular.py](compare_popular.py) ran the cross-tokenizer comparison on 2 December 2026 on one Apple M5 thread with macOS 27 and Python 3.12. See [results/popular-comparison.json](results/popular-comparison.json) for the raw measurements. The operations benchmark ran after the version 3 encoder and C extension changes on the same M5 and a 12-vCPU Linux `x86_64` host with an NVIDIA L4. It measured batch encoding across cores, decoding, token counting, encoding with a token limit and transfers to the GPU.
+[compare_popular.py](compare_popular.py) ran the cross-tokenizer comparison on 2 December 2026 (`v0.6.0` baseline) on one Apple M5 thread with macOS 27 and Python 3.12. See [results/popular-comparison.json](results/popular-comparison.json) for those raw measurements. For the updated `v0.6.1+` v3 C extension runtime across all 15 tokenizers on 7,935 held-out texts (where `bn-bpe-58k` reaches `132.4 MB/s` single-thread), see [results/multi-axis-evaluation.json](results/multi-axis-evaluation.json). The operations benchmark below also ran on the updated `v0.6.1+` runtime on the same M5 and a 12-vCPU Linux `x86_64` host with an NVIDIA L4. It measured batch encoding across cores, decoding, token counting, early-stop encoding with a token limit, and transfers to the GPU.
 
 Neither bundled model trained on BanglishRev. The benchmark found the following on BanglishRev reviews:
 
@@ -99,7 +99,7 @@ The benchmark uses the same 10,000 BanglishRev reviews for both bundled models. 
 - Apple M5 with 10 `arm64` cores, macOS 27 and Python 3.12.13.
 - Linux `x86_64` container with 12 virtual CPUs, `Linux-6.6.159+`, Python 3.13.16, an NVIDIA L4, PyTorch `2.14.1+cu130` and CUDA `13.0`.
 
-The host CPU runs the tokenizer. The `long_docs` test joins consecutive blocks of 100 reviews into 100 documents with 1,307,866 UTF-8 bytes. It compares full encoding with `encode_batch(..., num_threads=1)` against `tok(long_docs, max_length=64, padding=True, num_threads=1)`. The limited call encodes 62 content tokens per document, about 3.6% of the input. Throughput divides the full input size in bytes by wall time. For the GPU rows, the benchmark calls `tok(..., max_length=512, padding=True, return_tensors="np")`. It transfers `input_ids` and `attention_mask` with `torch.from_numpy(...).to("cuda")` and finishes with `torch.cuda.synchronize()`.
+The host CPU runs the tokenizer. The `long_docs` test joins consecutive blocks of 100 reviews into 100 documents with 1,307,866 UTF-8 bytes (~13.1 KB per document). It compares full encoding with `encode_batch(..., num_threads=1)` against `tok(long_docs, max_length=64, padding=True, num_threads=1)`. The bounded call stops after encoding 62 content tokens plus `<s>`/`</s>` per document, about 3.6% of the input. Because early-stop truncation skips the remaining ~96.4% of each document, the `long_docs` rows report wall time, `docs/s`, and wall-time speedup rather than dividing full-document bytes by truncated time. For the GPU rows, the benchmark calls `tok(..., max_length=512, padding=True, return_tensors="np")`. It transfers `input_ids` and `attention_mask` with `torch.from_numpy(...).to("cuda")` and finishes with `torch.cuda.synchronize()`.
 
 ### `bn-bpe-58k`
 
@@ -113,8 +113,8 @@ The host CPU runs the tokenizer. The `long_docs` test joins consecutive blocks o
 | `decode_batch` 1,024 (all threads) | 454.3 MB/s (60.0M tok/s) | 130.6 MB/s (17.3M tok/s) |
 | `count_tokens(text)` (1T) | 166.7 MB/s (22.0M tok/s) | 40.8 MB/s (5.4M tok/s) |
 | `count_tokens_batch` 1,024 (all threads) | 695.1 MB/s (91.8M tok/s) | 221.2 MB/s (29.2M tok/s) |
-| `long_docs` full `encode_batch` (1T) | 127.7 MB/s (16.7M tok/s) | 32.7 MB/s (4.3M tok/s) |
-| `long_docs` `max_length=64` (1T) | 4,091.3 MB/s (32.0× faster) | 853.1 MB/s (26.1× faster) |
+| `long_docs` full `encode_batch` (100 docs, 1T) | 10.24 ms (9.8k docs/s, 127.7 MB/s) | 40.00 ms (2.5k docs/s, 32.7 MB/s) |
+| `long_docs` `max_length=64` early stop (100 docs, 1T) | 0.32 ms (312.8k docs/s, 32.0x faster) | 1.53 ms (65.2k docs/s, 26.1x faster) |
 | `tok(..., return_tensors="np")` batch 64 (1T) | 175.0 MB/s (25.8M tok/s) | 30.2 MB/s (4.5M tok/s) |
 | `tok(..., return_tensors="np")` batch 1,024 (all threads) | 453.3 MB/s (66.9M tok/s) | 54.8 MB/s (8.1M tok/s) |
 | Host-to-device transfer only, batch 1,024 (`.to("cuda")` + sync) | Not applicable | 150.1 MB/s (22.1M tok/s) |
@@ -133,8 +133,8 @@ The host CPU runs the tokenizer. The `long_docs` test joins consecutive blocks o
 | `decode_batch` 1,024 (all threads) | 465.9 MB/s (68.8M tok/s) | 130.7 MB/s (19.3M tok/s) |
 | `count_tokens(text)` (1T) | 163.6 MB/s (24.2M tok/s) | 40.8 MB/s (6.0M tok/s) |
 | `count_tokens_batch` 1,024 (all threads) | 692.8 MB/s (102.3M tok/s) | 230.1 MB/s (34.0M tok/s) |
-| `long_docs` full `encode_batch` (1T) | 117.2 MB/s (17.2M tok/s) | 32.8 MB/s (4.8M tok/s) |
-| `long_docs` `max_length=64` (1T) | 4,163.5 MB/s (35.5× faster) | 889.9 MB/s (27.2× faster) |
+| `long_docs` full `encode_batch` (100 docs, 1T) | 11.16 ms (9.0k docs/s, 117.2 MB/s) | 39.92 ms (2.5k docs/s, 32.8 MB/s) |
+| `long_docs` `max_length=64` early stop (100 docs, 1T) | 0.31 ms (318.3k docs/s, 35.5x faster) | 1.47 ms (68.0k docs/s, 27.2x faster) |
 | `tok(..., return_tensors="np")` batch 64 (1T) | 168.9 MB/s (27.6M tok/s) | 34.4 MB/s (5.6M tok/s) |
 | `tok(..., return_tensors="np")` batch 1,024 (all threads) | 435.6 MB/s (71.1M tok/s) | 82.5 MB/s (13.5M tok/s) |
 | Host-to-device transfer only, batch 1,024 (`.to("cuda")` + sync) | Not applicable | 138.8 MB/s (22.6M tok/s) |
@@ -155,7 +155,7 @@ On the Apple M5, `return_tensors="np"` avoids building a Python list for each se
 
 - The benchmark used one machine, warm caches and five repeats per run.
 - The SentencePiece baselines use only the original corpus. Their training data excludes the added dialect, private transcript and synthetic Banglish records. The comparison measures differences in training data as well as tokenizer design.
-- Fewer tokens reduce computation and per-token API costs for the same text. The benchmark does not measure task accuracy. A language model must train on these vocabularies or adapt its embeddings to use them.
+- Fewer tokens reduce computation and per-token API costs for the same text. The benchmark does not measure task accuracy. A language model must train on these vocabularies or adapt its embeddings to use them. For a downstream retrieval encoder trained natively on `bn-bpe-28k`, see [`iamaber/banglatok-embed-base`](https://huggingface.co/iamaber/banglatok-embed-base) ([source](https://github.com/iamaber/banglatok-embed)).
 - The Latin-script group in BanglishRev includes both English and Banglish.
 - BanglishRev contains product reviews. The benchmark does not test domains such as news or law.
 

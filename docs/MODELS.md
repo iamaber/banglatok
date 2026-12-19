@@ -123,16 +123,31 @@ Caveats:
 The same-machine comparison with popular tokenizers is in
 [POPULAR_COMPARISON.md](../benchmarks/POPULAR_COMPARISON.md).
 
+## Downstream model: `iamaber/banglatok-embed-base`
+
+Hot-swapping a banglatok vocabulary into an existing pretrained encoder does not work well without retraining. In our earlier experiments, swapping a banglatok vocabulary into `multilingual-E5` did not beat the unchanged model.
+
+Training a model natively on `bn-bpe-28k` tells a different story. [`iamaber/banglatok-embed-base`](https://huggingface.co/iamaber/banglatok-embed-base) ([source repository](https://github.com/iamaber/banglatok-embed)) is a 107M-parameter (`427 MB`) cross-script retrieval encoder trained from scratch on the pinned `bn-bpe-28k` vocabulary:
+
+- **12x smaller embedding matrix.** Using `bn-bpe-28k` (27,760 tokens) instead of XLM-R's 250k vocabulary cuts embedding parameters from `256M` to `21.3M`, keeping total model size 5.3x smaller than `BAAI/bge-m3` (`567M`, `2.27 GB`).
+- **Pure dense retrieval (nDCG@10).** Scores `0.9946` on human Banglish (vs `0.7060` for `bge-m3`), `0.7735` on `belebele-bn-latn` (2.0x `bge-m3`'s `0.3870`), `0.8391` on native Bengali `indicqa-bn-eval` (vs `0.8362` for `bge-m3`), `0.8330` Bangla-script mean, and `0.6484` on zero-shot `wands-en`.
+- **With script-gated BM25 (`w=0.10`).** Holds `0.9946` on human Banglish while reaching `0.8629` Bangla-script mean (`+0.0139` over `bge-m3`'s `0.8490`) and `0.6985` zero-shot `wands-en` (`+0.0223` over `bge-m3`'s `0.6762`).
+
 ## Limitations
 
 - The training data includes mostly Wikipedia for Bangla, sentences for English, social media comments for Banglish and transcripts for dialect and conversational speech. Expect more tokens per word on legal text, medical text, code and other scripts.
 - The code-mixed bucket of the original corpus is small: 4,709 training records and 156 validation records.
-- Better compression and speed do not by themselves mean better downstream accuracy. In our experiments, swapping a banglatok vocabulary into multilingual-E5 did not beat the unchanged model.
+- Better compression and speed do not by themselves mean better downstream accuracy. In our experiments, hot-swapping a banglatok vocabulary into a frozen `multilingual-E5` encoder did not beat the unchanged model; downstream gains come from training natively on the vocabulary, as in `iamaber/banglatok-embed-base`.
 
 ## License of the model files
 
 The software is MIT-licensed. The vocabularies and cached word lists are
 statistics learned from attributed text. To respect the source terms
-conservatively, all bundled model files are distributed under **CC BY-SA
+conservatively, all bundled `v3` model files are distributed under **CC BY-SA
 4.0**. [MODEL_LICENSE.md](../MODEL_LICENSE.md) lists the attribution for every
 source.
+
+Both `v3` vocabularies (`bn-bpe-58k` and `bn-bpe-28k`) remain frozen under CC
+BY-SA 4.0 to preserve token-ID compatibility for `iamaber/banglatok-embed-base`
+`v1`. See [V4_CLEAN_ROOM_PLAN.md](V4_CLEAN_ROOM_PLAN.md) for the clean-room
+`Apache-2.0` / `MIT` `v4` vocabulary plan targeting `banglatok-embed-base v2`.
