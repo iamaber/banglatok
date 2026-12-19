@@ -846,11 +846,11 @@ func TrainSuperBPEStage2Mode(stage1 Model, weighted []WeightedTokens, vocab, max
 	case Stage2WordOnly:
 		wordOK := make([]bool, len(m.Pieces))
 		for i, p := range m.Pieces {
-			wordOK[i] = PieceIsWordOnly(p.Text)
+			wordOK[i] = PieceIsStrictWordOnly(p.Text)
 		}
 		allow = func(a, b int) bool {
 			for len(wordOK) <= max(a, b) {
-				wordOK = append(wordOK, PieceIsWordOnly(m.Pieces[len(wordOK)].Text))
+				wordOK = append(wordOK, PieceIsStrictWordOnly(m.Pieces[len(wordOK)].Text))
 			}
 			return wordOK[a] && wordOK[b]
 		}

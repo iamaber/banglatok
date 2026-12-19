@@ -1,5 +1,7 @@
 #define PY_SSIZE_T_CLEAN
+#ifndef Py_LIMITED_API
 #define Py_LIMITED_API 0x030A0000
+#endif
 #include <Python.h>
 
 #include <limits.h>
@@ -17,11 +19,16 @@ static bntok_lib_t bntok_dlopen(const char *path) {
     }
     wchar_t *wpath = (wchar_t *)malloc((size_t)wlen * sizeof(wchar_t));
     if (!wpath) {
+        SetLastError(ERROR_OUTOFMEMORY);
         return NULL;
     }
     MultiByteToWideChar(CP_UTF8, 0, path, -1, wpath, wlen);
     HMODULE mod = LoadLibraryW(wpath);
+    DWORD err = mod ? 0 : GetLastError();
     free(wpath);
+    if (!mod) {
+        SetLastError(err);
+    }
     return mod;
 }
 static void *bntok_dlsym(bntok_lib_t lib, const char *sym) {
@@ -31,6 +38,7 @@ static void *bntok_dlsym(bntok_lib_t lib, const char *sym) {
 #include <dlfcn.h>
 typedef void *bntok_lib_t;
 static bntok_lib_t bntok_dlopen(const char *path) {
+    (void)dlerror();
     return dlopen(path, RTLD_LAZY | RTLD_LOCAL);
 }
 static void *bntok_dlsym(bntok_lib_t lib, const char *sym) {
@@ -48,6 +56,7 @@ enum {
 };
 
 #define BNTOK_MAX_PAYLOAD ((size_t)0x7fffffffU)
+#define BNTOK_MAX_IDS (BNTOK_MAX_PAYLOAD / sizeof(uint32_t))
 #define BNTOK_STACK_IDS 1024
 #define BNTOK_STACK_BYTES 4096
 #define BNTOK_STACK_ITEMS 256
@@ -125,6 +134,10 @@ static int ensure_inited(void) {
     return 0;
 }
 
+static Py_ssize_t seq_size(PyObject *seq, int is_list) {
+    return is_list ? PyList_Size(seq) : PyTuple_Size(seq);
+}
+
 static PyObject *seq_borrowed_item(PyObject *seq, Py_ssize_t index, int is_list) {
     return is_list ? PyList_GetItem(seq, index) : PyTuple_GetItem(seq, index);
 }
@@ -143,7 +156,19 @@ static PyObject *fast_init(PyObject *Py_UNUSED(self), PyObject *arg) {
     }
     bntok_lib_t lib = bntok_dlopen(path);
     if (!lib) {
-        PyErr_Format(PyExc_OSError, "failed to load native library: %s", path);
+#ifdef _WIN32
+        DWORD err_code = GetLastError();
+        PyErr_Format(
+            PyExc_OSError, "failed to load native library %s (Windows error %lu)", path,
+            (unsigned long)err_code);
+#else
+        const char *dl_err = dlerror();
+        if (dl_err && dl_err[0] != '\0') {
+            PyErr_Format(PyExc_OSError, "failed to load native library %s: %s", path, dl_err);
+        } else {
+            PyErr_Format(PyExc_OSError, "failed to load native library: %s", path);
+        }
+#endif
         return NULL;
     }
     fn_encode_into enc_into = (fn_encode_into)bntok_dlsym(lib, "bntok_encode_into");
@@ -295,9 +320,26 @@ typedef struct {
     int heap_lengths;
 } packed_utf8_t;
 
-static int pack_text_sequence(
-    PyObject *texts_obj, packed_utf8_t *out, char *stack_data, size_t stack_data_cap,
-    uint32_t *stack_lengths, Py_ssize_t stack_len_cap) {
+typedef struct {
+    PyObject *fast_seq;
+    utf8_slice_t *items;
+    Py_ssize_t count;
+    size_t total_bytes;
+    int heap_items;
+} scanned_utf8_t;
+
+static void free_scanned_utf8(scanned_utf8_t *s) {
+    if (s->heap_items) {
+        free(s->items);
+        s->items = NULL;
+        s->heap_items = 0;
+    }
+    Py_XDECREF(s->fast_seq);
+    s->fast_seq = NULL;
+}
+
+static int scan_text_sequence(
+    PyObject *texts_obj, scanned_utf8_t *out, utf8_slice_t *stack_items, Py_ssize_t stack_cap) {
     memset(out, 0, sizeof(*out));
     if (PyUnicode_Check(texts_obj) || PyBytes_Check(texts_obj) || PyByteArray_Check(texts_obj)) {
         PyErr_SetString(PyExc_TypeError, "texts must be a sequence of strings, not a single string");
@@ -308,55 +350,56 @@ static int pack_text_sequence(
         return -1;
     }
     int is_list = PyList_Check(fast_seq);
-    Py_ssize_t count = is_list ? PyList_Size(fast_seq) : PyTuple_Size(fast_seq);
+    Py_ssize_t count = seq_size(fast_seq, is_list);
+    if (count < 0) {
+        Py_DECREF(fast_seq);
+        return -1;
+    }
     out->count = count;
     if (count == 0) {
         Py_DECREF(fast_seq);
         return 0;
     }
-    if ((size_t)count > BNTOK_MAX_PAYLOAD / 4) {
+    if ((size_t)count > BNTOK_MAX_IDS || (size_t)count > SIZE_MAX / sizeof(utf8_slice_t)) {
         Py_DECREF(fast_seq);
         PyErr_SetString(PyExc_ValueError, "encode input exceeds 2 GiB");
         return -1;
     }
 
-    utf8_slice_t stack_items[BNTOK_STACK_ITEMS];
     utf8_slice_t *items = stack_items;
-    if (count > BNTOK_STACK_ITEMS) {
+    if (count > stack_cap || stack_items == NULL) {
         items = (utf8_slice_t *)malloc((size_t)count * sizeof(utf8_slice_t));
         if (!items) {
             Py_DECREF(fast_seq);
             PyErr_NoMemory();
             return -1;
         }
+        out->heap_items = 1;
     }
+    out->fast_seq = fast_seq;
+    out->items = items;
 
     size_t budget = BNTOK_MAX_PAYLOAD - 4 * (size_t)count;
     size_t total = 0;
     for (Py_ssize_t i = 0; i < count; i++) {
         PyObject *item = seq_borrowed_item(fast_seq, i, is_list);
+        if (!item) {
+            free_scanned_utf8(out);
+            return -1;
+        }
         if (!PyUnicode_Check(item)) {
-            if (items != stack_items) {
-                free(items);
-            }
-            Py_DECREF(fast_seq);
+            free_scanned_utf8(out);
             PyErr_SetString(PyExc_TypeError, "text must be a string");
             return -1;
         }
         Py_ssize_t slen = 0;
         const char *sptr = PyUnicode_AsUTF8AndSize(item, &slen);
         if (!sptr) {
-            if (items != stack_items) {
-                free(items);
-            }
-            Py_DECREF(fast_seq);
+            free_scanned_utf8(out);
             return -1;
         }
         if ((size_t)slen > budget - total) {
-            if (items != stack_items) {
-                free(items);
-            }
-            Py_DECREF(fast_seq);
+            free_scanned_utf8(out);
             PyErr_SetString(PyExc_ValueError, "encode input exceeds 2 GiB");
             return -1;
         }
@@ -364,15 +407,42 @@ static int pack_text_sequence(
         items[i].len = slen;
         total += (size_t)slen;
     }
+    out->total_bytes = total;
+    return 0;
+}
+
+static void copy_scanned_utf8(const scanned_utf8_t *s, char *dst_data, uint32_t *dst_lengths) {
+    size_t pos = 0;
+    for (Py_ssize_t i = 0; i < s->count; i++) {
+        Py_ssize_t slen = s->items[i].len;
+        dst_lengths[i] = (uint32_t)slen;
+        if (slen > 0) {
+            memcpy(dst_data + pos, s->items[i].ptr, (size_t)slen);
+            pos += (size_t)slen;
+        }
+    }
+}
+
+static int pack_text_sequence(
+    PyObject *texts_obj, packed_utf8_t *out, char *stack_data, size_t stack_data_cap,
+    uint32_t *stack_lengths, Py_ssize_t stack_len_cap) {
+    memset(out, 0, sizeof(*out));
+    utf8_slice_t stack_items[BNTOK_STACK_ITEMS];
+    scanned_utf8_t scanned;
+    if (scan_text_sequence(texts_obj, &scanned, stack_items, BNTOK_STACK_ITEMS) < 0) {
+        return -1;
+    }
+    out->count = scanned.count;
+    if (scanned.count == 0) {
+        free_scanned_utf8(&scanned);
+        return 0;
+    }
 
     uint32_t *lengths = stack_lengths;
-    if (count > stack_len_cap || stack_lengths == NULL) {
-        lengths = (uint32_t *)malloc((size_t)count * sizeof(uint32_t));
+    if (scanned.count > stack_len_cap || stack_lengths == NULL) {
+        lengths = (uint32_t *)malloc((size_t)scanned.count * sizeof(uint32_t));
         if (!lengths) {
-            if (items != stack_items) {
-                free(items);
-            }
-            Py_DECREF(fast_seq);
+            free_scanned_utf8(&scanned);
             PyErr_NoMemory();
             return -1;
         }
@@ -380,39 +450,25 @@ static int pack_text_sequence(
     }
 
     char *data = stack_data;
-    if (total > stack_data_cap || stack_data == NULL) {
-        data = total ? (char *)malloc(total) : NULL;
-        if (total && !data) {
+    if (scanned.total_bytes > stack_data_cap || stack_data == NULL) {
+        data = scanned.total_bytes ? (char *)malloc(scanned.total_bytes) : NULL;
+        if (scanned.total_bytes && !data) {
             if (out->heap_lengths) {
                 free(lengths);
+                out->heap_lengths = 0;
             }
-            if (items != stack_items) {
-                free(items);
-            }
-            Py_DECREF(fast_seq);
+            free_scanned_utf8(&scanned);
             PyErr_NoMemory();
             return -1;
         }
         out->heap_data = 1;
     }
 
-    size_t pos = 0;
-    for (Py_ssize_t i = 0; i < count; i++) {
-        Py_ssize_t slen = items[i].len;
-        lengths[i] = (uint32_t)slen;
-        if (slen > 0) {
-            memcpy(data + pos, items[i].ptr, (size_t)slen);
-            pos += (size_t)slen;
-        }
-    }
-
-    if (items != stack_items) {
-        free(items);
-    }
-    Py_DECREF(fast_seq);
+    copy_scanned_utf8(&scanned, data, lengths);
+    free_scanned_utf8(&scanned);
     out->data = data;
     out->lengths = lengths;
-    out->total_bytes = total;
+    out->total_bytes = scanned.total_bytes;
     return 0;
 }
 
@@ -426,18 +482,13 @@ static void free_packed_utf8(packed_utf8_t *p) {
 }
 
 static PyObject *fast_pack_utf8(PyObject *Py_UNUSED(self), PyObject *texts_obj) {
-    if (PyUnicode_Check(texts_obj) || PyBytes_Check(texts_obj) || PyByteArray_Check(texts_obj)) {
-        PyErr_SetString(PyExc_TypeError, "texts must be a sequence of strings, not a single string");
+    utf8_slice_t stack_items[BNTOK_STACK_ITEMS];
+    scanned_utf8_t scanned;
+    if (scan_text_sequence(texts_obj, &scanned, stack_items, BNTOK_STACK_ITEMS) < 0) {
         return NULL;
     }
-    PyObject *fast_seq = PySequence_Fast(texts_obj, "texts must be a sequence of strings");
-    if (!fast_seq) {
-        return NULL;
-    }
-    int is_list = PyList_Check(fast_seq);
-    Py_ssize_t count = is_list ? PyList_Size(fast_seq) : PyTuple_Size(fast_seq);
-    if (count == 0) {
-        Py_DECREF(fast_seq);
+    if (scanned.count == 0) {
+        free_scanned_utf8(&scanned);
         PyObject *empty = PyBytes_FromStringAndSize("", 0);
         if (!empty) {
             return NULL;
@@ -446,82 +497,19 @@ static PyObject *fast_pack_utf8(PyObject *Py_UNUSED(self), PyObject *texts_obj) 
         Py_DECREF(empty);
         return res;
     }
-    if ((size_t)count > BNTOK_MAX_PAYLOAD / 4) {
-        Py_DECREF(fast_seq);
-        PyErr_SetString(PyExc_ValueError, "encode input exceeds 2 GiB");
-        return NULL;
-    }
 
-    utf8_slice_t stack_items[BNTOK_STACK_ITEMS];
-    utf8_slice_t *items = stack_items;
-    if (count > BNTOK_STACK_ITEMS) {
-        items = (utf8_slice_t *)malloc((size_t)count * sizeof(utf8_slice_t));
-        if (!items) {
-            Py_DECREF(fast_seq);
-            return PyErr_NoMemory();
-        }
-    }
-
-    size_t budget = BNTOK_MAX_PAYLOAD - 4 * (size_t)count;
-    size_t total = 0;
-    for (Py_ssize_t i = 0; i < count; i++) {
-        PyObject *item = seq_borrowed_item(fast_seq, i, is_list);
-        if (!PyUnicode_Check(item)) {
-            if (items != stack_items) {
-                free(items);
-            }
-            Py_DECREF(fast_seq);
-            PyErr_SetString(PyExc_TypeError, "text must be a string");
-            return NULL;
-        }
-        Py_ssize_t slen = 0;
-        const char *sptr = PyUnicode_AsUTF8AndSize(item, &slen);
-        if (!sptr) {
-            if (items != stack_items) {
-                free(items);
-            }
-            Py_DECREF(fast_seq);
-            return NULL;
-        }
-        if ((size_t)slen > budget - total) {
-            if (items != stack_items) {
-                free(items);
-            }
-            Py_DECREF(fast_seq);
-            PyErr_SetString(PyExc_ValueError, "encode input exceeds 2 GiB");
-            return NULL;
-        }
-        items[i].ptr = sptr;
-        items[i].len = slen;
-        total += (size_t)slen;
-    }
-
-    PyObject *data_obj = PyBytes_FromStringAndSize(NULL, (Py_ssize_t)total);
-    PyObject *lens_obj = PyBytes_FromStringAndSize(NULL, count * (Py_ssize_t)sizeof(uint32_t));
+    PyObject *data_obj = PyBytes_FromStringAndSize(NULL, (Py_ssize_t)scanned.total_bytes);
+    PyObject *lens_obj =
+        PyBytes_FromStringAndSize(NULL, scanned.count * (Py_ssize_t)sizeof(uint32_t));
     if (!data_obj || !lens_obj) {
         Py_XDECREF(data_obj);
         Py_XDECREF(lens_obj);
-        if (items != stack_items) {
-            free(items);
-        }
-        Py_DECREF(fast_seq);
+        free_scanned_utf8(&scanned);
         return NULL;
     }
-    char *dst = PyBytes_AsString(data_obj);
-    uint32_t *ldst = (uint32_t *)PyBytes_AsString(lens_obj);
-    size_t pos = 0;
-    for (Py_ssize_t i = 0; i < count; i++) {
-        Py_ssize_t slen = items[i].len;
-        ldst[i] = (uint32_t)slen;
-        if (slen > 0) {
-            memcpy(dst + pos, items[i].ptr, (size_t)slen);
-            pos += (size_t)slen;
-        }
-    }
-    if (items != stack_items) {
-        free(items);
-    }
-    Py_DECREF(fast_seq);
+    copy_scanned_utf8(
+        &scanned, PyBytes_AsString(data_obj), (uint32_t *)PyBytes_AsString(lens_obj));
+    free_scanned_utf8(&scanned);
     PyObject *pair = Py_BuildValue("(OO)", data_obj, lens_obj);
     Py_DECREF(data_obj);
     Py_DECREF(lens_obj);
@@ -664,7 +652,9 @@ static int item_to_u32(PyObject *item, uint32_t *out, int *saw_overflow) {
         }
         owned = PyNumber_Index(item);
         if (!owned) {
-            PyErr_SetString(PyExc_TypeError, "token IDs must be integers");
+            if (PyErr_ExceptionMatches(PyExc_TypeError)) {
+                PyErr_SetString(PyExc_TypeError, "token IDs must be integers");
+            }
             return -1;
         }
         num = owned;
@@ -692,17 +682,51 @@ static int item_to_u32(PyObject *item, uint32_t *out, int *saw_overflow) {
     return 0;
 }
 
-static int parse_id_items(PyObject *seq, int is_list, Py_ssize_t count, uint32_t *dst) {
-    int overflow = 0;
-    for (Py_ssize_t i = 0; i < count; i++) {
-        if (item_to_u32(seq_borrowed_item(seq, i, is_list), &dst[i], &overflow) < 0) {
+static int parse_id_seq(
+    PyObject *seq, int is_list, Py_ssize_t expected_len, uint32_t *dst, size_t dst_cap,
+    size_t *pos_io, int *saw_overflow) {
+    size_t pos = *pos_io;
+    for (Py_ssize_t j = 0; j < expected_len; j++) {
+        if (is_list) {
+            Py_ssize_t cur_len = PyList_Size(seq);
+            if (cur_len < 0) {
+                return -1;
+            }
+            if (cur_len != expected_len) {
+                PyErr_SetString(PyExc_RuntimeError, "sequence mutated during decoding");
+                return -1;
+            }
+        }
+        PyObject *borrowed = seq_borrowed_item(seq, j, is_list);
+        if (!borrowed) {
+            return -1;
+        }
+        PyObject *item = Py_NewRef(borrowed);
+        uint32_t val = 0;
+        int rc = item_to_u32(item, &val, saw_overflow);
+        Py_DECREF(item);
+        if (rc < 0) {
+            return -1;
+        }
+        if (!*saw_overflow) {
+            if (pos >= dst_cap) {
+                PyErr_SetString(PyExc_RuntimeError, "sequence mutated during decoding");
+                return -1;
+            }
+            dst[pos++] = val;
+        }
+    }
+    if (is_list) {
+        Py_ssize_t final_len = PyList_Size(seq);
+        if (final_len < 0) {
+            return -1;
+        }
+        if (final_len != expected_len) {
+            PyErr_SetString(PyExc_RuntimeError, "sequence mutated during decoding");
             return -1;
         }
     }
-    if (overflow) {
-        PyErr_SetString(PyExc_ValueError, "invalid or reserved token ID");
-        return -1;
-    }
+    *pos_io = pos;
     return 0;
 }
 
@@ -726,8 +750,12 @@ static PyObject *fast_decode_one(PyObject *Py_UNUSED(self), PyObject *args) {
         return NULL;
     }
     int is_list = PyList_Check(fast_seq);
-    Py_ssize_t count = is_list ? PyList_Size(fast_seq) : PyTuple_Size(fast_seq);
-    if ((size_t)count > BNTOK_MAX_PAYLOAD) {
+    Py_ssize_t count = seq_size(fast_seq, is_list);
+    if (count < 0) {
+        Py_DECREF(fast_seq);
+        return NULL;
+    }
+    if ((size_t)count > BNTOK_MAX_IDS) {
         Py_DECREF(fast_seq);
         PyErr_SetString(PyExc_ValueError, "decode input exceeds 2 GiB");
         return NULL;
@@ -742,7 +770,9 @@ static PyObject *fast_decode_one(PyObject *Py_UNUSED(self), PyObject *args) {
             return PyErr_NoMemory();
         }
     }
-    if (parse_id_items(fast_seq, is_list, count, id_buf) < 0) {
+    size_t pos = 0;
+    int saw_overflow = 0;
+    if (parse_id_seq(fast_seq, is_list, count, id_buf, (size_t)count, &pos, &saw_overflow) < 0) {
         if (id_buf != stack_ids) {
             free(id_buf);
         }
@@ -750,6 +780,20 @@ static PyObject *fast_decode_one(PyObject *Py_UNUSED(self), PyObject *args) {
         return NULL;
     }
     Py_DECREF(fast_seq);
+    if (saw_overflow) {
+        if (id_buf != stack_ids) {
+            free(id_buf);
+        }
+        PyErr_SetString(PyExc_ValueError, "invalid or reserved token ID");
+        return NULL;
+    }
+    if (pos != (size_t)count) {
+        if (id_buf != stack_ids) {
+            free(id_buf);
+        }
+        PyErr_SetString(PyExc_RuntimeError, "sequence mutated during decoding");
+        return NULL;
+    }
 
     uint32_t row_len = (uint32_t)count;
     char stack_out[BNTOK_STACK_BYTES];
@@ -797,27 +841,16 @@ static PyObject *fast_decode_batch(PyObject *Py_UNUSED(self), PyObject *args) {
         Py_RETURN_NOTIMPLEMENTED;
     }
     int is_list = PyList_Check(batch_obj);
-    Py_ssize_t nrows = is_list ? PyList_Size(batch_obj) : PyTuple_Size(batch_obj);
+    Py_ssize_t nrows = seq_size(batch_obj, is_list);
+    if (nrows < 0) {
+        return NULL;
+    }
     if (nrows == 0) {
         return PyList_New(0);
     }
-    if ((size_t)nrows > BNTOK_MAX_PAYLOAD) {
+    if ((size_t)nrows > BNTOK_MAX_IDS) {
         PyErr_SetString(PyExc_ValueError, "decode input exceeds 2 GiB");
         return NULL;
-    }
-
-    size_t total_ids = 0;
-    for (Py_ssize_t i = 0; i < nrows; i++) {
-        PyObject *row = seq_borrowed_item(batch_obj, i, is_list);
-        if (!PyList_Check(row) && !PyTuple_Check(row)) {
-            Py_RETURN_NOTIMPLEMENTED;
-        }
-        Py_ssize_t rlen = PyList_Check(row) ? PyList_Size(row) : PyTuple_Size(row);
-        if ((size_t)rlen > BNTOK_MAX_PAYLOAD - total_ids) {
-            PyErr_SetString(PyExc_ValueError, "decode input exceeds 2 GiB");
-            return NULL;
-        }
-        total_ids += (size_t)rlen;
     }
 
     uint32_t stack_lengths[BNTOK_STACK_ITEMS];
@@ -827,6 +860,40 @@ static PyObject *fast_decode_batch(PyObject *Py_UNUSED(self), PyObject *args) {
         if (!lengths) {
             return PyErr_NoMemory();
         }
+    }
+
+    size_t total_ids = 0;
+    for (Py_ssize_t i = 0; i < nrows; i++) {
+        PyObject *row = seq_borrowed_item(batch_obj, i, is_list);
+        if (!row) {
+            if (lengths != stack_lengths) {
+                free(lengths);
+            }
+            return NULL;
+        }
+        int row_is_list = PyList_Check(row);
+        if (!row_is_list && !PyTuple_Check(row)) {
+            if (lengths != stack_lengths) {
+                free(lengths);
+            }
+            Py_RETURN_NOTIMPLEMENTED;
+        }
+        Py_ssize_t rlen = seq_size(row, row_is_list);
+        if (rlen < 0) {
+            if (lengths != stack_lengths) {
+                free(lengths);
+            }
+            return NULL;
+        }
+        if ((size_t)rlen > BNTOK_MAX_IDS - total_ids) {
+            if (lengths != stack_lengths) {
+                free(lengths);
+            }
+            PyErr_SetString(PyExc_ValueError, "decode input exceeds 2 GiB");
+            return NULL;
+        }
+        lengths[i] = (uint32_t)rlen;
+        total_ids += (size_t)rlen;
     }
 
     uint32_t stack_flat[BNTOK_STACK_IDS];
@@ -844,35 +911,62 @@ static PyObject *fast_decode_batch(PyObject *Py_UNUSED(self), PyObject *args) {
     size_t pos = 0;
     int saw_overflow = 0;
     for (Py_ssize_t i = 0; i < nrows; i++) {
-        PyObject *row = seq_borrowed_item(batch_obj, i, is_list);
+        if (is_list) {
+            Py_ssize_t cur_nrows = PyList_Size(batch_obj);
+            if (cur_nrows < 0) {
+                goto parse_fail;
+            }
+            if (cur_nrows != nrows) {
+                PyErr_SetString(PyExc_RuntimeError, "batch mutated during decoding");
+                goto parse_fail;
+            }
+        }
+        PyObject *borrowed_row = seq_borrowed_item(batch_obj, i, is_list);
+        if (!borrowed_row) {
+            goto parse_fail;
+        }
+        PyObject *row = Py_NewRef(borrowed_row);
         int row_is_list = PyList_Check(row);
-        Py_ssize_t rlen = row_is_list ? PyList_Size(row) : PyTuple_Size(row);
-        lengths[i] = (uint32_t)rlen;
-        for (Py_ssize_t j = 0; j < rlen; j++) {
-            uint32_t val = 0;
-            if (item_to_u32(seq_borrowed_item(row, j, row_is_list), &val, &saw_overflow) < 0) {
-                if (flat != stack_flat) {
-                    free(flat);
-                }
-                if (lengths != stack_lengths) {
-                    free(lengths);
-                }
-                return NULL;
-            }
-            if (!saw_overflow) {
-                flat[pos++] = val;
-            }
+        if (!row_is_list && !PyTuple_Check(row)) {
+            Py_DECREF(row);
+            PyErr_SetString(PyExc_RuntimeError, "batch mutated during decoding");
+            goto parse_fail;
+        }
+        Py_ssize_t expected_rlen = (Py_ssize_t)lengths[i];
+        Py_ssize_t cur_rlen = seq_size(row, row_is_list);
+        if (cur_rlen < 0) {
+            Py_DECREF(row);
+            goto parse_fail;
+        }
+        if (cur_rlen != expected_rlen) {
+            Py_DECREF(row);
+            PyErr_SetString(PyExc_RuntimeError, "batch mutated during decoding");
+            goto parse_fail;
+        }
+        int rc = parse_id_seq(
+            row, row_is_list, expected_rlen, flat, total_ids, &pos, &saw_overflow);
+        Py_DECREF(row);
+        if (rc < 0) {
+            goto parse_fail;
+        }
+    }
+    if (is_list) {
+        Py_ssize_t final_nrows = PyList_Size(batch_obj);
+        if (final_nrows < 0) {
+            goto parse_fail;
+        }
+        if (final_nrows != nrows) {
+            PyErr_SetString(PyExc_RuntimeError, "batch mutated during decoding");
+            goto parse_fail;
         }
     }
     if (saw_overflow) {
-        if (flat != stack_flat) {
-            free(flat);
-        }
-        if (lengths != stack_lengths) {
-            free(lengths);
-        }
         PyErr_SetString(PyExc_ValueError, "invalid or reserved token ID");
-        return NULL;
+        goto parse_fail;
+    }
+    if (pos != total_ids) {
+        PyErr_SetString(PyExc_RuntimeError, "batch mutated during decoding");
+        goto parse_fail;
     }
 
     char stack_out[BNTOK_STACK_BYTES];
@@ -948,6 +1042,15 @@ static PyObject *fast_decode_batch(PyObject *Py_UNUSED(self), PyObject *args) {
         free(lengths);
     }
     return out_list;
+
+parse_fail:
+    if (flat != stack_flat) {
+        free(flat);
+    }
+    if (lengths != stack_lengths) {
+        free(lengths);
+    }
+    return NULL;
 }
 
 static PyMethodDef fast_methods[] = {

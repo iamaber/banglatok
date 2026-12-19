@@ -86,6 +86,15 @@ def _check_stage1_merges(pieces: list[str], merges: list[tuple[int, int]]) -> No
             )
 
 
+def _check_leadspace_stage1_merges(pieces: list[str], merges: list[tuple[int, int]]) -> None:
+    for left, right in merges:
+        if " " in (pieces[left] + pieces[right])[1:]:
+            raise ValueError(
+                f"leadspace Stage-1 merge {pieces[left]!r} + {pieces[right]!r} crosses native "
+                "pre-token chunks and has no exact Hugging Face equivalent"
+            )
+
+
 def _is_strict_word_only(text: str, *, left_context: str = "") -> bool:
     if text.startswith(" "):
         text = text[1:]
@@ -230,6 +239,8 @@ def tokenizer_json(
         if pre_tokenizer == "unicode-v1" and stage1_merges > 0:
             _check_stage1_merges(pieces, merges[:stage1_merges])
             trailing_punct = _check_stage2_merges(pieces, merges, stage1_merges)
+        elif pre_tokenizer == "leadspace" and stage1_merges > 0:
+            _check_leadspace_stage1_merges(pieces, merges[:stage1_merges])
         pre_tok = _v3_pre_tokenizer(pre_tokenizer, stage1_merges, trailing_punct)
     else:
         pre_tok = {

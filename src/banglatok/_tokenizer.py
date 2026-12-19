@@ -280,7 +280,7 @@ class Tokenizer:
     ) -> tuple[bytes, "array[int]", int]:
         """Validate a batch and return its UTF-8 payload, row lengths and worker count."""
         self._native.check_open()
-        if isinstance(texts, (str, bytes)):
+        if isinstance(texts, (str, bytes, bytearray)):
             raise TypeError("texts must be a sequence of strings, not a single string")
         threads = _threads(num_threads)
         data, lengths = _utf8(texts)
@@ -728,7 +728,9 @@ class Tokenizer:
                 first_list = [cast(str, texts)]
                 second_list = [text_pair]
             else:
-                if isinstance(texts, (str, bytes)) or isinstance(text_pair, (str, bytes)):
+                if isinstance(texts, (str, bytes, bytearray)) or isinstance(
+                    text_pair, (str, bytes, bytearray)
+                ):
                     raise TypeError("texts and text_pair must be sequences of strings")
                 first_list = texts if type(texts) is list else list(texts)
                 second_list = text_pair if type(text_pair) is list else list(text_pair)
@@ -784,6 +786,7 @@ class Tokenizer:
         return tokens
 
     def _token_ids(self) -> dict[str, int]:
+        self._native.check_open()
         ids = self._ids
         if ids is None:
             tokens = self._vocabulary()

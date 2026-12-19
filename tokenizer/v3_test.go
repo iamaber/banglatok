@@ -174,6 +174,95 @@ func TestV3LeadSpaceUnicodeAndSuperBPE(t *testing.T) {
 	}
 }
 
+func TestStage2WordOnlyContract(t *testing.T) {
+	// Build a valid v3 Stage-1 model containing valid words plus pieces that
+	// Stage2WordOnly must reject: standalone joiners, Latin+joiner, trailing
+	// spaces, and double spaces.
+	baseRunes := []string{" ", "a", "b", "ক", "খ", "\u200c", "\u200d"}
+	pieces := make([]Piece, 0, 20)
+	idx := map[string]int{}
+	for _, r := range baseRunes {
+		idx[r] = len(pieces)
+		pieces = append(pieces, Piece{Text: r})
+	}
+	var merges []Merge
+	addMerge := func(a, b string) int {
+		res := a + b
+		id := len(pieces)
+		idx[res] = id
+		pieces = append(pieces, Piece{Text: res})
+		merges = append(merges, Merge{Left: idx[a], Right: idx[b], Result: id})
+		return id
+	}
+	idSpaceA := addMerge(" ", "a")
+	idSpaceB := addMerge(" ", "b")
+	idSpaceKa := addMerge(" ", "ক")
+	idKaZWJ := addMerge("ক", "\u200d")
+	idBengaliJoined := addMerge("ক\u200d", "খ")
+	idLatinJoiner := addMerge("a", "\u200d")
+	idTrailingSpace := addMerge("a", " ")
+	idDoubleSpace := addMerge(" ", " ")
+	idDoubleSpaceWord := addMerge("  ", "a")
+	idSpaceJoiner := addMerge(" ", "\u200c")
+	_ = idKaZWJ
+
+	stage1 := Model{
+		Version:       3,
+		Algorithm:     "bpe",
+		Normalization: Normalization,
+		PreTokenizer:  PreTokenizerUnicodeV1,
+		Pieces:        pieces,
+		Merges:        merges,
+	}
+	if _, err := New(stage1); err != nil {
+		t.Fatalf("New(stage1): %v", err)
+	}
+
+	seqs := []WeightedTokens{
+		// Huge weights on disallowed pairs to prove Stage2WordOnly rejects them.
+		{IDs: []int{idSpaceA, idx["\u200d"]}, Weight: 1000},     // standalone ZWJ
+		{IDs: []int{idx["\u200c"], idSpaceA}, Weight: 1000},     // standalone ZWNJ
+		{IDs: []int{idSpaceJoiner, idSpaceA}, Weight: 1000},     // space + standalone joiner
+		{IDs: []int{idLatinJoiner, idSpaceB}, Weight: 1000},     // Latin + joiner
+		{IDs: []int{idTrailingSpace, idSpaceB}, Weight: 1000},   // trailing space
+		{IDs: []int{idDoubleSpace, idSpaceA}, Weight: 1000},     // double space
+		{IDs: []int{idDoubleSpaceWord, idSpaceB}, Weight: 1000}, // leading double space + word
+		// Valid word pairs with lower weight must be the only ones merged.
+		{IDs: []int{idSpaceA, idSpaceB}, Weight: 10},
+		{IDs: []int{idSpaceKa, idBengaliJoined}, Weight: 8},
+	}
+
+	// Exactly 2 valid pairs exist; requesting 2 must pick only the valid pairs
+	// despite the 1000x higher weights on every disallowed pair.
+	targetVocab := PieceOffset + len(stage1.Pieces) + 2
+	m, err := TrainSuperBPEStage2(stage1, seqs, targetVocab, 24, true, nil)
+	if err != nil {
+		t.Fatalf("TrainSuperBPEStage2(wordOnly=true): %v", err)
+	}
+	s2 := m.Merges[m.Stage1Merges:]
+	if len(s2) != 2 {
+		t.Fatalf("expected exactly 2 valid Stage-2 merges, got %d: %+v", len(s2), s2)
+	}
+	gotTexts := map[string]bool{}
+	for _, mg := range s2 {
+		lt, rt := m.Pieces[mg.Left].Text, m.Pieces[mg.Right].Text
+		if !PieceIsStrictWordOnly(lt) || !PieceIsStrictWordOnly(rt) || !PieceIsStrictWordOnly(lt+rt) {
+			t.Fatalf("illegal Stage2WordOnly merge: %q + %q", lt, rt)
+		}
+		gotTexts[m.Pieces[mg.Result].Text] = true
+	}
+	if !gotTexts[" a b"] || !gotTexts[" কক\u200dখ"] {
+		t.Fatalf("missing expected valid Stage-2 merges, got %v", gotTexts)
+	}
+	if _, err := New(m); err != nil {
+		t.Fatalf("New(stage2): %v", err)
+	}
+	// Requesting one more merge must fail rather than accepting any disallowed pair.
+	if _, err := TrainSuperBPEStage2(stage1, seqs, targetVocab+1, 24, true, nil); err == nil {
+		t.Fatal("expected insufficient merge candidates error when only disallowed pairs remain")
+	}
+}
+
 func TestStage2WordPunctContract(t *testing.T) {
 	allowed := [][2]string{
 		{" ami", " ban"},

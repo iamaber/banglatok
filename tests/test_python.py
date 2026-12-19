@@ -711,17 +711,178 @@ class TokenizerTests(unittest.TestCase):
         self.assertTrue(tok.closed)
 
     def test_closed_validation_precedence(self) -> None:
+        from array import array
+
         tok = Tokenizer(self.path)
+        # Warm both _tokens and _ids caches before closing.
+        self.assertIn("আমি", tok.get_vocab())
+        self.assertIsNotNone(tok.token_to_id("আমি"))
+        self.assertEqual(tok.id_to_token(0), "<pad>")
         tok.close()
         self.assertEqual(tok.vocab_size, 262)
         for action in (
             lambda: tok.encode(cast(Any, None)),
             lambda: tok.encode_batch("not a batch"),
             lambda: tok.decode([True]),
+            lambda: tok.token_to_id("আমি"),
+            lambda: tok.get_vocab(),
+            lambda: tok.id_to_token(0),
+            lambda: tok.tokenize("আমি"),
+            lambda: tok._native.encode_rows(b"", array("I"), 1, lambda _v, _p, _r: None),
+            lambda: tok._native.encode_pair_rows(
+                b"", array("I"), b"", array("I"), 1, lambda _v, _p, _a, _b: None
+            ),
             lambda: tok.__enter__(),
         ):
             with self.assertRaisesRegex(RuntimeError, "tokenizer is closed"):
                 action()
+        lib = _native.library()
+        self.assertIsNotNone(lib.bntok_encode_into.argtypes)
+        self.assertIsNotNone(lib.bntok_encode_one.argtypes)
+
+    def test_bytearray_validation_consistency(self) -> None:
+        saved_fast = _native._FAST
+        try:
+            with Tokenizer(self.path) as tok:
+                for fast in (saved_fast, None):
+                    _native._FAST = fast
+                    for action in (
+                        lambda: tok.encode_batch(cast(Any, bytearray(b""))),
+                        lambda: tok.count_tokens_batch(cast(Any, bytearray(b""))),
+                        lambda: tok(cast(Any, bytearray(b""))),
+                        lambda: tok(cast(Any, bytearray(b"")), cast(Any, bytearray(b""))),
+                        lambda: tok(["a"], cast(Any, bytearray(b""))),
+                        lambda: tok(cast(Any, bytearray(b"")), ["a"]),
+                    ):
+                        with self.assertRaises(TypeError):
+                            action()
+        finally:
+            _native._FAST = saved_fast
+
+    def test_fast_decode_reentrant_index_mutation_does_not_crash(self) -> None:
+        self.assertIsNotNone(_native._FAST, "expected banglatok._fast extension to load")
+        script = f"""
+import banglatok
+from banglatok import Tokenizer
+
+class GoodIdx:
+    def __init__(self, value):
+        self.value = value
+    def __index__(self):
+        return self.value
+
+class MutateOnIndex:
+    def __init__(self, fn, value=36):
+        self.fn = fn
+        self.value = value
+    def __index__(self):
+        self.fn()
+        return self.value
+
+with Tokenizer({str(self.path)!r}) as tok:
+    assert tok.decode([GoodIdx(260)]) == "আমি"
+    assert tok.decode_batch([[GoodIdx(260)], [GoodIdx(261)]]) == ["আমি", "hello"]
+
+    # Case 1: clearing ids during decode()
+    ids = []
+    ids.extend([MutateOnIndex(ids.clear), 36])
+    try:
+        tok.decode(ids)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("expected RuntimeError when ids is cleared")
+
+    # Case 1b: clearing ids on final element
+    ids_one = []
+    ids_one.append(MutateOnIndex(ids_one.clear))
+    try:
+        tok.decode(ids_one)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("expected RuntimeError when single-element ids is cleared")
+
+    # Case 2: extending row2 during decode_batch()
+    row2 = [36]
+    batch_extend = [[MutateOnIndex(lambda: row2.extend([36] * 4096))], row2]
+    try:
+        tok.decode_batch(batch_extend)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("expected RuntimeError when row2 is extended")
+
+    # Case 2b: tuple outer batch with mutable row2 extended
+    row2_t = [36]
+    tuple_batch = ([MutateOnIndex(lambda: row2_t.extend([36] * 4096))], row2_t)
+    try:
+        tok.decode_batch(tuple_batch)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("expected RuntimeError when tuple batch row2 is extended")
+
+    # Case 3: popping batch[1] during decode_batch()
+    batch_pop = []
+    batch_pop.extend([[MutateOnIndex(batch_pop.pop)], [36]])
+    try:
+        tok.decode_batch(batch_pop)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("expected RuntimeError when batch[1] is popped")
+
+    # Case 4: replacing batch[1] with 12345 during decode_batch()
+    batch_replace = []
+    def _replace():
+        batch_replace[1] = 12345
+    batch_replace.extend([[MutateOnIndex(_replace)], [36]])
+    try:
+        tok.decode_batch(batch_replace)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("expected RuntimeError when batch[1] is replaced with int")
+
+print("OK")
+"""
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(
+            result.returncode,
+            0,
+            f"subprocess crashed or failed (rc={result.returncode}):\n"
+            f"stdout={result.stdout}\nstderr={result.stderr}",
+        )
+        self.assertEqual(result.stdout.strip(), "OK")
+
+    def test_fast_init_error_includes_os_detail(self) -> None:
+        self.assertIsNotNone(_native._FAST, "expected banglatok._fast extension to load")
+        script = (
+            "from banglatok import _fast\n"
+            "missing = '/nonexistent/banglatok_missing_native_lib.so'\n"
+            "try:\n"
+            "    _fast.init(missing)\n"
+            "except OSError as exc:\n"
+            "    msg = str(exc)\n"
+            "    assert missing in msg, msg\n"
+            "    assert len(msg) > len('failed to load native library: ' + missing), msg\n"
+            "    print('OK')\n"
+            "else:\n"
+            "    raise AssertionError('expected OSError')\n"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(result.stdout.strip(), "OK")
 
     def test_count_and_decode_batch(self) -> None:
         with Tokenizer.from_pretrained("bn-bpe-28k") as tok:

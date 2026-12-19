@@ -259,6 +259,33 @@ class Version3NativeTests(unittest.TestCase):
     def test_save_huggingface_rejects_stage1_merge_across_space(self) -> None:
         self._assert_hf_refused(_make_v3_model(" at", [(" ", "a"), ("t", " a")], [("a", "t")]))
 
+    def test_save_huggingface_rejects_leadspace_stage2_cross_space_stage1(self) -> None:
+        for bad_stage1 in (
+            [(" ", "a"), ("t", " a")],
+            [(" ", "a"), ("a", " ")],
+            [(" ", "a"), (" ", " ")],
+        ):
+            with self.subTest(bad_stage1=bad_stage1):
+                model = _make_v3_model(" at", bad_stage1, [("a", "t")])
+                model["pre_tokenizer"] = "leadspace"
+                self.model_path.write_text(json.dumps(model), encoding="utf-8")
+                with (
+                    Tokenizer(self.model_path) as tok,
+                    self.assertRaisesRegex(ValueError, "leadspace.*Hugging Face"),
+                ):
+                    tok.save_huggingface(Path(self._tmp.name) / "hf_leadspace_bad")
+
+    def test_save_huggingface_leadspace_stage2_valid_matches_native(self) -> None:
+        model = _make_v3_superbpe_model()
+        model["pre_tokenizer"] = "leadspace"
+        self.model_path.write_text(json.dumps(model), encoding="utf-8")
+        with Tokenizer(self.model_path) as tok:
+            self.assertIn(" ami ban", tok.tokenize("ami ban!"))
+            self._assert_hf_parity(
+                tok,
+                ["ami ban!", "ami bangla!", "🚀 ami ban।", "  ami\tban\n", ""],
+            )
+
     def test_save_huggingface_rejects_stage1_word_punct_merge(self) -> None:
         stage1 = [(" ", "a"), (" a", "m"), (" am", "i"), (" ", "b"), (" b", "a"), (" ba", "n")]
         self._assert_hf_refused(

@@ -21,6 +21,7 @@ import "C"
 
 import (
 	"errors"
+	"math"
 	"unsafe"
 
 	"github.com/iamaber/banglatok/internal/native"
@@ -92,6 +93,29 @@ func bntok_encode_one(handle C.ulonglong, data *C.char, length C.int, out *C.uin
 	return C.longlong(n)
 }
 
+func clampLayoutDim(v C.longlong) int {
+	if v > math.MaxInt {
+		return math.MaxInt
+	}
+	if v < math.MinInt {
+		return math.MinInt
+	}
+	return int(v)
+}
+
+func makeLayout(maxLength C.longlong, special C.int, width C.longlong) native.Layout {
+	layout := native.Layout{
+		MaxLength: clampLayoutDim(maxLength),
+		Special:   special&1 != 0,
+		LeftPad:   special&2 != 0,
+		Width:     clampLayoutDim(width),
+	}
+	if width > 0 && maxLength > width && layout.MaxLength <= layout.Width {
+		layout.Width = layout.MaxLength - 1
+	}
+	return layout
+}
+
 // bntok_encode_batch encodes count consecutive texts of data, given as byte
 // lengths, with up to threads workers (every CPU when threads <= 0), and
 // shapes the rows as native.Layout describes. It overwrites lengths with each
@@ -110,12 +134,7 @@ func bntok_encode_batch(handle C.ulonglong, data *C.char, length C.int, lengths 
 	*allocated = nil
 	text := unsafe.String((*byte)(unsafe.Pointer(data)), int(length))
 	rows := unsafe.Slice((*uint32)(unsafe.Pointer(lengths)), int(count))
-	layout := native.Layout{
-		MaxLength: int(maxLength),
-		Special:   special&1 != 0,
-		LeftPad:   special&2 != 0,
-		Width:     int(width),
-	}
+	layout := makeLayout(maxLength, special, width)
 	batch, err := registry.EncodeBatch(uint64(handle), text, rows, int(threads), layout)
 	switch {
 	case errors.Is(err, native.ErrBatchLengths):
@@ -160,12 +179,7 @@ func bntok_encode_pair_batch(
 	textB := unsafe.String((*byte)(unsafe.Pointer(dataB)), int(lengthB))
 	rowsA := unsafe.Slice((*uint32)(unsafe.Pointer(lengthsA)), int(count))
 	rowsB := unsafe.Slice((*uint32)(unsafe.Pointer(lengthsB)), int(count))
-	layout := native.Layout{
-		MaxLength: int(maxLength),
-		Special:   special&1 != 0,
-		LeftPad:   special&2 != 0,
-		Width:     int(width),
-	}
+	layout := makeLayout(maxLength, special, width)
 	batch, err := registry.EncodePairBatch(uint64(handle), textA, rowsA, textB, rowsB, int(threads), layout)
 	switch {
 	case errors.Is(err, native.ErrBatchLengths):
@@ -203,6 +217,9 @@ func bntok_offsets_batch(
 		(rowLengths == nil && count != 0) ||
 		(out == nil && totalIDs != 0) {
 		return encodeInvalid
+	}
+	if int64(totalIDs) > math.MaxInt32/2 || int64(totalIDs) > math.MaxInt/2 {
+		return encodeTooLarge
 	}
 	flat := unsafe.Slice((*uint32)(unsafe.Pointer(ids)), int(totalIDs))
 	rows := unsafe.Slice((*uint32)(unsafe.Pointer(rowLengths)), int(count))
