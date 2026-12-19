@@ -137,8 +137,13 @@ class DistributionTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("version", result.stderr)
 
-    @unittest.skipUnless(importlib.util.find_spec("setuptools"), "setuptools is not installed")
     def test_setup_limited_api_guards(self):
+        try:
+            has_bdist_wheel = importlib.util.find_spec("setuptools.command.bdist_wheel") is not None
+        except ModuleNotFoundError:
+            has_bdist_wheel = False
+        if not has_bdist_wheel:
+            self.skipTest("setuptools.command.bdist_wheel is not installed")
         setup_path = Path(__file__).resolve().parents[1] / "setup.py"
         spec = importlib.util.spec_from_file_location("banglatok_setup_check", setup_path)
         self.assertIsNotNone(spec)
