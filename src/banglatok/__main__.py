@@ -4,7 +4,36 @@ import json
 import sys
 from collections.abc import Iterator, Sequence
 
-from . import DEFAULT_MODEL, Tokenizer, __version__, available_models
+from . import DEFAULT_MODEL, Tokenizer, available_models
+
+
+class _VersionAction(argparse.Action):
+    def __init__(
+        self,
+        option_strings: Sequence[str],
+        dest: str = argparse.SUPPRESS,
+        default: str = argparse.SUPPRESS,
+        help: str = "show program's version number and exit",
+    ) -> None:
+        super().__init__(
+            option_strings=option_strings,
+            dest=dest,
+            default=default,
+            nargs=0,
+            help=help,
+        )
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: object,
+        option_string: str | None = None,
+    ) -> None:
+        from . import __version__
+
+        print(f"{parser.prog} {__version__}")
+        parser.exit(0)
 
 
 def _stdin_lines_by_read() -> Iterator[list[str]]:
@@ -56,7 +85,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="skip control IDs (<pad>, <unk>, <s>, </s>) when used with --decode",
     )
     parser.add_argument("--list-models", action="store_true", help="list bundled models")
-    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    parser.add_argument("--version", action=_VersionAction)
     args = parser.parse_args(argv)
     if args.skip_special_tokens and not args.decode:
         parser.error("--skip-special-tokens requires --decode")

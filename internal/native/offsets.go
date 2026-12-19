@@ -2,8 +2,6 @@ package native
 
 import (
 	"fmt"
-	"sync"
-	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/iamaber/banglatok/tokenizer"
@@ -337,24 +335,9 @@ func (r *Registry) ComputeOffsets(
 		}
 	}
 
-	if workers <= 1 {
-		for i := range chunks {
-			runChunk(&chunks[i])
-		}
-	} else {
-		var next atomic.Int64
-		var done sync.WaitGroup
-		for range workers {
-			done.Add(1)
-			go func() {
-				defer done.Done()
-				for i := int(next.Add(1) - 1); i < len(chunks); i = int(next.Add(1) - 1) {
-					runChunk(&chunks[i])
-				}
-			}()
-		}
-		done.Wait()
-	}
+	parallelFor(len(chunks), workers, func(i int) {
+		runChunk(&chunks[i])
+	})
 	for i := range chunks {
 		if chunks[i].err != nil {
 			return chunks[i].err

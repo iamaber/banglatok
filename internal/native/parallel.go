@@ -31,7 +31,8 @@ func Threads(n int) int {
 
 func encodeChunks(model *tokenizer.Tokenizer, texts []string, counts []int, threads, limit int) ([]chunk, int) {
 	chunks, workers := split(texts, threads)
-	parallel(chunks, workers, func(c *chunk) {
+	parallelFor(len(chunks), workers, func(idx int) {
+		c := &chunks[idx]
 		c.buffer = scratch.Get().(*[]int)
 		ids := (*c.buffer)[:0]
 		for i := c.first; i < c.last; i++ {
@@ -44,14 +45,20 @@ func encodeChunks(model *tokenizer.Tokenizer, texts []string, counts []int, thre
 	return chunks, workers
 }
 
-// parallel runs task on every chunk with up to workers goroutines; a single
-// worker runs on the calling goroutine.
-func parallel(chunks []chunk, workers int, task func(*chunk)) {
-	if workers <= 1 {
-		for i := range chunks {
-			task(&chunks[i])
+// parallelFor runs task(i) for every i in [0, n) with up to workers goroutines;
+// a single worker (or n <= 1) runs on the calling goroutine.
+func parallelFor(n, workers int, task func(int)) {
+	if n <= 0 {
+		return
+	}
+	if workers <= 1 || n == 1 {
+		for i := range n {
+			task(i)
 		}
 		return
+	}
+	if workers > n {
+		workers = n
 	}
 	var next atomic.Int64
 	var done sync.WaitGroup
@@ -59,8 +66,8 @@ func parallel(chunks []chunk, workers int, task func(*chunk)) {
 		done.Add(1)
 		go func() {
 			defer done.Done()
-			for i := int(next.Add(1) - 1); i < len(chunks); i = int(next.Add(1) - 1) {
-				task(&chunks[i])
+			for i := int(next.Add(1) - 1); i < n; i = int(next.Add(1) - 1) {
+				task(i)
 			}
 		}()
 	}

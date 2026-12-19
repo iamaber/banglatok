@@ -2,6 +2,7 @@ import os
 import shutil
 import subprocess
 import sys
+import sysconfig
 from pathlib import Path
 
 from setuptools import Extension, setup
@@ -9,6 +10,28 @@ from setuptools.command.bdist_wheel import bdist_wheel
 from setuptools.command.build_ext import build_ext
 
 ROOT = Path(__file__).parent.resolve()
+
+
+def _use_limited_api() -> bool:
+    return (
+        sys.implementation.name == "cpython"
+        and sys.version_info >= (3, 10)
+        and not bool(sysconfig.get_config_var("Py_GIL_DISABLED"))
+    )
+
+
+def _ext_modules() -> list[Extension]:
+    modules = [Extension("banglatok._go", sources=[])]
+    if _use_limited_api():
+        modules.append(
+            Extension(
+                "banglatok._fast",
+                sources=["src/banglatok/_fast.c"],
+                define_macros=[("Py_LIMITED_API", "0x030A0000")],
+                py_limited_api=True,
+            )
+        )
+    return modules
 
 
 class GoBuildExt(build_ext):
@@ -52,18 +75,12 @@ class GoBuildExt(build_ext):
 class PlatformWheel(bdist_wheel):
     def get_tag(self) -> tuple[str, str, str]:
         _, _, platform = super().get_tag()
-        return "cp310", "abi3", platform
+        if _use_limited_api():
+            return "cp310", "abi3", platform
+        return "py3", "none", platform
 
 
 setup(
-    ext_modules=[
-        Extension("banglatok._go", sources=[]),
-        Extension(
-            "banglatok._fast",
-            sources=["src/banglatok/_fast.c"],
-            define_macros=[("Py_LIMITED_API", "0x030A0000")],
-            py_limited_api=True,
-        ),
-    ],
+    ext_modules=_ext_modules(),
     cmdclass={"build_ext": GoBuildExt, "bdist_wheel": PlatformWheel},
 )

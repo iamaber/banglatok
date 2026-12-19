@@ -137,3 +137,33 @@ func TestFuseCollisionAndCaseVariantKeys(t *testing.T) {
 		t.Fatalf("fused model reloaded wrong pieces: %v", pieces)
 	}
 }
+
+func TestFuseRejectsNonV1BaseBeforeScanningCorpus(t *testing.T) {
+	dir := t.TempDir()
+	v3Base := filepath.Join(dir, "v3-base.json")
+	model := tokenizer.Model{
+		Version:       3,
+		Algorithm:     "bpe",
+		Normalization: tokenizer.Normalization,
+		PreTokenizer:  tokenizer.PreTokenizerUnicodeV1,
+		Pieces:        []tokenizer.Piece{{Text: " "}, {Text: "a"}, {Text: " a"}},
+		Merges:        []tokenizer.Merge{{Left: 0, Right: 1, Result: 2}},
+	}
+	if err := model.Save(v3Base); err != nil {
+		t.Fatal(err)
+	}
+	// Point -training at a nonexistent file to prove fuse rejects Version != 1
+	// up front before touching or scanning the training corpus.
+	missingCorpus := filepath.Join(dir, "does-not-exist.jsonl")
+	outPath := filepath.Join(dir, "fused.json")
+	err := run([]string{"fuse", "-base", v3Base, "-training", missingCorpus, "-budget", "300", "-out", outPath})
+	if err == nil {
+		t.Fatal("expected fuse to reject version 3 base model")
+	}
+	if os.IsNotExist(err) {
+		t.Fatalf("fuse scanned corpus instead of rejecting non-v1 base up front: %v", err)
+	}
+	if _, statErr := os.Stat(outPath); !os.IsNotExist(statErr) {
+		t.Fatalf("unexpected output written on failed fuse: %v", statErr)
+	}
+}

@@ -82,7 +82,22 @@ def library() -> ctypes.CDLL:
     lib.bntok_call.restype = ctypes.c_void_p
     lib.bntok_free.argtypes = [ctypes.c_void_p]
     lib.bntok_free.restype = None
+    lib.bntok_encode_into.argtypes = [
+        ctypes.c_ulonglong,
+        ctypes.c_char_p,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.c_int,
+    ]
     lib.bntok_encode_into.restype = ctypes.c_longlong
+    lib.bntok_encode_one.argtypes = [
+        ctypes.c_ulonglong,
+        ctypes.c_char_p,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
     lib.bntok_encode_one.restype = ctypes.c_longlong
     lib.bntok_encode_batch.argtypes = [
         ctypes.c_ulonglong,
@@ -436,6 +451,7 @@ class NativeHandle:
         if allocated.value is None:
             try:
                 if size < 0:
+                    self.check_open()
                     raise _batch_error(size)
                 ptr = ctypes.addressof(out.ids) if size else 0
                 return build(out.view[:size], ptr, lengths)
@@ -499,6 +515,7 @@ class NativeHandle:
         if allocated.value is None:
             try:
                 if size < 0:
+                    self.check_open()
                     raise _batch_error(size)
                 ptr = ctypes.addressof(out.ids) if size else 0
                 return build(out.view[:size], ptr, lengths_a, lengths_b)

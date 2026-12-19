@@ -3,8 +3,6 @@ package native
 import (
 	"errors"
 	"math"
-	"sync"
-	"sync/atomic"
 
 	"github.com/iamaber/banglatok/tokenizer"
 )
@@ -196,7 +194,7 @@ func (b *Batch) Write(out []uint32, rows []uint32) {
 			}
 		}
 	}
-	parallel(b.chunks, b.workers, write)
+	parallelFor(len(b.chunks), b.workers, func(i int) { write(&b.chunks[i]) })
 	b.Release()
 }
 
@@ -443,20 +441,11 @@ func (b *PairBatch) Write(out []uint32, rows []uint32, firstLengths []uint32) {
 	} else {
 		chunkSize := max(b.count/(4*b.workers), 64)
 		numChunks := (b.count + chunkSize - 1) / chunkSize
-		var next atomic.Int64
-		var done sync.WaitGroup
-		for range min(b.workers, numChunks) {
-			done.Add(1)
-			go func() {
-				defer done.Done()
-				for c := int(next.Add(1) - 1); c < numChunks; c = int(next.Add(1) - 1) {
-					first := c * chunkSize
-					last := min(first+chunkSize, b.count)
-					writeRange(first, last)
-				}
-			}()
-		}
-		done.Wait()
+		parallelFor(numChunks, b.workers, func(c int) {
+			first := c * chunkSize
+			last := min(first+chunkSize, b.count)
+			writeRange(first, last)
+		})
 	}
 	b.Release()
 }

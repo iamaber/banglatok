@@ -48,6 +48,10 @@ func (r *Registry) DecodeBatch(handle uint64, ids []uint32, counts []uint32, ski
 	if err != nil {
 		return nil, err
 	}
+	return decodeBatch(model, ids, counts, skipSpecial, threads, math.MaxInt32)
+}
+
+func decodeBatch(model *tokenizer.Tokenizer, ids []uint32, counts []uint32, skipSpecial bool, threads int, maxBytes int64) (*DecodedBatch, error) {
 	if !validateCounts(len(ids), counts) {
 		return nil, ErrBatchLengths
 	}
@@ -59,41 +63,24 @@ func (r *Registry) DecodeBatch(handle uint64, ids []uint32, counts []uint32, ski
 	}
 	chunks, workers := splitDecode(len(ids), counts, Threads(threads), &b.inlineChunk)
 	b.chunks, b.workers = chunks, workers
-	var remaining atomic.Int64
-	remaining.Store(math.MaxInt32)
-	const budgetBlock = 1 << 20
-	parallelDecode(b.chunks, workers, func(c *decodeChunk) {
+	var usedBytes atomic.Int64
+	flushThreshold := min(int64(64<<10), max(1, maxBytes/int64(max(workers*4, 1))))
+	maxBytesPerID := int64(model.MaxDecodedBytesPerID())
+	parallelFor(len(b.chunks), workers, func(chunkIdx int) {
+		c := &b.chunks[chunkIdx]
 		c.buffer = byteScratch.Get().(*[]byte)
 		out := (*c.buffer)[:0]
 		pos := c.idStart
-		var localBudget int64
-		defer func() {
-			if localBudget > 0 {
-				remaining.Add(localBudget)
+		var localPending int64
+		curUsed := usedBytes.Load()
+		flush := func() bool {
+			if localPending == 0 {
+				return curUsed <= maxBytes
 			}
-		}()
-		reserveBudget := func(need int64) bool {
-			if need <= localBudget {
-				localBudget -= need
-				return true
-			}
-			shortfall := need - localBudget
-			for {
-				cur := remaining.Load()
-				if cur < shortfall {
-					return false
-				}
-				take := shortfall
-				if cur >= 16*budgetBlock && take < budgetBlock {
-					take = budgetBlock
-				}
-				if remaining.CompareAndSwap(cur, cur-take) {
-					localBudget += take - need
-					return true
-				}
-			}
+			curUsed = usedBytes.Add(localPending)
+			localPending = 0
+			return curUsed <= maxBytes
 		}
-		maxBytesPerID := int64(model.MaxDecodedBytesPerID())
 		for i := c.first; i < c.last; i++ {
 			n := int(counts[i])
 			if n == 0 {
@@ -101,12 +88,19 @@ func (r *Registry) DecodeBatch(handle uint64, ids []uint32, counts []uint32, ski
 				continue
 			}
 			rowIDs := ids[pos : pos+n]
-			worstCase := int64(n) * maxBytesPerID
-			if worstCase <= math.MaxInt32 && reserveBudget(worstCase) {
+			avail := maxBytes - curUsed - localPending
+			if avail < 0 {
+				c.err = ErrBatchSize
+				c.bytes = out
+				return
+			}
+			fastCap := min(flushThreshold, avail/int64(max(workers, 1)))
+			if maxBytesPerID > 0 && fastCap > 0 && int64(n) <= fastCap/maxBytesPerID {
+				worstCase := int64(n) * maxBytesPerID
 				start := len(out)
 				out = slices.Grow(out, min(int(worstCase), max(n*12, 64)))
 				var rowErr error
-				out, rowErr = model.AppendDecodeLimit(out, rowIDs, skipSpecial, math.MaxInt32)
+				out, rowErr = model.AppendDecodeLimit(out, rowIDs, skipSpecial, int(min(avail, math.MaxInt32)))
 				if rowErr != nil {
 					if errors.Is(rowErr, tokenizer.ErrDecodeSize) {
 						rowErr = ErrBatchSize
@@ -116,17 +110,31 @@ func (r *Registry) DecodeBatch(handle uint64, ids []uint32, counts []uint32, ski
 					return
 				}
 				actual := int64(len(out) - start)
-				localBudget += worstCase - actual
-				if localBudget > 2*budgetBlock {
-					excess := localBudget - budgetBlock
-					remaining.Add(excess)
-					localBudget = budgetBlock
+				localPending += actual
+				if localPending >= flushThreshold {
+					if !flush() {
+						c.err = ErrBatchSize
+						c.bytes = out
+						return
+					}
 				}
 				b.lengths[i] = int(actual)
 				pos += n
 				continue
 			}
-			rowBytes, err := model.DecodedLen(rowIDs, skipSpecial, math.MaxInt32)
+			if !flush() {
+				c.err = ErrBatchSize
+				c.bytes = out
+				return
+			}
+			curUsed = usedBytes.Load()
+			if curUsed > maxBytes {
+				c.err = ErrBatchSize
+				c.bytes = out
+				return
+			}
+			limit := int(min(maxBytes-curUsed, math.MaxInt32))
+			rowBytes, err := model.DecodedLen(rowIDs, skipSpecial, limit)
 			if err != nil {
 				if errors.Is(err, tokenizer.ErrDecodeSize) {
 					err = ErrBatchSize
@@ -135,7 +143,8 @@ func (r *Registry) DecodeBatch(handle uint64, ids []uint32, counts []uint32, ski
 				c.bytes = out
 				return
 			}
-			if !reserveBudget(int64(rowBytes)) {
+			curUsed = usedBytes.Add(int64(rowBytes))
+			if curUsed > maxBytes {
 				c.err = ErrBatchSize
 				c.bytes = out
 				return
@@ -151,6 +160,9 @@ func (r *Registry) DecodeBatch(handle uint64, ids []uint32, counts []uint32, ski
 			b.lengths[i] = len(out) - start
 			pos += n
 		}
+		if !flush() {
+			c.err = ErrBatchSize
+		}
 		c.bytes = out
 	})
 	for i := range b.chunks {
@@ -160,11 +172,15 @@ func (r *Registry) DecodeBatch(handle uint64, ids []uint32, counts []uint32, ski
 			return nil, err
 		}
 	}
-	total := 0
+	var total int64
 	for _, n := range b.lengths {
-		total += n
+		total += int64(n)
 	}
-	b.size = total
+	if total > maxBytes {
+		b.Release()
+		return nil, ErrBatchSize
+	}
+	b.size = int(total)
 	return b, nil
 }
 
@@ -185,24 +201,9 @@ func (b *DecodedBatch) Write(out []byte, lengths []uint32) {
 		starts[i] = offset
 		offset += len(b.chunks[i].bytes)
 	}
-	if b.workers <= 1 {
-		for i := range b.chunks {
-			copy(out[starts[i]:], b.chunks[i].bytes)
-		}
-	} else {
-		var next atomic.Int64
-		var done sync.WaitGroup
-		for range b.workers {
-			done.Add(1)
-			go func() {
-				defer done.Done()
-				for i := int(next.Add(1) - 1); i < len(b.chunks); i = int(next.Add(1) - 1) {
-					copy(out[starts[i]:], b.chunks[i].bytes)
-				}
-			}()
-		}
-		done.Wait()
-	}
+	parallelFor(len(b.chunks), b.workers, func(i int) {
+		copy(out[starts[i]:], b.chunks[i].bytes)
+	})
 	b.Release()
 }
 
@@ -248,27 +249,6 @@ func splitDecode(total int, counts []uint32, threads int, inline *[1]decodeChunk
 		chunks = append(chunks, decodeChunk{first: first, last: len(counts), idStart: chunkStart})
 	}
 	return chunks, min(workers, len(chunks))
-}
-
-func parallelDecode(chunks []decodeChunk, workers int, task func(*decodeChunk)) {
-	if workers <= 1 {
-		for i := range chunks {
-			task(&chunks[i])
-		}
-		return
-	}
-	var next atomic.Int64
-	var done sync.WaitGroup
-	for range workers {
-		done.Add(1)
-		go func() {
-			defer done.Done()
-			for i := int(next.Add(1) - 1); i < len(chunks); i = int(next.Add(1) - 1) {
-				task(&chunks[i])
-			}
-		}()
-	}
-	done.Wait()
 }
 
 func ClassifyDecodeError(err error) (invalidID, invalidUTF8 bool) {

@@ -37,17 +37,12 @@ func fuse(f *flag.FlagSet, args []string) error {
 	if err != nil {
 		return err
 	}
-	baseHash := fmt.Sprintf("%x", sha256.Sum256(raw))
-	trainHash, err := corpus.FileHash(*trainingPath)
-	if err != nil {
-		return err
-	}
 	var base tokenizer.Model
 	if err := json.Unmarshal(raw, &base); err != nil {
 		return err
 	}
-	if base.Algorithm != "bpe" || len(base.SpaceFusion) > 0 {
-		return fmt.Errorf("base must be an unfused BPE model")
+	if base.Version != 1 || base.Algorithm != "bpe" || len(base.SpaceFusion) > 0 {
+		return fmt.Errorf("base must be an unfused version 1 BPE model")
 	}
 	tok, err := tokenizer.New(base)
 	if err != nil {
@@ -56,6 +51,11 @@ func fuse(f *flag.FlagSet, args []string) error {
 	baseVocab := tok.VocabSize()
 	if *budget <= baseVocab {
 		return fmt.Errorf("budget (%d) must exceed the base vocabulary (%d)", *budget, baseVocab)
+	}
+	baseHash := fmt.Sprintf("%x", sha256.Sum256(raw))
+	trainHash, err := corpus.FileHash(*trainingPath)
+	if err != nil {
+		return err
 	}
 	const spaceID = tokenizer.ByteOffset + 32
 	starts := map[int]int{}

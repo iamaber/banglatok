@@ -16,12 +16,14 @@ NOTICES = {
     "third_party/licenses/X-TEXT-PATENTS",
 }
 LICENSE_EXPRESSION = "MIT AND BSD-3-Clause AND CC-BY-SA-4.0"
-PACKAGE_DATA = {
+WHEEL_PACKAGE_DATA = {
     "data/demo-unigram.json",
-    "pretrained/bn-bpe-58k.json",
-    "pretrained/bn-bpe-28k.json",
     "pretrained/bn-bpe-58k.bntok",
     "pretrained/bn-bpe-28k.bntok",
+}
+SDIST_PACKAGE_DATA = WHEEL_PACKAGE_DATA | {
+    "pretrained/bn-bpe-58k.json",
+    "pretrained/bn-bpe-28k.json",
 }
 
 
@@ -63,7 +65,7 @@ def check(directory: Path, version: str) -> None:
             "internal/native/native.go",
             f"src/{NAME}/_fast.c",
             f"src/{NAME}/_fast.pyi",
-            *(f"src/{NAME}/{name}" for name in PACKAGE_DATA),
+            *(f"src/{NAME}/{name}" for name in SDIST_PACKAGE_DATA),
             *NOTICES,
         }
         if not required <= paths:
@@ -93,12 +95,17 @@ def check(directory: Path, version: str) -> None:
             }
             if len(fast_ext) != 1:
                 raise ValueError("wheel must contain exactly one _fast extension")
-            required = {f"{NAME}/{name}" for name in PACKAGE_DATA} | {f"{NAME}/py.typed"}
+            required = {f"{NAME}/{name}" for name in WHEEL_PACKAGE_DATA} | {f"{NAME}/py.typed"}
             required.update(f"{info}/licenses/{n}" for n in NOTICES)
             if not required <= paths:
                 raise ValueError(
                     f"wheel is missing models/types/notices: {sorted(required - paths)}"
                 )
+            raw_json = sorted(
+                p for p in paths if p.startswith(f"{NAME}/pretrained/") and p.endswith(".json")
+            )
+            if raw_json:
+                raise ValueError(f"wheel must not include raw pretrained JSON models: {raw_json}")
             wheel_metadata = BytesParser().parsebytes(archive.read(f"{info}/WHEEL"))
             tags = wheel_metadata.get_all("Tag", [])
             if (

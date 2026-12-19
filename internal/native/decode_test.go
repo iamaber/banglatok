@@ -169,3 +169,72 @@ func TestDecodeBatchEnforcesByteBudgetBeforeAlloc(t *testing.T) {
 		t.Fatalf("multi-row budget: got %v, want ErrBatchSize", err)
 	}
 }
+
+func TestDecodeBatchDoesNotHoardSpeculativeBudget(t *testing.T) {
+	// Include a huge piece so MaxDecodedBytesPerID() is 1 MiB while the rows
+	// themselves decode to 1 byte per ID. Total worst-case is 8 GiB (> 2 GiB),
+	// whereas real decoded size is only 8 KiB.
+	model, err := tokenizer.New(tokenizer.Model{
+		Version:       1,
+		Algorithm:     "unigram",
+		Normalization: tokenizer.Normalization,
+		Pieces: []tokenizer.Piece{
+			{Text: strings.Repeat("a", 1<<20), Score: 0},
+			{Text: "b", Score: -1},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+	const nrows = 8
+	const rowLen = 1000
+	rows := make([][]int, nrows)
+	want := make([]string, nrows)
+	for i := range rows {
+		row := make([]int, rowLen)
+		for j := range row {
+			row[j] = tokenizer.PieceOffset + 1
+		}
+		rows[i] = row
+		want[i] = strings.Repeat("b", rowLen)
+	}
+	for _, threads := range []int{1, 4, 8} {
+		got, err := decodeTexts(t, r, 1, rows, false, threads)
+		if err != nil {
+			t.Fatalf("threads=%d: speculative worst-case falsely rejected valid 8 KiB batch: %v", threads, err)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("threads=%d: decoded output mismatch", threads)
+		}
+	}
+
+	// Exact boundary test with tight budget across many small rows & workers.
+	smallRows := make([][]int, 256)
+	for i := range smallRows {
+		row := make([]int, 32)
+		for j := range row {
+			row[j] = tokenizer.PieceOffset + 1
+		}
+		smallRows[i] = row
+	}
+	// Add a trailing row of only special tokens (0 decoded bytes when skipped).
+	smallRows = append(smallRows, []int{0, bosID, eosID})
+	flat, lengths := packIDs(smallRows)
+	const exactBytes = 256 * 32
+	for _, threads := range []int{1, 4, 8} {
+		b, err := decodeBatch(model, flat, lengths, true, threads, exactBytes)
+		if err != nil {
+			t.Fatalf("threads=%d exact budget %d: got %v, want nil", threads, exactBytes, err)
+		}
+		if b.Size() != exactBytes {
+			b.Release()
+			t.Fatalf("threads=%d exact budget: size=%d want %d", threads, b.Size(), exactBytes)
+		}
+		b.Release()
+
+		if _, err := decodeBatch(model, flat, lengths, true, threads, exactBytes-1); !errors.Is(err, ErrBatchSize) {
+			t.Fatalf("threads=%d over budget by 1: got %v, want ErrBatchSize", threads, err)
+		}
+	}
+}

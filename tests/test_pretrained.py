@@ -285,6 +285,32 @@ class CommandLineTests(unittest.TestCase):
                 self.assertEqual(dec.stdout, "ami\n")
                 self.assertIn("banglatok: cannot decode:", dec.stderr)
 
+    def test_cli_defers_version_import(self) -> None:
+        script = (
+            "import contextlib, io, sys\n"
+            "from banglatok.__main__ import main\n"
+            "out = io.StringIO()\n"
+            "with contextlib.redirect_stdout(out):\n"
+            "    rc = main(['--count', 'ami'])\n"
+            "assert rc == 0\n"
+            "assert 'importlib.metadata' not in sys.modules, 'version loaded eagerly'\n"
+            "print('OK')\n"
+        )
+        res = subprocess.run(
+            [sys.executable, "-I", "-c", script],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(res.stdout.strip(), "OK")
+        ver = subprocess.run(
+            [sys.executable, "-m", "banglatok", "--version"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertRegex(ver.stdout.strip(), r"^banglatok \d+\.\d+\.\d+")
+
 
 if __name__ == "__main__":
     unittest.main()

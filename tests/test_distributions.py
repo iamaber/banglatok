@@ -1,13 +1,16 @@
 """Exercise the release gate with actual wheel/sdist archives."""
 
+import importlib.util
 import io
 import subprocess
 import sys
 import tarfile
 import tempfile
 import unittest
+import unittest.mock
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 
 class DistributionTests(unittest.TestCase):
@@ -17,6 +20,7 @@ class DistributionTests(unittest.TestCase):
         omit_native=False,
         omit_fast=False,
         omit_model=False,
+        include_raw_json=False,
         leak=False,
         wrong_version=False,
     ):
@@ -30,12 +34,15 @@ class DistributionTests(unittest.TestCase):
                 "third_party/licenses/X-TEXT-LICENSE",
                 "third_party/licenses/X-TEXT-PATENTS",
             ]
-            package_data = [
+            wheel_data = [
                 "data/demo-unigram.json",
-                "pretrained/bn-bpe-58k.json",
-                "pretrained/bn-bpe-28k.json",
                 "pretrained/bn-bpe-58k.bntok",
                 "pretrained/bn-bpe-28k.bntok",
+            ]
+            sdist_data = [
+                *wheel_data,
+                "pretrained/bn-bpe-58k.json",
+                "pretrained/bn-bpe-28k.json",
             ]
             source = [
                 "pyproject.toml",
@@ -49,7 +56,7 @@ class DistributionTests(unittest.TestCase):
                 "cmd/bntok-shared/default.pgo",
                 "src/banglatok/_fast.c",
                 "src/banglatok/_fast.pyi",
-                *(f"src/banglatok/{name}" for name in package_data),
+                *(f"src/banglatok/{name}" for name in sdist_data),
                 *notices,
             ]
             with tarfile.open(root / "banglatok-0.1.0a1.tar.gz", "w:gz") as archive:
@@ -73,9 +80,11 @@ class DistributionTests(unittest.TestCase):
                 )
                 for name in notices:
                     archive.writestr(f"{info}/licenses/{name}", "notice")
-                for name in [*package_data, "py.typed"]:
+                for name in [*wheel_data, "py.typed"]:
                     if not (omit_model and name.startswith("pretrained/")):
                         archive.writestr(f"banglatok/{name}", "fixture")
+                if include_raw_json:
+                    archive.writestr("banglatok/pretrained/bn-bpe-58k.json", "{}")
                 if not omit_native:
                     archive.writestr("banglatok/_go.so", b"native fixture")
                 if not omit_fast:
@@ -111,7 +120,12 @@ class DistributionTests(unittest.TestCase):
     def test_missing_bundled_model_is_rejected(self):
         result = self.check(omit_model=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("pretrained/bn-bpe-58k.json", result.stderr)
+        self.assertIn("pretrained/bn-bpe-58k.bntok", result.stderr)
+
+    def test_raw_pretrained_json_in_wheel_is_rejected(self):
+        result = self.check(include_raw_json=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("raw pretrained JSON", result.stderr)
 
     def test_raw_corpus_is_rejected(self):
         result = self.check(leak=True)
@@ -122,6 +136,54 @@ class DistributionTests(unittest.TestCase):
         result = self.check(wrong_version=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("version", result.stderr)
+
+    @unittest.skipUnless(importlib.util.find_spec("setuptools"), "setuptools is not installed")
+    def test_setup_limited_api_guards(self):
+        setup_path = Path(__file__).resolve().parents[1] / "setup.py"
+        spec = importlib.util.spec_from_file_location("banglatok_setup_check", setup_path)
+        self.assertIsNotNone(spec)
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        with unittest.mock.patch("setuptools.setup"):
+            spec.loader.exec_module(mod)
+
+        from setuptools.command.bdist_wheel import bdist_wheel
+
+        wheel_cmd = mod.PlatformWheel.__new__(mod.PlatformWheel)
+        with (
+            unittest.mock.patch.object(
+                bdist_wheel, "get_tag", return_value=("cp313", "cp313t", "linux_x86_64")
+            ),
+            unittest.mock.patch.object(mod.sys, "implementation", SimpleNamespace(name="cpython")),
+            unittest.mock.patch.object(mod.sysconfig, "get_config_var", return_value=1),
+        ):
+            self.assertFalse(mod._use_limited_api())
+            self.assertEqual([e.name for e in mod._ext_modules()], ["banglatok._go"])
+            self.assertEqual(wheel_cmd.get_tag(), ("py3", "none", "linux_x86_64"))
+
+        with (
+            unittest.mock.patch.object(
+                bdist_wheel, "get_tag", return_value=("pp310", "pypy310_pp73", "linux_x86_64")
+            ),
+            unittest.mock.patch.object(mod.sys, "implementation", SimpleNamespace(name="pypy")),
+            unittest.mock.patch.object(mod.sysconfig, "get_config_var", return_value=None),
+        ):
+            self.assertFalse(mod._use_limited_api())
+            self.assertEqual([e.name for e in mod._ext_modules()], ["banglatok._go"])
+            self.assertEqual(wheel_cmd.get_tag(), ("py3", "none", "linux_x86_64"))
+
+        with (
+            unittest.mock.patch.object(
+                bdist_wheel, "get_tag", return_value=("cp312", "cp312", "linux_x86_64")
+            ),
+            unittest.mock.patch.object(mod.sys, "implementation", SimpleNamespace(name="cpython")),
+            unittest.mock.patch.object(mod.sysconfig, "get_config_var", return_value=0),
+        ):
+            self.assertTrue(mod._use_limited_api())
+            self.assertEqual(
+                [e.name for e in mod._ext_modules()], ["banglatok._go", "banglatok._fast"]
+            )
+            self.assertEqual(wheel_cmd.get_tag(), ("cp310", "abi3", "linux_x86_64"))
 
 
 if __name__ == "__main__":

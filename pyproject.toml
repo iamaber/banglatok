@@ -1,6 +1,6 @@
 [project]
 name = "banglatok"
-version = "0.6.2"
+version = "0.6.3"
 description = "Fast, lossless subword tokenizers for Bangla, English, Banglish and text that mixes them."
 readme = "README.md"
 authors = [
@@ -66,12 +66,18 @@ banglatok = "banglatok.__main__:main"
 requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
+[tool.setuptools]
+include-package-data = false
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["banglatok*"]
 
 [tool.setuptools.package-data]
-banglatok = ["py.typed", "data/*.json", "pretrained/*.json", "pretrained/*.bntok"]
+banglatok = ["py.typed", "_fast.pyi", "data/*.json", "pretrained/*.bntok"]
+
+[tool.setuptools.exclude-package-data]
+banglatok = ["pretrained/*.json"]
 
 [tool.ruff]
 target-version = "py310"
@@ -90,7 +96,7 @@ manylinux-x86_64-image = "manylinux_2_28"
 manylinux-aarch64-image = "manylinux_2_28"
 
 [tool.cibuildwheel.macos]
-environment = { MACOSX_DEPLOYMENT_TARGET = "14.0" }
+environment = { MACOSX_DEPLOYMENT_TARGET = "12.0" }
 
 [tool.ty.environment]
 python = ".venv/dev"

@@ -36,7 +36,7 @@ type metrics struct {
 	MBPerSecond           float64 `json:"encode_MB_per_second"`
 	lengths               []int
 	used                  map[int]bool
-	baseTokens            int
+	nonSpaceTokens        int
 }
 
 func evaluate(f *flag.FlagSet, args []string) error {
@@ -53,6 +53,10 @@ func evaluate(f *flag.FlagSet, args []string) error {
 	t, err := tokenizer.Load(*path)
 	if err != nil {
 		return err
+	}
+	var pieces []string
+	if t.Version() == 3 {
+		pieces, _ = t.Vocabulary()
 	}
 	results := map[string]*metrics{}
 	err = corpus.Read(*input, func(r corpus.Record) error {
@@ -83,17 +87,42 @@ func evaluate(f *flag.FlagSet, args []string) error {
 		for _, id := range ids {
 			m.used[id] = true
 		}
-		baseIDs, err := t.Expand(ids)
-		if err != nil {
-			return err
-		}
-		m.baseTokens += len(baseIDs)
-		for _, id := range baseIDs {
-			if id == tokenizer.ByteOffset+32 {
-				m.SpaceTokens++
+		if t.Version() == 3 {
+			for idx, id := range ids {
+				switch {
+				case id == tokenizer.ByteOffset+32:
+					m.SpaceTokens++
+				case id >= tokenizer.ByteOffset && id < tokenizer.PieceOffset:
+					m.FallbackTokens++
+					m.nonSpaceTokens++
+				case id >= tokenizer.PieceOffset && id < tokenizer.PieceOffset+len(pieces):
+					piece := pieces[id-tokenizer.PieceOffset]
+					if piece == " " {
+						m.SpaceTokens++
+					} else {
+						m.nonSpaceTokens++
+						effective := piece
+						if idx == 0 && len(effective) > 0 && effective[0] == ' ' {
+							effective = effective[1:]
+						}
+						m.SpaceTokens += strings.Count(effective, " ")
+					}
+				}
 			}
-			if id >= tokenizer.ByteOffset && id < tokenizer.PieceOffset && id != tokenizer.ByteOffset+32 {
-				m.FallbackTokens++
+		} else {
+			baseIDs, err := t.Expand(ids)
+			if err != nil {
+				return err
+			}
+			for _, id := range baseIDs {
+				if id == tokenizer.ByteOffset+32 {
+					m.SpaceTokens++
+				} else {
+					m.nonSpaceTokens++
+					if id >= tokenizer.ByteOffset && id < tokenizer.PieceOffset {
+						m.FallbackTokens++
+					}
+				}
 			}
 		}
 		if len(ids)+*special > *limit {
@@ -115,11 +144,11 @@ func evaluate(f *flag.FlagSet, args []string) error {
 		m.P95 = m.lengths[(len(m.lengths)-1)*95/100]
 		m.P99 = m.lengths[(len(m.lengths)-1)*99/100]
 		if m.Words > 0 {
-			m.Fertility = float64(m.baseTokens-m.SpaceTokens) / float64(m.Words)
+			m.Fertility = float64(m.nonSpaceTokens) / float64(m.Words)
 			m.SequenceTokensPerWord = float64(m.Tokens) / float64(m.Words)
 		}
 		m.TruncationRate = float64(m.Truncated) / float64(m.Examples)
-		m.FallbackRate = float64(m.FallbackTokens) / float64(max(1, m.baseTokens-m.SpaceTokens))
+		m.FallbackRate = float64(m.FallbackTokens) / float64(max(1, m.nonSpaceTokens))
 		m.UsedIDs = len(m.used)
 		m.VocabUtilization = float64(m.UsedIDs) / float64(t.VocabSize())
 		if m.EncodeSeconds > 0 {
