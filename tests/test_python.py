@@ -7,7 +7,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 import weakref
+from array import array
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -873,6 +875,20 @@ print("OK")
                 tok.decode([1 << 40])
             with self.assertRaises(TypeError):
                 tok.decode_batch(cast(Any, "not a batch"))
+
+    def test_decode_locks_the_array_size(self) -> None:
+        with Tokenizer(self.path) as tok:
+            ids = array("I", tok.encode("ami"))
+            native_decode = tok._native.decode_rows
+
+            def decode_rows(*args: Any, **kwargs: Any) -> list[str]:
+                with self.assertRaises(BufferError):
+                    ids.append(0)
+                return native_decode(*args, **kwargs)
+
+            with unittest.mock.patch.object(tok._native, "decode_rows", decode_rows):
+                self.assertEqual(tok.decode(ids), "ami")
+            ids.append(0)
 
     def test_left_padding_pairs_and_offsets(self) -> None:
         with Tokenizer.from_pretrained("bn-bpe-28k") as tok:

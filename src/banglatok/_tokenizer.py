@@ -104,8 +104,10 @@ def _pack_1d_buffer(ids: Sequence[int]) -> tuple[Any, int, int, list[Any] | None
         raise TypeError("token IDs must be integers")
     if isinstance(ids, array):
         if ids.typecode == "I":
-            n = len(ids)
-            return ids, ids.buffer_info()[0] if n else 0, n, None
+            # The exported view stops other threads from resizing the array.
+            view = memoryview(ids)
+            address, n = ids.buffer_info()
+            return view, address if n else 0, n, None
         if ids.typecode in ("f", "d"):
             raise TypeError("token IDs must be integers")
         try:
