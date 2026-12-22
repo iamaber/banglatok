@@ -134,7 +134,7 @@ See the [user guide](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.m
 
 ## Benchmarks
 
-Two suites measured the `v3` C-extension runtime before the `v0.6.3` release. Token counts still apply because the models have not changed. Speeds have not been measured again on `v0.6.3`:
+Two suites measured the `v3` C-extension runtime before the `v0.6.3` release. Token counts still apply because the models have not changed. Speeds have not been measured again since:
 
 1. **Cross-tokenizer multi-axis suite (`7,935` held-out texts, `1.41 MB`, mean `178` bytes/text)** on Apple M5 (1 thread) comparing all 15 tokenizers ([raw JSON](https://github.com/iamaber/banglatok/blob/main/benchmarks/results/multi-axis-evaluation.json)).
 2. **Operations and hardware suite (`10,000` shorter BanglishRev reviews, `1.30 MB`, mean `130` bytes/text)** comparing Apple M5 (`arm64`, 10 cores) against Linux `x86_64` (12 vCPU) + NVIDIA L4 ([raw JSON](https://github.com/iamaber/banglatok/blob/main/benchmarks/results/operations-comparison.json)). Shorter inputs have higher per-call overhead, which is why single-thread `encode(text)` is `115.8 MB/s` on the 10k reviews vs `132.4 MB/s` on the 7,935-text multi-axis corpus.
