@@ -2,7 +2,7 @@
 
 Original software, documentation and the hand-authored demo vocabulary are
 MIT-licensed; see LICENSE. Native wheels also contain Go runtime/standard-library
-code and golang.org/x/text v0.28.0, each under BSD-3-Clause. Their notices are
+code and golang.org/x/text v0.39.0, each under BSD-3-Clause. Their notices are
 included in third_party/licenses and in the distribution's license directory.
 The bundled pretrained vocabularies in src/banglatok/pretrained
 are learned from Wikipedia, Tatoeba and BanglaTLit text and are distributed under

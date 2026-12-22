@@ -44,7 +44,7 @@ banglatok has no Python runtime dependencies. Prebuilt wheels support CPython 3.
 | macOS x86_64 and arm64 | macOS 14 or newer |
 | Windows x86_64 | Windows 10 or newer |
 
-On platforms without wheels, such as Alpine Linux, Windows on ARM or older macOS releases, the installer builds from source. You need Go 1.24.9 or newer and a C compiler. On Windows, use MinGW-w64 GCC. To install the development version from GitHub:
+On platforms without wheels, such as Alpine Linux and Windows on ARM, the installer builds from source. These builds are not tested. You need Go 1.25 or newer and a C compiler. On Windows, use MinGW-w64 GCC. To install the development version from GitHub:
 
 ```sh
 uv pip install git+https://github.com/iamaber/banglatok
@@ -385,7 +385,7 @@ For a full training run, tokenize the corpus once with `Dataset.map` and use `tr
 
 | Problem | Cause and fix |
 |---|---|
-| The install tries to build from source and fails | No wheel for your platform or Python version. Use CPython 3.10+ on a platform from [Install](#install), or install Go 1.24.9+ and a C compiler. |
+| The install tries to build from source and fails | No wheel for your platform or Python version. Use CPython 3.10+ on a platform from [Install](#install), or install Go 1.25+ and a C compiler. |
 | `RuntimeError: banglatok cannot run in a child process forked after the parent loaded it` | Use the `spawn` or `forkserver` start method. See [Threads and processes](#threads-and-processes). |
 | `RuntimeError: tokenizer is closed` | The tokenizer was used after `close()` or after its `with` block ended. |
 | `ValueError: invalid or reserved token ID 2` from `decode` | The IDs contain control tokens; pass `skip_special_tokens=True`. |

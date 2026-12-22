@@ -84,7 +84,7 @@ uvx banglatok "আমি বাংলা বলি"       # run the CLI without 
 pip install banglatok
 ```
 
-Prebuilt wheels bundle the compiled Go core and support CPython 3.10 through 3.15 on Linux `x86_64`/`aarch64`, macOS `x86_64`/`arm64`, and Windows `x86_64`. Source builds require Go 1.24.9+ and a C compiler. See the [install guide](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md#install).
+Prebuilt wheels bundle the compiled Go core and support CPython 3.10 through 3.15 on Linux `x86_64`/`aarch64`, macOS `x86_64`/`arm64`, and Windows `x86_64`. Source builds require Go 1.25+ and a C compiler. See the [install guide](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md#install).
 
 ## Quickstart
 
