@@ -180,6 +180,20 @@ class HuggingFaceExportTests(unittest.TestCase):
                 self.assertEqual(our_pair["input_ids"], hf_pair.ids)
                 self.assertEqual(our_pair["offset_mapping"], hf_pair.offsets)
 
+    def test_pair_truncation_matches_longest_first(self) -> None:
+        from tokenizers import Tokenizer as HFTokenizer
+
+        with Tokenizer.from_pretrained() as tok, tempfile.TemporaryDirectory() as directory:
+            tok.save_huggingface(directory)
+            hf = HFTokenizer.from_file(str(Path(directory) / "tokenizer.json"))
+            texts = [" ".join("abcdef"[:n]) for n in range(7)]
+            pairs = [(a, b) for a in texts for b in texts]
+            for max_length in range(5, 17):
+                hf.enable_truncation(max_length=max_length, strategy="longest_first")
+                want = [encoding.ids for encoding in hf.encode_batch(pairs)]
+                got = tok([a for a, _ in pairs], [b for _, b in pairs], max_length=max_length)
+                self.assertEqual(got["input_ids"], want, max_length)
+
     def test_unigram_export_is_rejected(self) -> None:
         demo = files("banglatok").joinpath("data/demo-unigram.json")
         with as_file(demo) as path, Tokenizer(path) as tok, tempfile.TemporaryDirectory() as out:

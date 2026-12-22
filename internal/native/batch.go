@@ -222,26 +222,18 @@ func (l Layout) validPair() bool {
 	return l.Width <= 0 || (l.MaxLength > 0 && l.MaxLength <= l.Width)
 }
 
+// truncatePairLengths matches longest_first in Hugging Face tokenizers: only the
+// longer text shrinks until both reach half the budget. The longer text keeps the
+// spare ID of an odd budget, and the second text keeps it on a tie.
 func truncatePairLengths(la, lb, budget int) (int, int) {
-	excess := la + lb - budget
-	if excess <= 0 {
+	if la+lb <= budget {
 		return la, lb
 	}
+	short := min(la, lb, budget/2)
 	if la > lb {
-		take := min(excess, la-lb)
-		la -= take
-		excess -= take
-	} else if lb > la {
-		take := min(excess, lb-la)
-		lb -= take
-		excess -= take
+		return budget - short, short
 	}
-	if excess > 0 {
-		half := excess / 2
-		la -= half + (excess & 1)
-		lb -= half
-	}
-	return la, lb
+	return short, budget - short
 }
 
 func (r *Registry) EncodePairBatch(
@@ -313,14 +305,18 @@ func encodePairBatch(model *tokenizer.Tokenizer, textsA, textsB []string, thread
 				ids = ids[n:]
 			}
 		}
-		for i := range count {
+		parallelFor(count, b.workers, func(i int) {
 			la, lb := allCounts[i], allCounts[count+i]
-			if layout.MaxLength > 0 {
-				la, lb = truncatePairLengths(la, lb, layout.MaxLength-reserve)
+			if limit > 0 {
+				if limit%2 == 1 && la == limit && lb == limit {
+					// Encoding stopped at the limit, which hides the longer text.
+					la, lb = len(model.Encode(textsA[i])), len(model.Encode(textsB[i]))
+				}
+				la, lb = truncatePairLengths(la, lb, limit)
 			}
 			b.keptA[i] = la
 			b.keptB[i] = lb
-		}
+		})
 	} else {
 		b.workers = 1
 	}
