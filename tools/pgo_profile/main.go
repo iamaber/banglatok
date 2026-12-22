@@ -3,7 +3,7 @@
 // registry. It encodes single texts and profiles batch encoding, counting, and
 // decoding on a JSONL corpus. For example:
 //
-//	go run ./tools/pgo_profile -corpus data/processed/train.jsonl \
+//	go run -trimpath ./tools/pgo_profile -corpus data/processed/train.jsonl \
 //	  -out cmd/bntok-shared/default.pgo src/banglatok/pretrained/*.json
 package main
 
