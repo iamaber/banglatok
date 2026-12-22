@@ -113,6 +113,8 @@ from banglatok import normalize
 normalize("  আমি\tবাংলা \n বলি  ")             # 'আমি বাংলা বলি'
 ```
 
+Line breaks and repeated spaces are therefore not recoverable. If more than 30 combining marks follow one character, `normalize` also inserts U+034F (combining grapheme joiner), as in Unicode's Stream-Safe Text Format. Ordinary text does not contain such runs.
+
 ### Unknown characters
 
 A character that is not in the vocabulary is encoded as its UTF-8 bytes, so every input round-trips. Literal text such as `<unk>`, `<s>` or `▁` is ordinary text, never a control token.
@@ -196,7 +198,7 @@ tok.save_huggingface("bn-bpe-58k-hf")        # writes tokenizer.json and tokeniz
 hf = AutoTokenizer.from_pretrained("bn-bpe-58k-hf")
 ```
 
-The export produces the same IDs and decoded text as banglatok. Use the native package for offline preprocessing without extra dependencies, and the Hugging Face tokenizer where another library expects one. With the `tokenizers` library alone, set `hf.encode_special_tokens = True` so literal `<s>` in text stays text; `transformers` does this from the saved configuration.
+The export produces the same IDs and decoded text as banglatok, except for text with more than 30 combining marks in a row (see [Normalization](#normalization)). Use the native package for offline preprocessing without extra dependencies, and the Hugging Face tokenizer where another library expects one. With the `tokenizers` library alone, set `hf.encode_special_tokens = True` so literal `<s>` in text stays text; `transformers` does this from the saved configuration.
 
 Pretrained encoders such as BanglaBERT and XLM-R use different token IDs. To replace their tokenizer with banglatok, reinitialize and retrain the embeddings.
 

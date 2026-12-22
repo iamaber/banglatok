@@ -118,7 +118,7 @@ tok.tokenize("meetingটা ১০টায়, don't be late 🙂")</code></pre
         <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০২</span><span class="chapter-word">Downstream</span></p>
         <div class="chapter-body">
           <h2 id="embed-title">Powered by banglatok: <code>iamaber/banglatok-embed-base</code></h2>
-          <p class="chapter-lede"><a href="https://huggingface.co/iamaber/banglatok-embed-base"><code>iamaber/banglatok-embed-base</code></a> is a 107M (<code>427 MB</code>) Bangla and Banglish retrieval model trained natively on <code>bn-bpe-28k</code>, cutting embedding parameters from <code>256M</code> to <code>21.3M</code>.</p>
+          <p class="chapter-lede"><a href="https://huggingface.co/iamaber/banglatok-embed-base"><code>iamaber/banglatok-embed-base</code></a> is a 107M (<code>427 MB</code>) Bangla and Banglish retrieval model trained natively on <code>bn-bpe-28k</code>, cutting embedding parameters from <code>192M</code> (XLM-R vocabulary at the same 768 width) to <code>21.3M</code>.</p>
           <ul class="routes">
             <li><a href="https://huggingface.co/iamaber/banglatok-embed-base">Model card on Hugging Face <span aria-hidden="true">↗</span></a></li>
             <li><a href="https://github.com/iamaber/banglatok-embed">Source and retrieval benchmarks on GitHub <span aria-hidden="true">↗</span></a></li>
@@ -145,7 +145,7 @@ tok.tokenize("meetingটা ১০টায়, don't be late 🙂")</code></pre
             </li>
             <li>
               <h3>Fast across scripts</h3>
-              <p>On 7,935 held-out texts across Bangla, Banglish, English and mixed scripts, <code>bn-bpe-58k</code> uses 35% fewer tokens than GPT-4o's <code>o200k_base</code> and encodes at 132.4 MB/s on one Apple M5 thread.</p>
+              <p>On 7,935 held-out texts across Bangla, Banglish, English and mixed scripts, <code>bn-bpe-58k</code> uses 35% fewer tokens than GPT-4o's <code>o200k_base</code> (25% fewer on 10,000 reviews from a source it never trained on) and encodes at 132.4 MB/s on one Apple M5 thread.</p>
             </li>
           </ol>
         </div>
@@ -155,11 +155,11 @@ tok.tokenize("meetingটা ১০টায়, don't be late 🙂")</code></pre
         <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৪</span><span class="chapter-word">Evidence</span></p>
         <div class="chapter-body">
           <h2 id="benchmark-title">Benchmark results</h2>
-          <p class="chapter-lede">Measured on 7,935 held-out texts (4,726 frozen test records plus 3,209 fresh BanglishRev reviews) covering Bangla, Banglish, English and mixed scripts on one Apple M5 thread. For Linux <code>x86_64</code> + NVIDIA L4 throughput and the 10,000-review BanglishRev breakdown, see the full benchmark report.</p>
+          <p class="chapter-lede">Measured on 7,935 held-out texts (4,726 frozen test records from the training sources plus 3,209 fresh BanglishRev reviews) covering Bangla, Banglish, English and mixed scripts on one Apple M5 thread. For Linux <code>x86_64</code> + NVIDIA L4 throughput and the 10,000-review BanglishRev breakdown, see the full benchmark report.</p>
 
           <dl class="figures">
             <div><dt>Tokens per word, <code>bn-bpe-58k</code></dt><dd>1.32</dd></div>
-            <div><dt>Fewer tokens than GPT-4o's <code>o200k_base</code></dt><dd>35%</dd></div>
+            <div><dt>Fewer tokens than GPT-4o's <code>o200k_base</code> (25% on 10,000 unseen-source reviews)</dt><dd>35%</dd></div>
             <div><dt>Single-thread encoding, Apple M5 MB/s</dt><dd>132.4</dd></div>
           </dl>
 
