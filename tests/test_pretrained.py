@@ -2,6 +2,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -258,6 +259,23 @@ class CommandLineTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 2)
                 self.assertIn(message, result.stderr)
                 self.assertEqual(result.stderr.count(b"\n"), 1)
+
+    @unittest.skipIf(os.name == "nt", "Windows reports closed pipes differently")
+    def test_closed_pipe_is_silent(self) -> None:
+        for option in ("--list-models", "--help", "--ids"):
+            with self.subTest(option=option):
+                read_end, write_end = os.pipe()
+                os.close(read_end)
+                try:
+                    result = subprocess.run(
+                        [sys.executable, "-m", "banglatok", option],
+                        input=b"ami\n",
+                        stdout=write_end,
+                        stderr=subprocess.PIPE,
+                    )
+                finally:
+                    os.close(write_end)
+                self.assertEqual((result.returncode, result.stderr), (1, b""))
 
     def test_stdin_answers_each_line_before_eof(self) -> None:
         lines = ["আমি বাংলা বলি", "ami bangla boli"]
