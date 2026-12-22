@@ -47,6 +47,13 @@ func train(f *flag.FlagSet, args []string) error {
 	if (*stage2WordOnly || *stage2WordPunct) && !useStage2 {
 		return fmt.Errorf("stage-2 merge restrictions require -pretok and 0 < -stage1-vocab < -vocab")
 	}
+	if *stage1Vocab > *vocab {
+		return fmt.Errorf("-stage1-vocab (%d) must not exceed -vocab (%d)", *stage1Vocab, *vocab)
+	}
+	metaPath := *out + ".meta.json"
+	if err := checkOutputPaths(*out, metaPath, *input); err != nil {
+		return err
+	}
 	var mixture map[string]float64
 	switch {
 	case *mixtureSpec == "auto":
@@ -172,7 +179,7 @@ func train(f *flag.FlagSet, args []string) error {
 	if err := writeJSON(&meta, metaFields); err != nil {
 		return err
 	}
-	return atomicfile.Write(*out+".meta.json", meta.Bytes(), 0644)
+	return atomicfile.Write(metaPath, meta.Bytes(), 0644)
 }
 
 func validV3CacheWord(w string) bool {

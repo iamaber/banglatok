@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -73,6 +74,30 @@ func TestStage2RestrictionsAreExclusive(t *testing.T) {
 	err := run([]string{"train", "-algorithm", "bpe", "-stage2-word-only", "-stage2-word-punct"})
 	if err == nil || !strings.Contains(err.Error(), "cannot be combined") {
 		t.Fatalf("want exclusivity error, got %v", err)
+	}
+}
+
+func TestStage1VocabMustFitVocab(t *testing.T) {
+	err := run([]string{"train", "-algorithm", "bpe", "-pretok", "unicode-v1", "-stage1-vocab", "340", "-vocab", "320"})
+	if err == nil || !strings.Contains(err.Error(), "must not exceed -vocab") {
+		t.Fatalf("want vocabulary error, got %v", err)
+	}
+}
+
+func TestTrainKeepsItsInput(t *testing.T) {
+	record := []byte("{\"text\":\"ami bangla boli\",\"bucket\":\"banglish\",\"group\":\"g\",\"source\":\"test\",\"split\":\"train\"}\n")
+	for _, name := range []string{"model.json", "model.json.meta.json"} {
+		input := filepath.Join(t.TempDir(), name)
+		if err := os.WriteFile(input, record, 0600); err != nil {
+			t.Fatal(err)
+		}
+		out := filepath.Join(filepath.Dir(input), "model.json")
+		if err := run([]string{"train", "-algorithm", "bpe", "-vocab", "262", "-mixture", "auto", "-input", input, "-out", out}); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+		if got, err := os.ReadFile(input); err != nil || !bytes.Equal(got, record) {
+			t.Errorf("%s: training input changed: %q, %v", name, got, err)
+		}
 	}
 }
 

@@ -30,7 +30,7 @@ func fuse(f *flag.FlagSet, args []string) error {
 		return fmt.Errorf("usage: bntok fuse -base BASE.json -budget N -out OUT.json [-training FILE] [-min-count 2] [-cache-words 64000]")
 	}
 	provPath := strings.TrimSuffix(*outPath, filepath.Ext(*outPath)) + ".provenance.json"
-	if err := checkFusePaths(*outPath, provPath, *basePath, *trainingPath); err != nil {
+	if err := checkOutputPaths(*outPath, provPath, *basePath, *trainingPath); err != nil {
 		return err
 	}
 	raw, err := os.ReadFile(*basePath)
@@ -187,16 +187,16 @@ func fuse(f *flag.FlagSet, args []string) error {
 	return err
 }
 
-func checkFusePaths(outPath, provPath, basePath, trainingPath string) error {
-	for _, out := range []string{outPath, provPath} {
-		for _, in := range []string{basePath, trainingPath} {
+func checkOutputPaths(outPath, metaPath string, inputs ...string) error {
+	for _, out := range []string{outPath, metaPath} {
+		for _, in := range inputs {
 			if samePath(out, in) {
 				return fmt.Errorf("output path %q must not match input path %q", out, in)
 			}
 		}
 	}
-	if samePath(outPath, provPath) {
-		return fmt.Errorf("output path %q collides with provenance path %q", outPath, provPath)
+	if samePath(outPath, metaPath) {
+		return fmt.Errorf("output path %q collides with metadata path %q", outPath, metaPath)
 	}
 	return nil
 }
