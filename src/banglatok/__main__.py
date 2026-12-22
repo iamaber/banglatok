@@ -1,6 +1,7 @@
 import argparse
 import io
 import json
+import os
 import sys
 from collections.abc import Iterator, Sequence
 
@@ -57,6 +58,21 @@ def _stdin_lines_by_read() -> Iterator[list[str]]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    try:
+        try:
+            return _run(argv)
+        finally:
+            sys.stdout.flush()
+    except BrokenPipeError:
+        # Keep the interpreter's final flush from failing on the closed pipe.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 1
+    except (OSError, ValueError) as error:
+        print(f"banglatok: {error}", file=sys.stderr)
+        return 2
+
+
+def _run(argv: Sequence[str] | None) -> int:
     parser = argparse.ArgumentParser(
         prog="banglatok",
         description="Tokenize Bangla, English and Banglish text. Reads standard input "
@@ -98,7 +114,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.model in available_models():
         tokenizer = Tokenizer.from_pretrained(args.model)
     else:
-        tokenizer = Tokenizer(args.model)
+        try:
+            tokenizer = Tokenizer(args.model)
+        except ValueError as error:
+            names = ", ".join(available_models())
+            raise ValueError(
+                f"cannot load model {args.model!r}: {error} (bundled models: {names})"
+            ) from None
     batches = iter([[" ".join(args.text)]]) if args.text else _stdin_lines_by_read()
     with tokenizer:
         for chunk in batches:

@@ -40,11 +40,11 @@ banglatok has no Python runtime dependencies. Prebuilt wheels support CPython 3.
 
 | Platform | Requirement |
 |---|---|
-| Linux x86_64 and aarch64 | glibc 2.28 or newer (Ubuntu 20.04+, Debian 10+, RHEL 8+) |
-| macOS x86_64 and arm64 | macOS 14 or newer |
+| Linux x86_64 and aarch64 | glibc 2.17 or newer |
+| macOS x86_64 and arm64 | macOS 12 or newer |
 | Windows x86_64 | Windows 10 or newer |
 
-On platforms without wheels, such as Alpine Linux, Windows on ARM or older macOS releases, the installer builds from source. You need Go 1.24.9 or newer and a C compiler. On Windows, use MinGW-w64 GCC. To install the development version from GitHub:
+On platforms without wheels, such as Alpine Linux and Windows on ARM, the installer builds from source. These builds are not tested. You need Go 1.25 or newer and a C compiler. On Windows, use MinGW-w64 GCC. To install the development version from GitHub:
 
 ```sh
 uv pip install git+https://github.com/iamaber/banglatok
@@ -113,6 +113,8 @@ from banglatok import normalize
 normalize("  আমি\tবাংলা \n বলি  ")             # 'আমি বাংলা বলি'
 ```
 
+Line breaks and repeated spaces are therefore not recoverable. If more than 30 combining marks follow one character, `normalize` also inserts U+034F (combining grapheme joiner), as in Unicode's Stream-Safe Text Format. Ordinary text does not contain such runs.
+
 ### Unknown characters
 
 A character that is not in the vocabulary is encoded as its UTF-8 bytes, so every input round-trips. Literal text such as `<unk>`, `<s>` or `▁` is ordinary text, never a control token.
@@ -154,7 +156,7 @@ Calling the tokenizer returns `input_ids` and `attention_mask`. By default, the 
 
 ```python
 batch = tok(["আমি ভালো আছি", "hi"], max_length=128, padding=True)
-batch["input_ids"]          # [[2, 4473, 32202, 35140, 3], [2, 4427, 3, 0, 0]]
+batch["input_ids"]          # [[2, 4587, 4924, 10024, 3], [2, 4800, 3, 0, 0]]
 batch["attention_mask"]     # [[1, 1, 1, 1, 1], [1, 1, 1, 0, 0]]
 ```
 
@@ -196,7 +198,7 @@ tok.save_huggingface("bn-bpe-58k-hf")        # writes tokenizer.json and tokeniz
 hf = AutoTokenizer.from_pretrained("bn-bpe-58k-hf")
 ```
 
-The export produces the same IDs and decoded text as banglatok. Use the native package for offline preprocessing without extra dependencies, and the Hugging Face tokenizer where another library expects one. With the `tokenizers` library alone, set `hf.encode_special_tokens = True` so literal `<s>` in text stays text; `transformers` does this from the saved configuration.
+The export produces the same IDs and decoded text as banglatok, except for text with more than 30 combining marks in a row (see [Normalization](#normalization)). If you build banglatok from source with Go 1.27 or newer, it normalizes with Unicode 17 instead of the Unicode 15 used in the published wheels, so IDs can also differ for combining marks added since Unicode 15. Use the native package for offline preprocessing without extra dependencies, and the Hugging Face tokenizer where another library expects one. With the `tokenizers` library alone, set `hf.encode_special_tokens = True` so literal `<s>` in text stays text; `transformers` does this from the saved configuration.
 
 Pretrained encoders such as BanglaBERT and XLM-R use different token IDs. To replace their tokenizer with banglatok, reinitialize and retrain the embeddings.
 
@@ -204,20 +206,20 @@ Pretrained encoders such as BanglaBERT and XLM-R use different token IDs. To rep
 
 ```sh
 $ banglatok "আমি বাংলা বলি"
-আমি |  বাংলা |  বলি
+ আমি |  বাংলা |  বলি
 $ echo "ami bangla boli" | banglatok --ids
-4400 33899 34413
+4536 6705 11077
 $ banglatok --json "ami valo"
-{"ids": [4400, 32062], "tokens": ["ami", " valo"]}
+{"ids": [4536, 4613], "tokens": [" ami", " valo"]}
 $ banglatok --count --model bn-bpe-28k < lines.txt    # one count per input line
-$ echo "4400 33899 34413" | banglatok --decode
+$ echo "4536 6705 11077" | banglatok --decode
 ami bangla boli
 $ banglatok --list-models
 bn-bpe-28k
 bn-bpe-58k
 ```
 
-Without text arguments the command reads standard input line by line. `--model` takes a bundled name or a path to a JSON model. `python -m banglatok` is the same command. Input and output are always UTF-8, including on Windows.
+Without text arguments the command reads standard input line by line. `--model` takes a bundled name or a path to a JSON or `.bntok` model. `python -m banglatok` is the same command. Input and output are always UTF-8, including on Windows.
 
 ## Threads and processes
 
@@ -309,7 +311,7 @@ def tokenize(batch):
     return tok(batch["text"], max_length=512)
 
 tokenized = dataset.map(tokenize, batched=True, remove_columns=["text"])
-tokenized[0]["input_ids"]     # [2, 4473, 35655, 32679, 35756, 1101, 3]
+tokenized[0]["input_ids"]     # [2, 4587, 13835, 6546, 15019, 1102, 3]
 ```
 
 Keep `num_proc` unset for this recipe. A tokenizer cannot be pickled for worker processes. To parallelize, use a worker initializer that creates its own tokenizer, as shown in [Threads and processes](#threads-and-processes).
@@ -385,10 +387,10 @@ For a full training run, tokenize the corpus once with `Dataset.map` and use `tr
 
 | Problem | Cause and fix |
 |---|---|
-| The install tries to build from source and fails | No wheel for your platform or Python version. Use CPython 3.10+ on a platform from [Install](#install), or install Go 1.24.9+ and a C compiler. |
+| The install tries to build from source and fails | No wheel for your platform or Python version. Use CPython 3.10+ on a platform from [Install](#install), or install Go 1.25+ and a C compiler. |
 | `RuntimeError: banglatok cannot run in a child process forked after the parent loaded it` | Use the `spawn` or `forkserver` start method. See [Threads and processes](#threads-and-processes). |
 | `RuntimeError: tokenizer is closed` | The tokenizer was used after `close()` or after its `with` block ended. |
-| `ValueError: invalid or reserved token ID 2` from `decode` | The IDs contain control tokens; pass `skip_special_tokens=True`. |
+| `ValueError: invalid or reserved token ID` from `decode` | The IDs contain control tokens; pass `skip_special_tokens=True`. |
 | `ValueError: token sequence is not valid UTF-8` from `decode` | The IDs end in the middle of a character stored as raw bytes, usually after truncation. |
 | Garbled Bangla in a Windows terminal | Use Windows Terminal or another UTF-8 terminal; banglatok writes UTF-8. |
 

@@ -35,15 +35,17 @@ General-purpose tokenizers shatter Bengali script and romanized Banglish into sh
 Bangla:   "ডেলিভারি অনেক দেরিতে এসেছে কিন্তু প্রোডাক্ট ভালো"
   banglatok bn-bpe-58k (58k vocab) :  8 tokens   ডেলিভারি | অনেক | দের|িতে | এসেছে | কিন্তু | প্রোডাক্ট | ভালো
   GPT-4o o200k_base   (200k vocab) : 16 tokens   ড|েল|িভ|ারি | অনেক | দ|ের|িতে | এসেছে | কিন্তু | প্র|ো|ড|াক|্ট | ভালো
+  BanglaBERT           (32k vocab) :  7 tokens   ডেলিভারি | অনেক | দেরিতে | এসেছে | কিন্তু | প্রোডাক্ট | ভালো
   XLM-R / BGE-M3      (250k vocab) : 16 tokens   (Qwen3 uses 51 byte-level tokens)
 
 Banglish: "dhaka theke sylhet train er time koto?"
   banglatok bn-bpe-58k (58k vocab) :  8 tokens   dhaka | theke | sylhet | train | er | time | koto | ?
   GPT-4o o200k_base   (200k vocab) : 12 tokens   dh|aka | the|ke | syl|het | train | er | time | k|oto | ?
   BanglaBERT           (32k vocab) : 12 tokens   dh|##aka | theke | s|##yl|##het | tra|##in | er | time | koto | ?
+  XLM-R / BGE-M3      (250k vocab) : 11 tokens   dha|ka | the|ke | syl|het | train | er | time | koto | ?
 ```
 
-Every bundled model guarantees 100% lossless round-trip on NFC-normalized text, UTF-8 byte fallback (no `<unk>`), identical Hugging Face `tokenizers` export, and zero Python runtime dependencies.
+BanglaBERT is competitive on Bangla but restores only about half of the benchmark texts exactly. Every bundled model guarantees `decode(encode(text)) == normalize(text)`, UTF-8 byte fallback (no `<unk>`), a Hugging Face `tokenizers` export with matching IDs, and zero Python runtime dependencies. Normalization applies NFC and collapses whitespace; see [its rules and one edge case](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md#normalization).
 
 ```python
 from banglatok import Tokenizer
@@ -55,7 +57,7 @@ tok.tokenize("meetingটা ১০টায়, don't be late 🙂")
 
 ## Powered by banglatok: `iamaber/banglatok-embed-base`
 
-[`iamaber/banglatok-embed-base`](https://huggingface.co/iamaber/banglatok-embed-base) is a 107M (`427 MB`) Bangla and Banglish retrieval model trained natively on `bn-bpe-28k`, cutting embedding parameters from `256M` to `21.3M`.
+[`iamaber/banglatok-embed-base`](https://huggingface.co/iamaber/banglatok-embed-base) is a 107M (`427 MB`) Bangla and Banglish retrieval model trained natively on `bn-bpe-28k`, cutting embedding parameters from `192M` (XLM-R vocabulary at the same 768 width) to `21.3M`.
 See the [Hugging Face model card](https://huggingface.co/iamaber/banglatok-embed-base) and [GitHub repository (`iamaber/banglatok-embed`)](https://github.com/iamaber/banglatok-embed) for usage and retrieval benchmarks.
 
 <p align="center">
@@ -84,7 +86,7 @@ uvx banglatok "আমি বাংলা বলি"       # run the CLI without 
 pip install banglatok
 ```
 
-Prebuilt wheels bundle the compiled Go core and support CPython 3.10 through 3.15 on Linux `x86_64`/`aarch64`, macOS `x86_64`/`arm64`, and Windows `x86_64`. Source builds require Go 1.24.9+ and a C compiler. See the [install guide](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md#install).
+Prebuilt wheels bundle the compiled Go core and support CPython 3.10 through 3.15 on Linux `x86_64`/`aarch64`, macOS `x86_64`/`arm64`, and Windows `x86_64`. Source builds require Go 1.25+ and a C compiler. See the [install guide](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md#install).
 
 ## Quickstart
 
@@ -132,7 +134,7 @@ See the [user guide](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.m
 
 ## Benchmarks
 
-Two suites measure the current `v3` C-extension runtime (unchanged from `v0.6.1` through `v0.6.3`):
+Two suites measured the `v3` C-extension runtime before the `v0.6.3` release. Token counts still apply because the models have not changed. Speeds have not been measured again on `v0.6.3`:
 
 1. **Cross-tokenizer multi-axis suite (`7,935` held-out texts, `1.41 MB`, mean `178` bytes/text)** on Apple M5 (1 thread) comparing all 15 tokenizers ([raw JSON](https://github.com/iamaber/banglatok/blob/main/benchmarks/results/multi-axis-evaluation.json)).
 2. **Operations and hardware suite (`10,000` shorter BanglishRev reviews, `1.30 MB`, mean `130` bytes/text)** comparing Apple M5 (`arm64`, 10 cores) against Linux `x86_64` (12 vCPU) + NVIDIA L4 ([raw JSON](https://github.com/iamaber/banglatok/blob/main/benchmarks/results/operations-comparison.json)). Shorter inputs have higher per-call overhead, which is why single-thread `encode(text)` is `115.8 MB/s` on the 10k reviews vs `132.4 MB/s` on the 7,935-text multi-axis corpus.

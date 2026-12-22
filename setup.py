@@ -39,6 +39,9 @@ class GoBuildExt(build_ext):
         if fullname in ("banglatok._go", "_go"):
             suffix = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
             return os.path.join(*fullname.split(".")) + suffix
+        if fullname in ("banglatok._fast", "_fast") and sys.platform != "win32":
+            # Python 3.15 names this .abi3-<platform>.so, which older versions cannot import.
+            return os.path.join(*fullname.split(".")) + ".abi3.so"
         return super().get_ext_filename(fullname)
 
     def build_extension(self, ext: Extension) -> None:
@@ -48,7 +51,7 @@ class GoBuildExt(build_ext):
         go = os.environ.get("BNTOK_GO") or shutil.which("go")
         if not go:
             raise RuntimeError(
-                "Building from source requires Go 1.24.9+; set BNTOK_GO or install Go."
+                "Building from source requires Go 1.25+; set BNTOK_GO or install Go."
             )
         output = Path(self.get_ext_fullpath(ext.name)).resolve()
         output.parent.mkdir(parents=True, exist_ok=True)

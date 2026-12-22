@@ -40,7 +40,7 @@ It builds:
 
 Each wheel has `cp310-abi3` platform tags for the Go shared library and CPython limited-API `_fast` extension. The workflow builds each wheel once with CPython 3.11, then installs and tests it on Python 3.10 through 3.15 on its matching runner. Free-threaded Python, PyPy and Windows on ARM are not validated.
 
-Linux uses the verified setup-go toolchain mounted through cibuildwheel's documented `/host` filesystem. macOS sets a deployment target of 14.0. The filename encodes the minimum platform version. Running on a newer CI OS does not by itself validate every older OS release. Further deployment testing is welcome before broadening support claims.
+Linux uses the verified setup-go toolchain mounted through cibuildwheel's documented `/host` filesystem. macOS sets a deployment target of 12.0. The filename encodes the minimum platform version. Running on a newer CI OS does not by itself validate every older OS release. Further deployment testing is welcome before broadening support claims.
 
 Download the `release-distributions` artifact and inspect its source archive and five wheels. After the installed wheel tests pass, the final validation job runs Twine and `tools/check_dist.py`. Release those exact files. Do not substitute a local build for a failed artifact.
 
@@ -76,6 +76,6 @@ uv pip install --only-binary=:all: banglatok==X.Y.Z       # and: python -m pip i
 
 Run `examples/quickstart.py` and `banglatok --list-models` outside the checkout. Verify the published metadata, licenses and files. Update the installation instructions after the release is visible and installable. If the release is broken, follow PyPI's yanking procedure and publish a new version. Do not replace the published files.
 
-After changing encoder code, regenerate the profile-guided optimization input with `go run ./tools/pgo_profile -corpus data/processed/train.jsonl -out cmd/bntok-shared/default.pgo src/banglatok/pretrained/*.json`. A stale profile still builds correctly, but the code is less optimized.
+After changing encoder code, regenerate the profile-guided optimization input with `go run -trimpath ./tools/pgo_profile -corpus data/processed/train.jsonl -out cmd/bntok-shared/default.pgo src/banglatok/pretrained/*.json`. `-trimpath` keeps local directory names out of the committed profile. A stale profile still builds correctly, but the code is less optimized.
 
 A new or retrained bundled model needs a new minor version, because its IDs change. It also needs a `docs/MODELS.md` entry with its build command, checksums and limitations, a regenerated `.bntok` sidecar (`go run ./tools/compile_model src/banglatok/pretrained/*.json`) and a rerun of `benchmarks/compare_popular.py`.

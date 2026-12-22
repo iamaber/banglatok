@@ -162,38 +162,47 @@ def chart(data: dict[str, object], theme: str = "light") -> str:
             f"{mb_s:.1f} ({mtok_s:.1f}M tok/s)</text>"
         )
 
-    # Right panel bottom: Bounded max_length=64 on 100 concatenated long docs (1T)
+    # Right panel bottom: early-stop max_length=64 on concatenated long docs (1T).
+    # The bounded call reads a fraction of each document, so MB/s would mislead.
+    long_docs = int(data["long_docs"])
+    docs_per_mb = long_docs * 1e6 / int(data["long_docs_utf8_bytes"])
     parts.append(
         '<text class="title" x="492" y="198">'
-        "Bounded max_length=64 on long docs (1T, higher is better)</text>"
+        f"Early-stop max_length=64 on {long_docs} long docs (1T, docs/s)</text>"
     )
-    b_peak = max(
+    b_max_w = 120
+    b_peak = docs_per_mb * max(
         float(arm_m["long_docs_max_length_64_1t"]["MB_per_s"]),
         float(x86_m["long_docs_max_length_64_1t"]["MB_per_s"]),
     )
-    b_scale = max(1350.0, ((int(b_peak) + 499) // 500) * 500.0)
     bounded_rows = [
         ("Apple M5 (1T)", arm_m, "arm"),
         ("Linux x86_64 (1T)", x86_m, "x86"),
     ]
     for i, (label, metrics, cls) in enumerate(bounded_rows):
         y = 218 + i * 50
-        full_v = float(metrics["long_docs_full_encode_1t"]["MB_per_s"])
-        trunc_v = float(metrics["long_docs_max_length_64_1t"]["MB_per_s"])
-        speedup = trunc_v / full_v
-        full_w = r_max_w * full_v / b_scale
-        trunc_w = r_max_w * trunc_v / b_scale
+        full = metrics["long_docs_full_encode_1t"]
+        trunc = metrics["long_docs_max_length_64_1t"]
+        full_v = docs_per_mb * float(full["MB_per_s"])
+        trunc_v = docs_per_mb * float(trunc["MB_per_s"])
+        full_w = max(b_max_w * full_v / b_peak, 2.0)
+        trunc_w = b_max_w * trunc_v / b_peak
         parts.append(f'<text x="{rx_label}" y="{y + 21}" text-anchor="end">{escape(label)}</text>')
         parts.append(_bar(rx_bar, y, full_w, 14, "muted"))
         parts.append(
             f'<text class="note" x="{rx_bar + full_w + 6:.1f}" y="{y + 11.5}">'
-            f"{full_v:.1f} full encode</text>"
+            f"{full_v / 1e3:.1f}k full ({float(full['seconds']) * 1e3:.2f} ms)</text>"
         )
         parts.append(_bar(rx_bar, y + 18, trunc_w, 14, cls))
         parts.append(
             f'<text class="val" x="{rx_bar + trunc_w + 6:.1f}" y="{y + 29.5}">'
-            f"{trunc_v:,.1f} ({speedup:.1f}×)</text>"
+            f"{trunc_v / 1e3:.1f}k ({float(trunc['seconds']) * 1e3:.2f} ms, "
+            f"{trunc_v / full_v:.1f}x)</text>"
         )
+    parts.append(
+        '<text class="note" x="492" y="328">'
+        "Stops after 62 content tokens (~3.6% of each 13 KB doc); full-doc MB/s not used.</text>"
+    )
 
     # Footer
     torch_v = str(x86_env.get("torch_version", "2.14")).split("+")[0]

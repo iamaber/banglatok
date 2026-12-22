@@ -1,5 +1,6 @@
 import importlib.util
 import io
+import os
 import subprocess
 import sys
 import tarfile
@@ -152,6 +153,12 @@ class DistributionTests(unittest.TestCase):
 
         from setuptools.command.bdist_wheel import bdist_wheel
 
+        if sys.platform != "win32":
+            build_ext = mod.GoBuildExt.__new__(mod.GoBuildExt)
+            self.assertEqual(
+                build_ext.get_ext_filename("banglatok._fast"),
+                os.path.join("banglatok", "_fast.abi3.so"),
+            )
         wheel_cmd = mod.PlatformWheel.__new__(mod.PlatformWheel)
         cases = [
             (

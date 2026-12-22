@@ -2,6 +2,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -180,6 +181,20 @@ class HuggingFaceExportTests(unittest.TestCase):
                 self.assertEqual(our_pair["input_ids"], hf_pair.ids)
                 self.assertEqual(our_pair["offset_mapping"], hf_pair.offsets)
 
+    def test_pair_truncation_matches_longest_first(self) -> None:
+        from tokenizers import Tokenizer as HFTokenizer
+
+        with Tokenizer.from_pretrained() as tok, tempfile.TemporaryDirectory() as directory:
+            tok.save_huggingface(directory)
+            hf = HFTokenizer.from_file(str(Path(directory) / "tokenizer.json"))
+            texts = [" ".join("abcdef"[:n]) for n in range(7)]
+            pairs = [(a, b) for a in texts for b in texts]
+            for max_length in range(5, 17):
+                hf.enable_truncation(max_length=max_length, strategy="longest_first")
+                want = [encoding.ids for encoding in hf.encode_batch(pairs)]
+                got = tok([a for a, _ in pairs], [b for _, b in pairs], max_length=max_length)
+                self.assertEqual(got["input_ids"], want, max_length)
+
     def test_unigram_export_is_rejected(self) -> None:
         demo = files("banglatok").joinpath("data/demo-unigram.json")
         with as_file(demo) as path, Tokenizer(path) as tok, tempfile.TemporaryDirectory() as out:
@@ -231,6 +246,36 @@ class CommandLineTests(unittest.TestCase):
                 self.assertIn("banglatok: cannot decode:", err.getvalue())
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             main(["--skip-special-tokens", "আমি"])
+
+    def test_failures_print_one_line(self) -> None:
+        for argv, stdin, message in (
+            (["-m", "bn-bpe-59k", "ami"], b"", b"cannot load model 'bn-bpe-59k'"),
+            (["--ids"], b"\xff\n", b"utf-8"),
+        ):
+            with self.subTest(argv=argv):
+                result = subprocess.run(
+                    [sys.executable, "-m", "banglatok", *argv], input=stdin, capture_output=True
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(message, result.stderr)
+                self.assertEqual(result.stderr.count(b"\n"), 1)
+
+    @unittest.skipIf(os.name == "nt", "Windows reports closed pipes differently")
+    def test_closed_pipe_is_silent(self) -> None:
+        for option in ("--list-models", "--help", "--ids"):
+            with self.subTest(option=option):
+                read_end, write_end = os.pipe()
+                os.close(read_end)
+                try:
+                    result = subprocess.run(
+                        [sys.executable, "-m", "banglatok", option],
+                        input=b"ami\n",
+                        stdout=write_end,
+                        stderr=subprocess.PIPE,
+                    )
+                finally:
+                    os.close(write_end)
+                self.assertEqual((result.returncode, result.stderr), (1, b""))
 
     def test_stdin_answers_each_line_before_eof(self) -> None:
         lines = ["আমি বাংলা বলি", "ami bangla boli"]

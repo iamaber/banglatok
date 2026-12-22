@@ -93,8 +93,8 @@ def check(directory: Path, version: str) -> None:
             fast_ext = {
                 p for p in paths if p.startswith(f"{NAME}/_fast.") and p.endswith((".so", ".pyd"))
             }
-            if len(fast_ext) != 1:
-                raise ValueError("wheel must contain exactly one _fast extension")
+            if fast_ext not in ({f"{NAME}/_fast.abi3.so"}, {f"{NAME}/_fast.pyd"}):
+                raise ValueError("wheel must contain only _fast.abi3.so or _fast.pyd")
             required = {f"{NAME}/{name}" for name in WHEEL_PACKAGE_DATA} | {f"{NAME}/py.typed"}
             required.update(f"{info}/licenses/{n}" for n in NOTICES)
             if not required <= paths:

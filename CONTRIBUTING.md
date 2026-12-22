@@ -4,7 +4,7 @@ Discuss API changes in an issue before submitting a pull request. Explain any ch
 
 ## Development
 
-Use Python 3.10 or newer and Go 1.24.9 or newer with a C compiler. The commands below use [uv](https://docs.astral.sh/uv/) for Python:
+Use Python 3.10 or newer and Go 1.25 or newer with a C compiler. The commands below use [uv](https://docs.astral.sh/uv/) for Python:
 
 ```sh
 uv venv .venv/dev

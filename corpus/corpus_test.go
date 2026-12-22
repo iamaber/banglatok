@@ -114,6 +114,7 @@ func TestWordAndPreTokenCountsMixture(t *testing.T) {
 		{"bangla": math.NaN()},
 		{"bangla": math.Inf(1)},
 		{"missing": 1},
+		{"bangla": 1},
 	} {
 		if _, _, err := WordCounts(path, bad); err == nil {
 			t.Fatalf("WordCounts expected error for mixture %v", bad)

@@ -12,7 +12,7 @@ go run ./cmd/bntok train -algorithm bpe -vocab 384 \
 banglatok -m models/toy-bpe.json --json 'আমি বাংলা বলি। ami bangla boli. meetingটা কখন?'
 ```
 
-Use one JSON object per line with `text`, `bucket`, `group`, `source` and `split`. The default sentence weights are 40% Bangla, 25% English, 25% Banglish and 10% code-mixed. `-balanced` assigns 25% to each of those buckets. Use `-mixture auto` to weight the buckets in your input equally or `-mixture b1=w1,b2=w2` to set your own weights. Set `split: "train"` for training records and retain attribution for external sources. Keep related forms and duplicates in the same group. Keep development and test groups out of training.
+Use one JSON object per line with `text`, `bucket`, `group`, `source` and `split`. The default sentence weights are 40% Bangla, 25% English, 25% Banglish and 10% code-mixed. `-balanced` assigns 25% to each of those buckets. Use `-mixture auto` to weight the buckets in your input equally or `-mixture b1=w1,b2=w2` to set your own weights. Training stops if a record's bucket has no weight. Set `split: "train"` for training records and retain attribution for external sources. Keep related forms and duplicates in the same group. Keep development and test groups out of training.
 
 ## Reproduce the original corpus
 

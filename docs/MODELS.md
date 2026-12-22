@@ -90,7 +90,7 @@ inputs for `0.4.0` and `0.5.0`.
 
 ## Behavior
 
-- Lossless: `decode(encode(text)) == normalize(text)` for any string. Normalization is NFC plus whitespace collapse and trim.
+- Lossless: `decode(encode(text)) == normalize(text)` for any string. Normalization is NFC plus whitespace collapse and trim, with [one exception](USAGE.md#normalization) for runs of more than 30 combining marks.
 - No unknown tokens. Characters not in the vocabulary fall back to their UTF-8 bytes.
 - The tokenizer preserves case, Bengali marks, ZWJ/ZWNJ, digits, punctuation and emoji. It does not transliterate, lowercase or stem anything.
 - Control IDs are `0 <pad>`, `1 <unk>` (never emitted), `2 <s>` and `3 </s>`. `encode` never adds them. Use `tokenizer(texts, add_special_tokens=True)` when you need them.
@@ -125,7 +125,7 @@ The same-machine comparison with popular tokenizers is in
 
 ## Downstream model: `iamaber/banglatok-embed-base`
 
-[`iamaber/banglatok-embed-base`](https://huggingface.co/iamaber/banglatok-embed-base) is a 107M (`427 MB`) Bangla and Banglish retrieval model trained natively on the pinned `bn-bpe-28k` vocabulary, cutting embedding parameters from `256M` to `21.3M`. See the [Hugging Face model card](https://huggingface.co/iamaber/banglatok-embed-base) and [`iamaber/banglatok-embed`](https://github.com/iamaber/banglatok-embed) repository for usage and retrieval benchmarks.
+[`iamaber/banglatok-embed-base`](https://huggingface.co/iamaber/banglatok-embed-base) is a 107M (`427 MB`) Bangla and Banglish retrieval model trained natively on the pinned `bn-bpe-28k` vocabulary, cutting embedding parameters from `192M` (XLM-R vocabulary at the same 768 width) to `21.3M`. See the [Hugging Face model card](https://huggingface.co/iamaber/banglatok-embed-base) and [`iamaber/banglatok-embed`](https://github.com/iamaber/banglatok-embed) repository for usage and retrieval benchmarks.
 
 ## Limitations
 

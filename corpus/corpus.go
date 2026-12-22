@@ -168,6 +168,11 @@ func combineBuckets(perBucket map[string]map[string]float64, sentences map[strin
 		buckets = append(buckets, bucket)
 	}
 	sort.Strings(buckets)
+	for bucket, n := range sentences {
+		if _, ok := mixture[bucket]; !ok {
+			return nil, nil, fmt.Errorf("bucket %q has %d training records but no mixture weight", bucket, n)
+		}
+	}
 	counts := map[string]float64{}
 	for _, bucket := range buckets {
 		weight := mixture[bucket]
