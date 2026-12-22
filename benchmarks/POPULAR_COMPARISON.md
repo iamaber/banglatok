@@ -5,7 +5,7 @@
 Neither bundled model trained on BanglishRev. The benchmark found the following on BanglishRev reviews:
 
 - `bn-bpe-58k` emits the fewest tokens among the lossless tokenizers tested. It emits 25% fewer tokens than `o200k_base`, 24% fewer than BanglaBERT, 23% fewer than XLM-R / multilingual-E5 / BGE-M3, 11% fewer than MuRIL and 63% fewer than Qwen3. On Bengali-script reviews, `bn-bpe-58k` uses 1.338 tokens per word and BanglaBERT uses 1.343. Their overall round-trip rates are 100% and 51.1%, respectively.
-- At the same vocabulary size, `bn-bpe-58k` emits 4.9% fewer tokens than SentencePiece Unigram and 4.8% fewer than SentencePiece BPE. For `bn-bpe-28k`, the differences are 4.6% and 5.0%. The SentencePiece baselines used only the original corpus. The comparison does not separate the effects of the added data from those of `unicode-v1` and word-only SuperBPE.
+- At the same vocabulary size, `bn-bpe-58k` emits 4.9% fewer tokens than SentencePiece Unigram and 4.8% fewer than SentencePiece BPE. For `bn-bpe-28k`, the differences are 4.6% and 5.1%. The SentencePiece baselines used only the original corpus. The comparison does not separate the effects of the added data from those of `unicode-v1` and word-only SuperBPE.
 - banglatok encoded text faster than every other tokenizer tested. Across single calls and batches of 64, it ran 1.8 to 2.2 times as fast as SentencePiece Unigram, 4.5 to 5.6 times as fast as SentencePiece BPE, 2.1 to 7.3 times as fast as tiktoken `o200k_base` and about 8.7 to 15.5 times as fast as Hugging Face `tokenizers`.
 - Both bundled models reproduce all normalized inputs in this benchmark.
 

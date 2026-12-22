@@ -219,7 +219,7 @@ bn-bpe-28k
 bn-bpe-58k
 ```
 
-Without text arguments the command reads standard input line by line. `--model` takes a bundled name or a path to a JSON model. `python -m banglatok` is the same command. Input and output are always UTF-8, including on Windows.
+Without text arguments the command reads standard input line by line. `--model` takes a bundled name or a path to a JSON or `.bntok` model. `python -m banglatok` is the same command. Input and output are always UTF-8, including on Windows.
 
 ## Threads and processes
 
@@ -390,7 +390,7 @@ For a full training run, tokenize the corpus once with `Dataset.map` and use `tr
 | The install tries to build from source and fails | No wheel for your platform or Python version. Use CPython 3.10+ on a platform from [Install](#install), or install Go 1.25+ and a C compiler. |
 | `RuntimeError: banglatok cannot run in a child process forked after the parent loaded it` | Use the `spawn` or `forkserver` start method. See [Threads and processes](#threads-and-processes). |
 | `RuntimeError: tokenizer is closed` | The tokenizer was used after `close()` or after its `with` block ended. |
-| `ValueError: invalid or reserved token ID 2` from `decode` | The IDs contain control tokens; pass `skip_special_tokens=True`. |
+| `ValueError: invalid or reserved token ID` from `decode` | The IDs contain control tokens; pass `skip_special_tokens=True`. |
 | `ValueError: token sequence is not valid UTF-8` from `decode` | The IDs end in the middle of a character stored as raw bytes, usually after truncation. |
 | Garbled Bangla in a Windows terminal | Use Windows Terminal or another UTF-8 terminal; banglatok writes UTF-8. |
 
