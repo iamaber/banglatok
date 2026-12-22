@@ -73,7 +73,8 @@ jobs:
           python -m twine check --strict dist/*
           python tools/check_dist.py dist --version "$(python -c 'from importlib.metadata import version; print(version("banglatok"))')"
       - name: Hugging Face export and NumPy test dependencies
-        run: python -m pip install --only-binary :all: tokenizers==0.23.3 numpy
+        run: |
+          python -m pip install --only-binary :all: tokenizers==0.23.3 numpy
       - name: PyTorch test dependency
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
         run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
