@@ -82,6 +82,10 @@ func TestStage1VocabMustFitVocab(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "must not exceed -vocab") {
 		t.Fatalf("want vocabulary error, got %v", err)
 	}
+	err = run([]string{"train", "-algorithm", "bpe", "-stage1-vocab", "280", "-vocab", "320"})
+	if err == nil || !strings.Contains(err.Error(), "requires -pretok") {
+		t.Fatalf("want pre-tokenizer error, got %v", err)
+	}
 }
 
 func TestTrainKeepsItsInput(t *testing.T) {

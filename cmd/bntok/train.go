@@ -47,6 +47,9 @@ func train(f *flag.FlagSet, args []string) error {
 	if (*stage2WordOnly || *stage2WordPunct) && !useStage2 {
 		return fmt.Errorf("stage-2 merge restrictions require -pretok and 0 < -stage1-vocab < -vocab")
 	}
+	if *stage1Vocab > 0 && *pretok == "" {
+		return fmt.Errorf("-stage1-vocab requires -pretok")
+	}
 	if *stage1Vocab > *vocab {
 		return fmt.Errorf("-stage1-vocab (%d) must not exceed -vocab (%d)", *stage1Vocab, *vocab)
 	}
