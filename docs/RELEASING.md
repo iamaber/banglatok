@@ -40,7 +40,7 @@ It builds:
 
 Each wheel has `cp310-abi3` platform tags for the Go shared library and CPython limited-API `_fast` extension. The workflow builds each wheel once with CPython 3.11, then installs and tests it on Python 3.10 through 3.15 on its matching runner. Free-threaded Python, PyPy and Windows on ARM are not validated.
 
-Linux uses the verified setup-go toolchain mounted through cibuildwheel's documented `/host` filesystem. macOS sets a deployment target of 14.0. The filename encodes the minimum platform version. Running on a newer CI OS does not by itself validate every older OS release. Further deployment testing is welcome before broadening support claims.
+Linux uses the verified setup-go toolchain mounted through cibuildwheel's documented `/host` filesystem. macOS sets a deployment target of 12.0. The filename encodes the minimum platform version. Running on a newer CI OS does not by itself validate every older OS release. Further deployment testing is welcome before broadening support claims.
 
 Download the `release-distributions` artifact and inspect its source archive and five wheels. After the installed wheel tests pass, the final validation job runs Twine and `tools/check_dist.py`. Release those exact files. Do not substitute a local build for a failed artifact.
 

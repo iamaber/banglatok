@@ -40,8 +40,8 @@ banglatok has no Python runtime dependencies. Prebuilt wheels support CPython 3.
 
 | Platform | Requirement |
 |---|---|
-| Linux x86_64 and aarch64 | glibc 2.28 or newer (Ubuntu 20.04+, Debian 10+, RHEL 8+) |
-| macOS x86_64 and arm64 | macOS 14 or newer |
+| Linux x86_64 and aarch64 | glibc 2.17 or newer |
+| macOS x86_64 and arm64 | macOS 12 or newer |
 | Windows x86_64 | Windows 10 or newer |
 
 On platforms without wheels, such as Alpine Linux and Windows on ARM, the installer builds from source. These builds are not tested. You need Go 1.25 or newer and a C compiler. On Windows, use MinGW-w64 GCC. To install the development version from GitHub:
@@ -154,7 +154,7 @@ Calling the tokenizer returns `input_ids` and `attention_mask`. By default, the 
 
 ```python
 batch = tok(["আমি ভালো আছি", "hi"], max_length=128, padding=True)
-batch["input_ids"]          # [[2, 4473, 32202, 35140, 3], [2, 4427, 3, 0, 0]]
+batch["input_ids"]          # [[2, 4587, 4924, 10024, 3], [2, 4800, 3, 0, 0]]
 batch["attention_mask"]     # [[1, 1, 1, 1, 1], [1, 1, 1, 0, 0]]
 ```
 
@@ -204,13 +204,13 @@ Pretrained encoders such as BanglaBERT and XLM-R use different token IDs. To rep
 
 ```sh
 $ banglatok "আমি বাংলা বলি"
-আমি |  বাংলা |  বলি
+ আমি |  বাংলা |  বলি
 $ echo "ami bangla boli" | banglatok --ids
-4400 33899 34413
+4536 6705 11077
 $ banglatok --json "ami valo"
-{"ids": [4400, 32062], "tokens": ["ami", " valo"]}
+{"ids": [4536, 4613], "tokens": [" ami", " valo"]}
 $ banglatok --count --model bn-bpe-28k < lines.txt    # one count per input line
-$ echo "4400 33899 34413" | banglatok --decode
+$ echo "4536 6705 11077" | banglatok --decode
 ami bangla boli
 $ banglatok --list-models
 bn-bpe-28k
@@ -309,7 +309,7 @@ def tokenize(batch):
     return tok(batch["text"], max_length=512)
 
 tokenized = dataset.map(tokenize, batched=True, remove_columns=["text"])
-tokenized[0]["input_ids"]     # [2, 4473, 35655, 32679, 35756, 1101, 3]
+tokenized[0]["input_ids"]     # [2, 4587, 13835, 6546, 15019, 1102, 3]
 ```
 
 Keep `num_proc` unset for this recipe. A tokenizer cannot be pickled for worker processes. To parallelize, use a worker initializer that creates its own tokenizer, as shown in [Threads and processes](#threads-and-processes).
