@@ -72,10 +72,15 @@ jobs:
         run: |
           python -m twine check --strict dist/*
           python tools/check_dist.py dist --version "$(python -c 'from importlib.metadata import version; print(version("banglatok"))')"
-      - name: Python style, types and Hugging Face export dependencies
+      - name: Hugging Face export and NumPy test dependencies
+        run: python -m pip install --only-binary :all: tokenizers==0.23.3 numpy
+      - name: PyTorch test dependency
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Python style and types
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
         run: |
-          python -m pip install ruff==0.15.20 tokenizers==0.23.3 mypy
+          python -m pip install ruff==0.15.20 mypy
           ruff check src tests tools examples setup.py benchmarks
           ruff format --check src tests tools examples setup.py benchmarks
           mypy --strict src/banglatok
