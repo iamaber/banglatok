@@ -198,7 +198,7 @@ tok.save_huggingface("bn-bpe-58k-hf")        # writes tokenizer.json and tokeniz
 hf = AutoTokenizer.from_pretrained("bn-bpe-58k-hf")
 ```
 
-The export produces the same IDs and decoded text as banglatok, except for text with more than 30 combining marks in a row (see [Normalization](#normalization)). Use the native package for offline preprocessing without extra dependencies, and the Hugging Face tokenizer where another library expects one. With the `tokenizers` library alone, set `hf.encode_special_tokens = True` so literal `<s>` in text stays text; `transformers` does this from the saved configuration.
+The export produces the same IDs and decoded text as banglatok, except for text with more than 30 combining marks in a row (see [Normalization](#normalization)). If you build banglatok from source with Go 1.27 or newer, it normalizes with Unicode 17 instead of the Unicode 15 used in the published wheels, so IDs can also differ for combining marks added since Unicode 15. Use the native package for offline preprocessing without extra dependencies, and the Hugging Face tokenizer where another library expects one. With the `tokenizers` library alone, set `hf.encode_special_tokens = True` so literal `<s>` in text stays text; `transformers` does this from the saved configuration.
 
 Pretrained encoders such as BanglaBERT and XLM-R use different token IDs. To replace their tokenizer with banglatok, reinitialize and retrain the embeddings.
 
