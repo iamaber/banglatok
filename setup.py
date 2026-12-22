@@ -39,6 +39,9 @@ class GoBuildExt(build_ext):
         if fullname in ("banglatok._go", "_go"):
             suffix = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
             return os.path.join(*fullname.split(".")) + suffix
+        if fullname in ("banglatok._fast", "_fast") and sys.platform != "win32":
+            # Python 3.15 names this .abi3-<platform>.so, which older versions cannot import.
+            return os.path.join(*fullname.split(".")) + ".abi3.so"
         return super().get_ext_filename(fullname)
 
     def build_extension(self, ext: Extension) -> None:
