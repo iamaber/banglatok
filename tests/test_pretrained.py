@@ -246,6 +246,19 @@ class CommandLineTests(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             main(["--skip-special-tokens", "আমি"])
 
+    def test_failures_print_one_line(self) -> None:
+        for argv, stdin, message in (
+            (["-m", "bn-bpe-59k", "ami"], b"", b"cannot load model 'bn-bpe-59k'"),
+            (["--ids"], b"\xff\n", b"utf-8"),
+        ):
+            with self.subTest(argv=argv):
+                result = subprocess.run(
+                    [sys.executable, "-m", "banglatok", *argv], input=stdin, capture_output=True
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(message, result.stderr)
+                self.assertEqual(result.stderr.count(b"\n"), 1)
+
     def test_stdin_answers_each_line_before_eof(self) -> None:
         lines = ["আমি বাংলা বলি", "ami bangla boli"]
         with subprocess.Popen(
