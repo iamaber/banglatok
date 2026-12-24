@@ -15,6 +15,8 @@
         "machine": "arm64",
         "platform": "macOS-27.2.1-arm64-arm-64bit",
         "python": "3.12.13",
+        "banglatok": "0.7.0",
+        "measured_date": "2026-12-24",
         "cpu_model": "Apple M5",
         "cpu_count": 10,
         "texts": 10000,
@@ -28,128 +30,128 @@
           "vocab_size": 57925,
           "total_tokens": 171483,
           "encode_single_1t": {
-            "seconds": 0.011213,
-            "MB_per_s": 115.76,
-            "tokens_per_s": 15293458.2
+            "seconds": 0.009717,
+            "MB_per_s": 133.58,
+            "tokens_per_s": 17647919.7
           },
           "encode_batch_64_1t": {
-            "seconds": 0.008885,
-            "MB_per_s": 146.09,
-            "tokens_per_s": 19300779.9
+            "seconds": 0.007586,
+            "MB_per_s": 171.09,
+            "tokens_per_s": 22604076.4
           },
           "encode_batch_1024_all": {
-            "seconds": 0.004249,
-            "MB_per_s": 305.46,
-            "tokens_per_s": 40356656.4
+            "seconds": 0.00322,
+            "MB_per_s": 403.05,
+            "tokens_per_s": 53249041.4
           },
           "decode_single_1t": {
-            "seconds": 0.006297,
-            "MB_per_s": 206.12,
-            "tokens_per_s": 27231951.1
+            "seconds": 0.00634,
+            "MB_per_s": 204.73,
+            "tokens_per_s": 27047968.8
           },
           "decode_batch_64_1t": {
-            "seconds": 0.003391,
-            "MB_per_s": 382.79,
-            "tokens_per_s": 50572528.9
+            "seconds": 0.003606,
+            "MB_per_s": 359.9,
+            "tokens_per_s": 47548869.0
           },
           "decode_batch_1024_all": {
-            "seconds": 0.002857,
-            "MB_per_s": 454.3,
-            "tokens_per_s": 60021179.2
+            "seconds": 0.002803,
+            "MB_per_s": 462.99,
+            "tokens_per_s": 61168362.4
           },
           "count_tokens_single_1t": {
-            "seconds": 0.007787,
-            "MB_per_s": 166.68,
-            "tokens_per_s": 22021468.1
+            "seconds": 0.007621,
+            "MB_per_s": 170.32,
+            "tokens_per_s": 22501686.1
           },
           "count_tokens_batch_1024_all": {
-            "seconds": 0.001867,
-            "MB_per_s": 695.06,
-            "tokens_per_s": 91829005.5
+            "seconds": 0.001621,
+            "MB_per_s": 800.64,
+            "tokens_per_s": 105777504.7
           },
           "long_docs_full_encode_1t": {
-            "seconds": 0.010242,
-            "MB_per_s": 127.69,
-            "tokens_per_s": 16742279.3
+            "seconds": 0.006342,
+            "MB_per_s": 206.23,
+            "tokens_per_s": 27040031.7
           },
           "long_docs_max_length_64_1t": {
-            "seconds": 0.00032,
-            "MB_per_s": 4091.34,
-            "tokens_per_s": 20020834.2
+            "seconds": 0.000219,
+            "MB_per_s": 5960.07,
+            "tokens_per_s": 29165422.2
           },
           "call_np_batch_64_1t": {
-            "seconds": 0.007418,
-            "MB_per_s": 174.97,
-            "tokens_per_s": 25812930.1
+            "seconds": 0.007597,
+            "MB_per_s": 170.85,
+            "tokens_per_s": 25204251.6
           },
           "call_np_batch_1024_all": {
-            "seconds": 0.002863,
-            "MB_per_s": 453.3,
-            "tokens_per_s": 66872692.4
+            "seconds": 0.003003,
+            "MB_per_s": 432.25,
+            "tokens_per_s": 63767883.0
           }
         },
         "bn-bpe-28k": {
           "vocab_size": 27760,
           "total_tokens": 191752,
           "encode_single_1t": {
-            "seconds": 0.010933,
-            "MB_per_s": 118.72,
-            "tokens_per_s": 17539229.3
+            "seconds": 0.010065,
+            "MB_per_s": 128.96,
+            "tokens_per_s": 19051169.3
           },
           "encode_batch_64_1t": {
-            "seconds": 0.008748,
-            "MB_per_s": 148.37,
-            "tokens_per_s": 21919471.8
+            "seconds": 0.0078,
+            "MB_per_s": 166.41,
+            "tokens_per_s": 24584114.6
           },
           "encode_batch_1024_all": {
-            "seconds": 0.00418,
-            "MB_per_s": 310.5,
-            "tokens_per_s": 45870940.7
+            "seconds": 0.003338,
+            "MB_per_s": 388.84,
+            "tokens_per_s": 57443747.7
           },
           "decode_single_1t": {
-            "seconds": 0.006267,
-            "MB_per_s": 207.1,
-            "tokens_per_s": 30595570.3
+            "seconds": 0.0066,
+            "MB_per_s": 196.66,
+            "tokens_per_s": 29053608.7
           },
           "decode_batch_64_1t": {
-            "seconds": 0.003542,
-            "MB_per_s": 366.43,
-            "tokens_per_s": 54133138.5
+            "seconds": 0.0038,
+            "MB_per_s": 341.59,
+            "tokens_per_s": 50464372.6
           },
           "decode_batch_1024_all": {
-            "seconds": 0.002786,
-            "MB_per_s": 465.85,
-            "tokens_per_s": 68821335.2
+            "seconds": 0.002952,
+            "MB_per_s": 439.63,
+            "tokens_per_s": 64947466.1
           },
           "count_tokens_single_1t": {
-            "seconds": 0.007936,
-            "MB_per_s": 163.56,
-            "tokens_per_s": 24163122.0
+            "seconds": 0.007713,
+            "MB_per_s": 168.29,
+            "tokens_per_s": 24862294.3
           },
           "count_tokens_batch_1024_all": {
-            "seconds": 0.001874,
-            "MB_per_s": 692.76,
-            "tokens_per_s": 102343904.5
+            "seconds": 0.001619,
+            "MB_per_s": 801.72,
+            "tokens_per_s": 118440080.4
           },
           "long_docs_full_encode_1t": {
-            "seconds": 0.011163,
-            "MB_per_s": 117.16,
-            "tokens_per_s": 17176987.8
+            "seconds": 0.006525,
+            "MB_per_s": 200.44,
+            "tokens_per_s": 29386937.5
           },
           "long_docs_max_length_64_1t": {
-            "seconds": 0.000314,
-            "MB_per_s": 4163.52,
-            "tokens_per_s": 20374054.9
+            "seconds": 0.000193,
+            "MB_per_s": 6769.93,
+            "tokens_per_s": 33128437.2
           },
           "call_np_batch_64_1t": {
-            "seconds": 0.007682,
-            "MB_per_s": 168.95,
-            "tokens_per_s": 27562978.0
+            "seconds": 0.007662,
+            "MB_per_s": 169.4,
+            "tokens_per_s": 27635596.9
           },
           "call_np_batch_1024_all": {
-            "seconds": 0.002979,
-            "MB_per_s": 435.65,
-            "tokens_per_s": 71073113.3
+            "seconds": 0.002951,
+            "MB_per_s": 439.91,
+            "tokens_per_s": 71768162.2
           }
         }
       }
