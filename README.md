@@ -64,7 +64,7 @@ See the [Hugging Face model card](https://huggingface.co/iamaber/banglatok-embed
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/iamaber/banglatok/main/assets/benchmark-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/iamaber/banglatok/main/assets/benchmark.svg">
-    <img alt="Bar chart: banglatok bn-bpe-58k uses 1.32 tokens per word (lower is better) and encodes at 132.4 MB/s on one thread (higher is better), against 1.38 and 46.7 MB/s for SentencePiece Unigram 58k and 2.02 and 31.2 MB/s for tiktoken o200k_base" src="https://raw.githubusercontent.com/iamaber/banglatok/main/assets/benchmark.svg" width="100%">
+    <img alt="Bar chart: banglatok bn-bpe-58k uses 1.32 tokens per word (lower is better) and encodes at 139.4 MB/s on one thread (higher is better), against 1.38 and 47.4 MB/s for SentencePiece Unigram 58k and 2.02 and 31.5 MB/s for tiktoken o200k_base" src="https://raw.githubusercontent.com/iamaber/banglatok/main/assets/benchmark.svg" width="100%">
   </picture>
 </p>
 
@@ -125,8 +125,8 @@ See the [user guide](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.m
 
 | Model | Vocabulary size | Held-out tokens/word (lower is better) | Single-thread speed on Apple M5 | Best for |
 |---|---:|---:|---:|---|
-| **`bn-bpe-58k`** | 57,925 | **1.317** | 132.4 MB/s | Shortest lossless sequences |
-| `bn-bpe-28k` | 27,760 | 1.477 | **138.8 MB/s** | Smaller embedding tables (used by `banglatok-embed-base`) |
+| **`bn-bpe-58k`** | 57,925 | **1.317** | 139.4 MB/s | Shortest lossless sequences |
+| `bn-bpe-28k` | 27,760 | 1.477 | **144.9 MB/s** | Smaller embedding tables (used by `banglatok-embed-base`) |
 
 `bn-bpe-58k` is the default. Both models use version 3 BPE with native leading spaces, the `unicode-v1` script/digit/punctuation pre-tokenizer, and word-only Stage-2 SuperBPE merges (no attached punctuation or digits). Download [`bn-bpe-58k`](https://huggingface.co/iamaber/banglatok-bn-bpe-58k) or [`bn-bpe-28k`](https://huggingface.co/iamaber/banglatok-bn-bpe-28k) from Hugging Face, try them in the [playground](https://huggingface.co/spaces/iamaber/banglatok-playground), or see [Models](https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md) for build parameters and checksums.
 
@@ -134,10 +134,10 @@ See the [user guide](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.m
 
 ## Benchmarks
 
-Two suites measured the `v3` C-extension runtime before the `v0.6.3` release. Token counts still apply because the models have not changed. Speeds have not been measured again since:
+Two suites measure the `v3` C-extension runtime. The Apple M5 results are from `v0.7.0`, measured on 24 December 2026. The Linux and NVIDIA L4 speeds were measured before the `v0.6.3` release:
 
 1. **Cross-tokenizer multi-axis suite (`7,935` held-out texts, `1.41 MB`, mean `178` bytes/text)** on Apple M5 (1 thread) comparing all 15 tokenizers ([raw JSON](https://github.com/iamaber/banglatok/blob/main/benchmarks/results/multi-axis-evaluation.json)).
-2. **Operations and hardware suite (`10,000` shorter BanglishRev reviews, `1.30 MB`, mean `130` bytes/text)** comparing Apple M5 (`arm64`, 10 cores) against Linux `x86_64` (12 vCPU) + NVIDIA L4 ([raw JSON](https://github.com/iamaber/banglatok/blob/main/benchmarks/results/operations-comparison.json)). Shorter inputs have higher per-call overhead, which is why single-thread `encode(text)` is `115.8 MB/s` on the 10k reviews vs `132.4 MB/s` on the 7,935-text multi-axis corpus.
+2. **Operations and hardware suite (`10,000` shorter BanglishRev reviews, `1.30 MB`, mean `130` bytes/text)** comparing Apple M5 (`arm64`, 10 cores) against Linux `x86_64` (12 vCPU) + NVIDIA L4 ([raw JSON](https://github.com/iamaber/banglatok/blob/main/benchmarks/results/operations-comparison.json)). Shorter inputs have higher per-call overhead, which is why single-thread `encode(text)` is `133.6 MB/s` on the 10k reviews vs `139.4 MB/s` on the 7,935-text multi-axis corpus.
 
 ### 1. Cross-tokenizer comparison (`Apple M5`, 1 thread, 7,935 held-out texts)
 
@@ -145,11 +145,11 @@ Evaluated on 4,726 frozen test records plus 3,209 fresh BanglishRev reviews acro
 
 | Axis | `bn-bpe-58k` | Best external tokenizer tested | Result |
 |---|---:|---:|---|
-| Speed, single calls (1T) | **132.4 MB/s** | 49.9 MB/s (`SentencePiece Unigram 27,760`) | `bn-bpe-58k` (2.7x) |
-| Speed, batches of 64 (1T) | **158.6 MB/s** | 48.6 MB/s (`SentencePiece Unigram 27,760`) | `bn-bpe-58k` (3.3x) |
-| Speed, long documents (1T) | **110.5 MB/s** | 55.9 MB/s (`SentencePiece Unigram 27,760`) | `bn-bpe-58k` (2.0x) |
+| Speed, single calls (1T) | **139.4 MB/s** | 49.9 MB/s (`SentencePiece Unigram 27,760`) | `bn-bpe-58k` (2.8x) |
+| Speed, batches of 64 (1T) | **169.5 MB/s** | 49.8 MB/s (`SentencePiece Unigram 27,760`) | `bn-bpe-58k` (3.4x) |
+| Speed, long documents (1T) | **110.5 MB/s** | 57.5 MB/s (`SentencePiece Unigram 27,760`) | `bn-bpe-58k` (1.9x) |
 | Lossless compression, all 7 buckets | **1.317 tok/w** (100% round trip) | 1.379 tok/w (`SentencePiece BPE 57,925`, 100% round trip) | `bn-bpe-58k` (4.5% fewer tokens) |
-| Memory, load delta / peak RSS | 28.3 / 59.2 MiB | **6.0 / 36.9 MiB** (`SentencePiece BPE 27,760`) | External (`bn-bpe-58k` uses 1.9x to 13.4x less load RAM than mBERT, Qwen3, and XLM-R) |
+| Memory, load delta / peak RSS | 27.6 / 60.1 MiB | **7.1 / 39.3 MiB** (`SentencePiece BPE 27,760`) | External (`bn-bpe-58k` uses 2.0x to 13.7x less load RAM than mBERT, Qwen3, and XLM-R) |
 | Subword BM25 retrieval, unpunctuated queries (MRR@10) | 0.887 to 0.996 | Higher in 3 of 7 buckets (`SentencePiece`, +0.003 to +0.009) | External in 3 buckets; `bn-bpe-58k` in 3; tie in code-mixed |
 
 Only the lossy `sagorsarker` Bangla-BERT used fewer tokens/word on Banglish and Latin-script reviews (reproducing 0.07% and 0% of those texts). Both bundled models matched their Hugging Face exports on all 7,951 checked inputs.
@@ -161,21 +161,21 @@ All rows come from the same run ([multi-axis-evaluation.json](https://github.com
 
 | Tokenizer | Vocab | Tokens/word (lower) | Lossless round trip | Texts with UNK | Single MB/s (1T) | Batch-64 MB/s (1T) |
 |---|---:|---:|---:|---:|---:|---:|
-| **banglatok `bn-bpe-58k`** | 57,925 | **1.317** | **100.0%** | **0** | 132.4 | 158.6 |
-| **banglatok `bn-bpe-28k`** | 27,760 | 1.477 | **100.0%** | **0** | **138.8** | **166.7** |
-| SentencePiece BPE *(57,925, base corpus)* | 57,925 | 1.379 | 100.0% | 0 | 19.9 | 19.6 |
-| SentencePiece Unigram *(57,925, base corpus)* | 57,925 | 1.383 | 100.0% | 0 | 46.7 | 45.7 |
-| SentencePiece Unigram *(27,760, base corpus)* | 27,760 | 1.512 | 100.0% | 0 | 49.9 | 48.6 |
-| SentencePiece BPE *(27,760, base corpus)* | 27,760 | 1.524 | 100.0% | 0 | 18.6 | 18.6 |
-| MuRIL (Google) | 197,258 | 1.555 | 47.6% | 581 | 9.8 | 9.8 |
-| Bangla-BERT (sagorsarker) | 101,975 | 1.664 | 0.7% | 5,843 | 7.6 | 7.7 |
-| BanglaBERT (csebuetnlp) | 32,000 | 1.706 | 48.7% | 834 | 10.3 | 10.4 |
-| BNLP `bn_spm` (SentencePiece) | 50,000 | 1.765 | 85.3% | 761 | 43.5 | 42.4 |
-| XLM-R / multilingual-E5 / BGE-M3 | 250,002 | 1.929 | 93.9% | 30 | 7.7 | 7.7 |
-| tiktoken `o200k_base` (GPT-4o) | 200,019 | 2.025 | 100.0% | 0 | 31.2 | 14.3 |
-| mBERT cased | 119,547 | 2.393 | 47.2% | 1,032 | 8.6 | 8.8 |
-| Qwen3 | 151,669 | 4.622 | 100.0% | 0 | 6.5 | 6.5 |
-| tiktoken `cl100k_base` (GPT-4) | 100,277 | 5.209 | 100.0% | 0 | 20.4 | 11.3 |
+| **banglatok `bn-bpe-58k`** | 57,925 | **1.317** | **100.0%** | **0** | 139.4 | **169.5** |
+| **banglatok `bn-bpe-28k`** | 27,760 | 1.477 | **100.0%** | **0** | **144.9** | 168.7 |
+| SentencePiece BPE *(57,925, base corpus)* | 57,925 | 1.379 | 100.0% | 0 | 20.1 | 20.4 |
+| SentencePiece Unigram *(57,925, base corpus)* | 57,925 | 1.383 | 100.0% | 0 | 47.4 | 46.2 |
+| SentencePiece Unigram *(27,760, base corpus)* | 27,760 | 1.512 | 100.0% | 0 | 49.9 | 49.8 |
+| SentencePiece BPE *(27,760, base corpus)* | 27,760 | 1.524 | 100.0% | 0 | 18.9 | 19.2 |
+| MuRIL (Google) | 197,258 | 1.555 | 47.6% | 581 | 9.4 | 9.3 |
+| Bangla-BERT (sagorsarker) | 101,975 | 1.664 | 0.7% | 5,843 | 7.4 | 7.3 |
+| BanglaBERT (csebuetnlp) | 32,000 | 1.706 | 48.7% | 834 | 9.9 | 10.0 |
+| BNLP `bn_spm` (SentencePiece) | 50,000 | 1.765 | 85.3% | 761 | 44.1 | 44.2 |
+| XLM-R / multilingual-E5 / BGE-M3 | 250,002 | 1.929 | 93.9% | 30 | 7.0 | 7.0 |
+| tiktoken `o200k_base` (GPT-4o) | 200,019 | 2.025 | 100.0% | 0 | 31.5 | 14.4 |
+| mBERT cased | 119,547 | 2.393 | 47.2% | 1,032 | 8.3 | 8.3 |
+| Qwen3 | 151,669 | 4.622 | 100.0% | 0 | 6.0 | 6.0 |
+| tiktoken `cl100k_base` (GPT-4) | 100,277 | 5.209 | 100.0% | 0 | 20.1 | 11.9 |
 
 **Tokens per word by bucket (lower is better):**
 
@@ -205,12 +205,12 @@ Measured on the 10,000 BanglishRev reviews (median of 10 passes after 3 warmups)
 
 | Workload | Apple M5 (`arm64`, 10T) | Linux `x86_64` (12 vCPU) + `NVIDIA L4` |
 |---|---:|---:|
-| `encode(text)` (1T) | 115.8 MB/s (15.3M tok/s) | 28.3 MB/s (3.7M tok/s) |
-| `encode_batch(..., batch=1024, all threads)` | 305.5 MB/s (40.4M tok/s) | 83.4 MB/s (11.0M tok/s) |
-| `decode_batch(..., batch=1024, all threads)` | 454.3 MB/s (60.0M tok/s) | 130.6 MB/s (17.3M tok/s) |
-| `count_tokens_batch(..., batch=1024, all threads)` | 695.1 MB/s (91.8M tok/s) | 221.2 MB/s (29.2M tok/s) |
-| `tok(long_docs, max_length=64, 1T)` early stop vs full encode (100 docs, 13 KB each) | **0.32 ms** vs 10.24 ms (`312.8k docs/s`, **32.0x** wall-time speedup) | **1.53 ms** vs 40.00 ms (`65.2k docs/s`, **26.1x** wall-time speedup) |
-| `tok(batch=1024, max_length=512, return_tensors="np")` (+ L4 H2D) | 453.3 MB/s (CPU only) | 54.8 MB/s CPU / 54.4 MB/s + `.to("cuda")` |
+| `encode(text)` (1T) | 133.6 MB/s (17.6M tok/s) | 28.3 MB/s (3.7M tok/s) |
+| `encode_batch(..., batch=1024, all threads)` | 403.1 MB/s (53.2M tok/s) | 83.4 MB/s (11.0M tok/s) |
+| `decode_batch(..., batch=1024, all threads)` | 463.0 MB/s (61.2M tok/s) | 130.6 MB/s (17.3M tok/s) |
+| `count_tokens_batch(..., batch=1024, all threads)` | 800.6 MB/s (105.8M tok/s) | 221.2 MB/s (29.2M tok/s) |
+| `tok(long_docs, max_length=64, 1T)` early stop vs full encode (100 docs, 13 KB each) | **0.22 ms** vs 6.34 ms (`455.7k docs/s`, **28.9x** wall-time speedup) | **1.53 ms** vs 40.00 ms (`65.2k docs/s`, **26.1x** wall-time speedup) |
+| `tok(batch=1024, max_length=512, return_tensors="np")` (+ L4 H2D) | 432.2 MB/s (CPU only) | 54.8 MB/s CPU / 54.4 MB/s + `.to("cuda")` |
 
 **Notes:** On `long_docs` with `max_length=64`, early-stop truncation encodes only the first 62 content tokens plus `<s>`/`</s>` (~3.6% of each 13 KB document) and skips the rest of the text, so the table reports wall time and `docs/s` rather than dividing full-document bytes by truncated time. SentencePiece baselines trained only on the original base corpus (without the added dialect/private/synthetic data). Submit measurements from other CPUs or GPUs with the [benchmark report template](https://github.com/iamaber/banglatok/issues/new?template=benchmark_report.yml).
 

@@ -32,21 +32,21 @@ text { font: 15px -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill:
 <rect class="other" x="290" y="310" width="280.0" height="22" rx="4"/>
 <text class="value" x="578.0" y="326">4.62</text>
 <text class="title" x="660" y="48">MB/s on one thread (↑ higher is better)</text>
-<rect class="ours" x="660" y="72" width="267.1" height="22" rx="4"/>
-<text class="value" x="935.1" y="88">132.4</text>
+<rect class="ours" x="660" y="72" width="269.3" height="22" rx="4"/>
+<text class="value" x="937.3" y="88">139.4</text>
 <rect class="ours" x="660" y="106" width="280.0" height="22" rx="4"/>
-<text class="value" x="948.0" y="122">138.8</text>
-<rect class="other" x="660" y="140" width="94.2" height="22" rx="4"/>
-<text class="value" x="762.2" y="156">46.7</text>
-<rect class="other" x="660" y="174" width="62.9" height="22" rx="4"/>
-<text class="value" x="730.9" y="190">31.2</text>
-<rect class="other" x="660" y="208" width="19.7" height="22" rx="4"/>
-<text class="value" x="687.7" y="224">9.8</text>
-<rect class="other" x="660" y="242" width="20.8" height="22" rx="4"/>
-<text class="value" x="688.8" y="258">10.3</text>
-<rect class="other" x="660" y="276" width="15.6" height="22" rx="4"/>
-<text class="value" x="683.6" y="292">7.7</text>
-<rect class="other" x="660" y="310" width="13.2" height="22" rx="4"/>
-<text class="value" x="681.2" y="326">6.5</text>
+<text class="value" x="948.0" y="122">144.9</text>
+<rect class="other" x="660" y="140" width="91.5" height="22" rx="4"/>
+<text class="value" x="759.5" y="156">47.4</text>
+<rect class="other" x="660" y="174" width="60.9" height="22" rx="4"/>
+<text class="value" x="728.9" y="190">31.5</text>
+<rect class="other" x="660" y="208" width="18.2" height="22" rx="4"/>
+<text class="value" x="686.2" y="224">9.4</text>
+<rect class="other" x="660" y="242" width="19.2" height="22" rx="4"/>
+<text class="value" x="687.2" y="258">9.9</text>
+<rect class="other" x="660" y="276" width="13.6" height="22" rx="4"/>
+<text class="value" x="681.6" y="292">7.0</text>
+<rect class="other" x="660" y="310" width="11.7" height="22" rx="4"/>
+<text class="value" x="679.7" y="326">6.0</text>
 <text class="note" x="24" y="370">7,935 held-out texts (Bangla, Banglish, English, mixed), Apple M5, Python 3.12.13. Source: benchmarks/results/multi-axis-evaluation.json</text>
 </svg>
