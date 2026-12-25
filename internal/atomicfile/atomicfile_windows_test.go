@@ -138,3 +138,25 @@ func TestWritePreservesProtectedDACLOnWindows(t *testing.T) {
 		t.Fatalf("unexpected DACL after Write (inherited ACEs leaked?): %s", gotSDDL)
 	}
 }
+
+func TestWriteReplacesReadOnlyFileOnWindows(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "readonly.json")
+	if err := os.WriteFile(target, []byte("old"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(target, 0o644) })
+	if err := Write(target, []byte("new"), 0o644); err != nil {
+		t.Fatalf("Write read-only file: %v", err)
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mode := info.Mode().Perm(); mode&0o222 != 0 {
+		t.Fatalf("final mode = %#o, want read-only", mode)
+	}
+	if got, err := os.ReadFile(target); err != nil || string(got) != "new" {
+		t.Fatalf("content = %q, err = %v", got, err)
+	}
+}

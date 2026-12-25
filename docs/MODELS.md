@@ -59,7 +59,7 @@ tokenizer files' CC BY-SA 4.0 license.
    - **Stage 2** uses `-stage2-word-only` to merge frequent sequences of words without merging punctuation or digits into phrases. The maximum piece length is 24 runes. The final vocabularies have 57,925 and 27,760 IDs.
    - The 64,000 most frequent non-piece training chunks become load-time cache
      entries without changing token IDs.
-3. `go run ./tools/compile_model src/banglatok/pretrained/*.json` wrote each
+3. `go run ./cmd/bntok compile src/banglatok/pretrained/*.json` wrote each
    `.bntok` sidecar. It records the SHA-256 of the exact JSON and compiled
    payload; `go test ./tokenizer` rejects stale sidecars.
 
@@ -72,7 +72,7 @@ go run ./cmd/bntok train -algorithm bpe -pretok unicode-v1 \
   -stage1-vocab 24000 -vocab 27760 -max-piece-runes 13 \
   -stage2-max-piece-runes 24 -stage2-word-only \
   -input <28k-train.jsonl> -out src/banglatok/pretrained/bn-bpe-28k.json
-go run ./tools/compile_model src/banglatok/pretrained/*.json
+go run ./cmd/bntok compile src/banglatok/pretrained/*.json
 ```
 
 | Artifact | SHA-256 |
