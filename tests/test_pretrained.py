@@ -168,6 +168,7 @@ class HuggingFaceExportTests(unittest.TestCase):
             "ভাল" + "\u09be" * 31,
             "ক" + "\u09cd" * 30 + "\u09bc",
             "a\u0b57\u0308",
+            "e\u09d7\u0329\u0302",
         ]
         for name in available_models():
             with (

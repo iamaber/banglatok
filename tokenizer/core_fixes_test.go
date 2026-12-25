@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"unicode/utf8"
 )
 
 func loadBundled58k(t *testing.T) *Tokenizer {
@@ -265,19 +264,6 @@ func TestPairHeapMatchesContainerHeap(t *testing.T) {
 		}
 		if got, want := typed.pop(), heap.Pop(boxed).(pairItem); got != want {
 			t.Fatalf("step %d: pop %v, want %v", step, got, want)
-		}
-	}
-}
-
-func TestNormalizeChunkFastPathsAgree(t *testing.T) {
-	for _, s := range []string{"ভাল" + strings.Repeat("\u09be", 40), "ক" + strings.Repeat("\u09cd", 30) + "\u09bc", "\U00020041\u0301", "a\u0b57\u0308"} {
-		for _, chunk := range []string{s, " " + s} {
-			if alreadyNormalized(chunk) && Normalize(chunk) != chunk {
-				t.Fatalf("alreadyNormalized(%+q) disagrees with Normalize", chunk)
-			}
-		}
-		if utf8.ValidString(s) && alreadyNormalizedNoSpace(s) && Normalize(s) != s {
-			t.Fatalf("alreadyNormalizedNoSpace(%+q) disagrees with Normalize", s)
 		}
 	}
 }

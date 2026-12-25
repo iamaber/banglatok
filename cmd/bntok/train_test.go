@@ -51,44 +51,6 @@ func TestSelectCacheWords(t *testing.T) {
 	}
 }
 
-func TestStage2RestrictionRequiresStage2(t *testing.T) {
-	dir := t.TempDir()
-	for _, mode := range []string{"-stage2-word-punct", "-stage2-word-only"} {
-		for _, args := range [][]string{
-			{"-stage1-vocab", "280"},
-			{"-pretok", "unicode-v1"},
-			{"-pretok", "unicode-v1", "-stage1-vocab", "300"},
-			{"-pretok", "unicode-v1", "-stage1-vocab", "301"},
-		} {
-			cmd := append([]string{
-				"train", "-algorithm", "bpe", "-vocab", "300", mode,
-				"-input", filepath.Join(dir, "train.jsonl"), "-out", filepath.Join(dir, "model.json"),
-			}, args...)
-			if err := run(cmd); err == nil || !strings.Contains(err.Error(), "0 < -stage1-vocab < -vocab") {
-				t.Errorf("%v: want stage-2 configuration error, got %v", cmd, err)
-			}
-		}
-	}
-}
-
-func TestStage2RestrictionsAreExclusive(t *testing.T) {
-	err := run([]string{"train", "-algorithm", "bpe", "-stage2-word-only", "-stage2-word-punct"})
-	if err == nil || !strings.Contains(err.Error(), "cannot be combined") {
-		t.Fatalf("want exclusivity error, got %v", err)
-	}
-}
-
-func TestStage1VocabMustFitVocab(t *testing.T) {
-	err := run([]string{"train", "-algorithm", "bpe", "-pretok", "unicode-v1", "-stage1-vocab", "340", "-vocab", "320"})
-	if err == nil || !strings.Contains(err.Error(), "must not exceed -vocab") {
-		t.Fatalf("want vocabulary error, got %v", err)
-	}
-	err = run([]string{"train", "-algorithm", "bpe", "-stage1-vocab", "280", "-vocab", "320"})
-	if err == nil || !strings.Contains(err.Error(), "requires -pretok") {
-		t.Fatalf("want pre-tokenizer error, got %v", err)
-	}
-}
-
 func TestTrainKeepsItsInput(t *testing.T) {
 	record := []byte("{\"text\":\"ami bangla boli\",\"bucket\":\"banglish\",\"group\":\"g\",\"source\":\"test\",\"split\":\"train\"}\n")
 	for _, name := range []string{"model.json", "model.json.meta.json"} {
@@ -261,17 +223,40 @@ func TestTrainV3Metadata(t *testing.T) {
 
 func TestTrainRejectsBadFlagsBeforeReading(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing.jsonl")
-	for want, args := range map[string][]string{
-		"-cache-words":             {"-algorithm", "bpe", "-pretok", "unicode-v1", "-cache-words", "-1"},
-		"-min-char-count (-1)":     {"-algorithm", "bpe", "-pretok", "unicode-v1", "-min-char-count", "-1"},
-		"-min-char-count requires": {"-algorithm", "bpe", "-min-char-count", "5"},
-		"-stage2-max-piece-runes":  {"-algorithm", "bpe", "-pretok", "unicode-v1", "-stage1-vocab", "280", "-vocab", "300", "-stage2-max-piece-runes", "0"},
-		`unknown algorithm "word"`: {"-algorithm", "word"},
-		"-pretok requires":         {"-pretok", "unicode-v1"},
-	} {
-		err := run(append([]string{"train", "-input", missing}, args...))
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%v: got %v, want %q", args, err, want)
+	cases := []struct {
+		want string
+		args []string
+	}{
+		{"-cache-words", []string{"-algorithm", "bpe", "-pretok", "unicode-v1", "-cache-words", "-1"}},
+		{"-min-char-count (-1)", []string{"-algorithm", "bpe", "-pretok", "unicode-v1", "-min-char-count", "-1"}},
+		{"-min-char-count requires", []string{"-algorithm", "bpe", "-min-char-count", "5"}},
+		{"-stage2-max-piece-runes", []string{"-algorithm", "bpe", "-pretok", "unicode-v1", "-stage1-vocab", "280", "-vocab", "300", "-stage2-max-piece-runes", "0"}},
+		{`unknown algorithm "word"`, []string{"-algorithm", "word"}},
+		{"-pretok requires", []string{"-pretok", "unicode-v1"}},
+		{"cannot be combined", []string{"-algorithm", "bpe", "-stage2-word-only", "-stage2-word-punct"}},
+		{"must not exceed -vocab", []string{"-algorithm", "bpe", "-pretok", "unicode-v1", "-stage1-vocab", "340", "-vocab", "320"}},
+		{"requires -pretok", []string{"-algorithm", "bpe", "-stage1-vocab", "280", "-vocab", "320"}},
+	}
+	for _, mode := range []string{"-stage2-word-punct", "-stage2-word-only"} {
+		for _, extra := range [][]string{
+			{"-stage1-vocab", "280"},
+			{"-pretok", "unicode-v1"},
+			{"-pretok", "unicode-v1", "-stage1-vocab", "300"},
+			{"-pretok", "unicode-v1", "-stage1-vocab", "301"},
+		} {
+			cases = append(cases, struct {
+				want string
+				args []string
+			}{
+				want: "0 < -stage1-vocab < -vocab",
+				args: append([]string{"-algorithm", "bpe", "-vocab", "300", mode}, extra...),
+			})
+		}
+	}
+	for _, tc := range cases {
+		err := run(append([]string{"train", "-input", missing}, tc.args...))
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%v: got %v, want %q", tc.args, err, tc.want)
 		}
 	}
 }

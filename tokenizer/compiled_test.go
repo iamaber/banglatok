@@ -298,3 +298,13 @@ func mustLoadJSON(t *testing.T, source []byte) *Tokenizer {
 	}
 	return tok
 }
+
+func TestCompiledReaderShortU32SetsBad(t *testing.T) {
+	for n := 1; n <= 3; n++ {
+		raw := make([]byte, n)
+		r := &compiledReader{src: bytes.NewReader(raw), buf: make([]byte, 16), unread: int64(n)}
+		if got := r.u32(); got != 0 || !r.bad || r.pos > r.end {
+			t.Fatalf("len=%d: u32=%d bad=%v pos=%d end=%d", n, got, r.bad, r.pos, r.end)
+		}
+	}
+}

@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -9,7 +10,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   go:
@@ -22,26 +23,29 @@ jobs:
         with:
           go-version: '1.25.14'
       - run: test -z "$(gofmt -l tokenizer internal cmd corpus tools)"
-      - run: go test -race ./...
       - run: go vet ./...
+      - run: go test -race ./...
 
-  python:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ruff==0.15.20 mypy
+      - run: |
+          ruff check src tests tools examples setup.py benchmarks
+          ruff format --check src tests tools examples setup.py benchmarks
+          mypy --strict src/banglatok
+
+  wheel:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
-        python: ['3.10', '3.11', '3.12', '3.13', '3.14', '3.15']
-        include:
-          - os: macos-15
-            python: '3.10'
-          - os: macos-15
-            python: '3.15'
-          - os: ubuntu-24.04-arm
-            python: '3.12'
-          - os: windows-latest
-            python: '3.10'
-          - os: windows-latest
-            python: '3.15'
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, windows-latest]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -61,9 +65,12 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.25.14'
+      - name: Windows Go atomicfile tests
+        if: runner.os == 'Windows'
+        run: go test ./internal/atomicfile
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: ${{ matrix.python }}
+          python-version: '3.12'
       - run: python -m pip install build twine
       - name: Build wheel from source distribution
         run: python -m build
@@ -72,19 +79,41 @@ jobs:
         run: |
           python -m twine check --strict dist/*
           python tools/check_dist.py dist --version "$(python -c 'from importlib.metadata import version; print(version("banglatok"))')"
-      - name: Hugging Face export and NumPy test dependencies
+      - name: Test dependencies
         run: |
           python -m pip install --only-binary :all: tokenizers==0.23.3 numpy
       - name: PyTorch test dependency
-        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        if: matrix.os == 'ubuntu-latest'
         run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - name: Python style and types
-        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+      - name: Installed tokenizer tests (Python 3.12)
         run: |
-          python -m pip install ruff==0.15.20 mypy
-          ruff check src tests tools examples setup.py benchmarks
-          ruff format --check src tests tools examples setup.py benchmarks
-          mypy --strict src/banglatok
-      - name: Installed tokenizer tests
-        run: python -m unittest discover -s tests -v
-      - run: python examples/quickstart.py
+          python -m unittest discover -s tests -v
+          python examples/quickstart.py
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: matrix.os == 'ubuntu-latest'
+        id: py310
+        with:
+          python-version: '3.10'
+      - name: Verify cp310-abi3 wheel on Python 3.10
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          PY: ${{ steps.py310.outputs.python-path }}
+        run: |
+          "$PY" --version
+          "$PY" -m pip install --no-deps dist/*.whl
+          "$PY" -m unittest discover -s tests -v
+          "$PY" examples/quickstart.py
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: matrix.os == 'ubuntu-latest'
+        id: py315
+        with:
+          python-version: '3.15'
+      - name: Verify cp310-abi3 wheel on Python 3.15
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          PY: ${{ steps.py315.outputs.python-path }}
+        run: |
+          "$PY" --version
+          "$PY" -m pip install --no-deps dist/*.whl
+          "$PY" -m unittest discover -s tests -v
+          "$PY" examples/quickstart.py

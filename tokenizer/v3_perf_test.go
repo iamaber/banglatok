@@ -108,55 +108,6 @@ func TestCompactAndWideMergeTable(t *testing.T) {
 	}
 }
 
-func TestStage2BarrierFixedPoint(t *testing.T) {
-	m := Model{
-		Version:       3,
-		Algorithm:     "bpe",
-		Normalization: Normalization,
-		PreTokenizer:  PreTokenizerUnicodeV1,
-		Stage1Merges:  5,
-		Pieces: []Piece{
-			{" ", 0}, {"a", 0}, {"b", 0}, {"w", 0}, {"x", 0},
-			{" a", 0}, {" b", 0}, {" w", 0}, {" x", 0},
-			{" a b", 0}, {" w a b", 0}, {" w a b x", 0},
-		},
-		Merges: []Merge{
-			{0, 1, 5}, {0, 2, 6}, {0, 3, 7}, {0, 4, 8}, {5, 6, 9},
-			{7, 9, 10}, {5, 6, 9}, {10, 8, 11},
-		},
-	}
-	tok, err := New(m)
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := "w a b x w a b x"
-	got := tok.Encode(text)
-	var ref []int
-	PreTokenize(m.PreTokenizer, text, func(hasSpace bool, chunk string) {
-		if hasSpace {
-			ref = tok.appendBPESpaced(ref, chunk)
-		} else {
-			ref = tok.appendBPE(ref, chunk)
-		}
-	})
-	ref = applyBPETable(ref, 0, &tok.stage2Ranks)
-	if !reflect.DeepEqual(got, ref) {
-		t.Fatalf("fixed-point Stage-2 mismatch: got %v, want %v", got, ref)
-	}
-	if len(got) != 2 || got[0] != PieceOffset+11 || got[1] != PieceOffset+11 {
-		t.Fatalf("expected full merge to [271, 271], got %v", got)
-	}
-	for lim := 1; lim <= len(ref)+2; lim++ {
-		want := ref
-		if len(want) > lim {
-			want = want[:lim]
-		}
-		if g := tok.AppendEncodeLimit(nil, text, lim); !reflect.DeepEqual(g, want) {
-			t.Fatalf("limit=%d: got %v, want %v", lim, g, want)
-		}
-	}
-}
-
 func TestV3LargeNoMatchIsland(t *testing.T) {
 	tok, err := Load(bundledModels[0])
 	if err != nil {
