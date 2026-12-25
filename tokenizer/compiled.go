@@ -128,7 +128,8 @@ func (r *compiledReader) read(dst []byte) {
 }
 
 func (r *compiledReader) u32() uint32 {
-	if r.end-r.pos < 4 && !r.refill() {
+	if r.end-r.pos < 4 && (!r.refill() || r.end-r.pos < 4) {
+		r.bad = true
 		return 0
 	}
 	v := binary.LittleEndian.Uint32(r.buf[r.pos:])

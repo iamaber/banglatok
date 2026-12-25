@@ -37,7 +37,7 @@ func Normalize(s string) string {
 }
 
 // x/text is not exact NFC: it truncates pair keys to uint16 (U+20041 U+0301 gives U+00C1), inserts
-// U+034F after 30 non-starters and composes across a backward-combining starter (a U+0B57 U+0308).
+// U+034F after 30 non-starters and composes across a backward-combining starter (e U+09D7 U+0329 U+0302).
 func nfc(s string) string {
 	if needsExactNFC(s) {
 		return nfcExact(s)

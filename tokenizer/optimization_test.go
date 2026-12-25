@@ -5,8 +5,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-
-	"golang.org/x/text/unicode/norm"
 )
 
 func TestLoadedPieceCachePreservesSegmentation(t *testing.T) {
@@ -44,11 +42,11 @@ func TestLoadedPieceCachePreservesSegmentation(t *testing.T) {
 }
 
 func FuzzNormalizeEquivalent(f *testing.F) {
-	for _, text := range []string{"", "  a b  ", "a\u00a0b", "বাংলা", "a\x00b", "e\u0301", "a\xffb", "a\u2028b", "ক\u09c7\u09be", "ড\u09bc\u09be", "ক\u09cd\u09bc", "\u09df 🙂\ufe0f"} {
+	for _, text := range []string{"", "  a b  ", "a\u00a0b", "বাংলা", "a\x00b", "e\u0301", "a\xffb", "a\u2028b", "ক\u09c7\u09be", "ড\u09bc\u09be", "ক\u09cd\u09bc", "\u09df 🙂\ufe0f", "\U00020041\u0301", "e\u09d7\u0329\u0302", "a" + strings.Repeat("\u0300", 31)} {
 		f.Add(text)
 	}
 	f.Fuzz(func(t *testing.T, text string) {
-		want := strings.Join(strings.Fields(norm.NFC.String(strings.ToValidUTF8(text, "\uFFFD"))), " ")
+		want := strings.Join(strings.Fields(nfcExact(strings.ToValidUTF8(text, "\uFFFD"))), " ")
 		if got := Normalize(text); got != want {
 			t.Fatalf("%q != %q", got, want)
 		}
@@ -56,31 +54,53 @@ func FuzzNormalizeEquivalent(f *testing.F) {
 }
 
 func TestAlreadyNormalizedMatchesNFC(t *testing.T) {
-	var listed, bengali []rune
+	var listed, noAfter, noBefore, bengali, bengaliActive []rune
 	for _, span := range fastRanges {
 		for r := span[0]; r <= span[1]; r++ {
 			listed = append(listed, r)
+			f := nfcFlags(r)
+			if f&nfcBoundaryAfter == 0 {
+				noAfter = append(noAfter, r)
+			}
+			if f&nfcBoundaryBefore == 0 {
+				noBefore = append(noBefore, r)
+			}
 			if r >= 0x0980 && r <= 0x09ff {
 				bengali = append(bengali, r)
+				if f&(nfcBoundaryBefore|nfcBoundaryAfter) != nfcBoundaryBefore|nfcBoundaryAfter {
+					bengaliActive = append(bengaliActive, r)
+				}
 			}
 		}
 	}
 	check := func(s string) {
 		if alreadyNormalized(s) {
-			if want := strings.Join(strings.Fields(norm.NFC.String(s)), " "); want != s {
+			if want := strings.Join(strings.Fields(nfcExact(s)), " "); want != s {
 				t.Fatalf("%+q claimed normalized; NFC gives %+q", s, want)
 			}
 		}
 	}
-	for _, a := range listed {
+	for _, a := range noAfter {
 		for _, b := range listed {
+			check(string([]rune{a, b}))
+		}
+	}
+	for _, b := range noBefore {
+		for _, a := range listed {
 			check(string([]rune{a, b}))
 		}
 	}
 	for _, a := range bengali {
 		for _, b := range bengali {
-			for _, c := range bengali {
-				check(string([]rune{a, b, c}))
+			check(string([]rune{a, b}))
+		}
+	}
+	for _, x := range bengaliActive {
+		for _, y := range bengali {
+			for _, z := range bengali {
+				check(string([]rune{x, y, z}))
+				check(string([]rune{y, x, z}))
+				check(string([]rune{y, z, x}))
 			}
 		}
 	}

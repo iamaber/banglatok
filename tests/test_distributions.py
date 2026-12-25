@@ -1,3 +1,4 @@
+import contextlib
 import importlib.util
 import io
 import os
@@ -25,8 +26,9 @@ CHECK_DIST = _load_check_dist()
 
 
 class DistributionTests(unittest.TestCase):
-    def check(
+    def _build_archives(
         self,
+        root: Path,
         *,
         omit_native=False,
         omit_fast=False,
@@ -37,62 +39,76 @@ class DistributionTests(unittest.TestCase):
         extra_wheel=(),
         wrong_version=False,
     ):
+        notices = sorted(CHECK_DIST.NOTICES)
+        wheel_data = sorted(CHECK_DIST.WHEEL_PACKAGE_DATA)
+        sdist_data = sorted(CHECK_DIST.SDIST_PACKAGE_DATA)
+        source = [
+            "pyproject.toml",
+            "setup.py",
+            "go.mod",
+            "go.sum",
+            "tokenizer/model.go",
+            "internal/atomicfile/atomicfile.go",
+            "internal/native/native.go",
+            "cmd/bntok-shared/main.go",
+            "cmd/bntok-shared/default.pgo",
+            "src/banglatok/_fast.c",
+            "src/banglatok/_fast.pyi",
+            *(f"src/banglatok/{name}" for name in sdist_data),
+            *notices,
+            *extra_sdist,
+        ]
+        with tarfile.open(root / "banglatok-0.1.0a1.tar.gz", "w:gz") as archive:
+            for name in source:
+                entry = tarfile.TarInfo(f"banglatok-0.1.0a1/{name}")
+                entry.size = 1
+                archive.addfile(entry, io.BytesIO(b"x"))
+        info = "banglatok-0.1.0a1.dist-info"
+        with zipfile.ZipFile(
+            root / "banglatok-0.1.0a1-cp310-abi3-linux_x86_64.whl", "w"
+        ) as archive:
+            version = "9.9.9" if wrong_version else "0.1.0a1"
+            archive.writestr(
+                f"{info}/METADATA",
+                f"Name: banglatok\nVersion: {version}\n"
+                "License-Expression: MIT AND BSD-3-Clause AND CC-BY-SA-4.0\n"
+                "Requires-Python: >=3.10\n",
+            )
+            archive.writestr(
+                f"{info}/WHEEL", "Root-Is-Purelib: false\nTag: cp310-abi3-linux_x86_64\n"
+            )
+            for name in notices:
+                archive.writestr(f"{info}/licenses/{name}", "notice")
+            for name in [*wheel_data, "py.typed"]:
+                if not (omit_model and name.startswith("pretrained/")):
+                    archive.writestr(f"banglatok/{name}", "fixture")
+            if include_raw_json:
+                archive.writestr("banglatok/pretrained/bn-bpe-58k.json", "{}")
+            if not omit_native:
+                archive.writestr("banglatok/_go.so", b"native fixture")
+            if not omit_fast:
+                archive.writestr("banglatok/_fast.abi3.so", b"fast fixture")
+            if leak:
+                archive.writestr("data/raw/private.jsonl", "must not ship")
+            for name in extra_wheel:
+                archive.writestr(name, "extra")
+
+    def check(self, **kwargs):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            notices = sorted(CHECK_DIST.NOTICES)
-            wheel_data = sorted(CHECK_DIST.WHEEL_PACKAGE_DATA)
-            sdist_data = sorted(CHECK_DIST.SDIST_PACKAGE_DATA)
-            source = [
-                "pyproject.toml",
-                "setup.py",
-                "go.mod",
-                "go.sum",
-                "tokenizer/model.go",
-                "internal/atomicfile/atomicfile.go",
-                "internal/native/native.go",
-                "cmd/bntok-shared/main.go",
-                "cmd/bntok-shared/default.pgo",
-                "src/banglatok/_fast.c",
-                "src/banglatok/_fast.pyi",
-                *(f"src/banglatok/{name}" for name in sdist_data),
-                *notices,
-                *extra_sdist,
-            ]
-            with tarfile.open(root / "banglatok-0.1.0a1.tar.gz", "w:gz") as archive:
-                for name in source:
-                    entry = tarfile.TarInfo(f"banglatok-0.1.0a1/{name}")
-                    entry.size = 1
-                    archive.addfile(entry, io.BytesIO(b"x"))
-            info = "banglatok-0.1.0a1.dist-info"
-            with zipfile.ZipFile(
-                root / "banglatok-0.1.0a1-cp310-abi3-linux_x86_64.whl", "w"
-            ) as archive:
-                version = "9.9.9" if wrong_version else "0.1.0a1"
-                archive.writestr(
-                    f"{info}/METADATA",
-                    f"Name: banglatok\nVersion: {version}\n"
-                    "License-Expression: MIT AND BSD-3-Clause AND CC-BY-SA-4.0\n"
-                    "Requires-Python: >=3.10\n",
-                )
-                archive.writestr(
-                    f"{info}/WHEEL", "Root-Is-Purelib: false\nTag: cp310-abi3-linux_x86_64\n"
-                )
-                for name in notices:
-                    archive.writestr(f"{info}/licenses/{name}", "notice")
-                for name in [*wheel_data, "py.typed"]:
-                    if not (omit_model and name.startswith("pretrained/")):
-                        archive.writestr(f"banglatok/{name}", "fixture")
-                if include_raw_json:
-                    archive.writestr("banglatok/pretrained/bn-bpe-58k.json", "{}")
-                if not omit_native:
-                    archive.writestr("banglatok/_go.so", b"native fixture")
-                if not omit_fast:
-                    archive.writestr("banglatok/_fast.abi3.so", b"fast fixture")
-                if leak:
-                    archive.writestr("data/raw/private.jsonl", "must not ship")
-                for name in extra_wheel:
-                    archive.writestr(name, "extra")
-            return subprocess.run(
+            self._build_archives(root, **kwargs)
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    CHECK_DIST.check(root, "0.1.0a1")
+            except ValueError as error:
+                return SimpleNamespace(returncode=2, stderr=str(error))
+            return SimpleNamespace(returncode=0, stderr="")
+
+    def test_complete_release_archives_are_accepted(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self._build_archives(root)
+            result = subprocess.run(
                 [
                     sys.executable,
                     str(Path(__file__).resolve().parents[1] / "tools/check_dist.py"),
@@ -103,10 +119,7 @@ class DistributionTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
             )
-
-    def test_complete_release_archives_are_accepted(self):
-        result = self.check()
-        self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_missing_native_runtime_is_rejected(self):
         result = self.check(omit_native=True)

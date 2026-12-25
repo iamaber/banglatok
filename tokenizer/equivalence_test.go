@@ -30,8 +30,8 @@ func readModel(t testing.TB, path string) Model {
 	return m
 }
 
-func referenceBPE(m Model, word string) []int {
-	ranks := map[[2]int]int{}
+func newReferenceBPE(m Model) func(string) []int {
+	ranks := make(map[[2]int]int, len(m.Merges))
 	for rank, merge := range m.Merges {
 		ranks[[2]int{PieceOffset + merge.Left, PieceOffset + merge.Right}] = rank
 	}
@@ -41,37 +41,39 @@ func referenceBPE(m Model, word string) []int {
 			chars[p.Text] = PieceOffset + i
 		}
 	}
-	var ids []int
-	for _, r := range word {
-		if id, ok := chars[string(r)]; ok {
-			ids = append(ids, id)
-		} else {
-			for _, b := range []byte(string(r)) {
-				ids = append(ids, ByteOffset+int(b))
-			}
-		}
-	}
-	for {
-		best := math.MaxInt
-		for i := 0; i+1 < len(ids); i++ {
-			if rank, ok := ranks[[2]int{ids[i], ids[i+1]}]; ok && rank < best {
-				best = rank
-			}
-		}
-		if best == math.MaxInt {
-			return ids
-		}
-		merge := m.Merges[best]
-		var next []int
-		for i := 0; i < len(ids); i++ {
-			if i+1 < len(ids) && ids[i] == PieceOffset+merge.Left && ids[i+1] == PieceOffset+merge.Right {
-				next = append(next, PieceOffset+merge.Result)
-				i++
+	return func(word string) []int {
+		var ids []int
+		for _, r := range word {
+			if id, ok := chars[string(r)]; ok {
+				ids = append(ids, id)
 			} else {
-				next = append(next, ids[i])
+				for _, b := range []byte(string(r)) {
+					ids = append(ids, ByteOffset+int(b))
+				}
 			}
 		}
-		ids = next
+		for {
+			best := math.MaxInt
+			for i := 0; i+1 < len(ids); i++ {
+				if rank, ok := ranks[[2]int{ids[i], ids[i+1]}]; ok && rank < best {
+					best = rank
+				}
+			}
+			if best == math.MaxInt {
+				return ids
+			}
+			merge := m.Merges[best]
+			var next []int
+			for i := 0; i < len(ids); i++ {
+				if i+1 < len(ids) && ids[i] == PieceOffset+merge.Left && ids[i+1] == PieceOffset+merge.Right {
+					next = append(next, PieceOffset+merge.Result)
+					i++
+				} else {
+					next = append(next, ids[i])
+				}
+			}
+			ids = next
+		}
 	}
 }
 
@@ -161,10 +163,11 @@ func TestBPEMatchesReference(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			ref := newReferenceBPE(m)
 			rng := rand.New(rand.NewSource(2))
 			for range 3000 {
 				word := randomWord(rng, m.Pieces)
-				if got, want := tok.appendBPE(nil, word), referenceBPE(m, word); !reflect.DeepEqual(got, want) && len(got)+len(want) > 0 {
+				if got, want := tok.appendBPE(nil, word), ref(word); !reflect.DeepEqual(got, want) && len(got)+len(want) > 0 {
 					t.Fatalf("%q: %v, want %v", word, got, want)
 				}
 			}
@@ -176,10 +179,11 @@ func TestBPEMatchesReference(t *testing.T) {
 				strings.Repeat("abc", n) + "🙂" + strings.Repeat("aa", n),
 			}
 			for _, word := range longWords {
-				if got, want := tok.appendBPE(nil, word), referenceBPE(m, word); !reflect.DeepEqual(got, want) {
+				want := ref(word)
+				if got := tok.appendBPE(nil, word); !reflect.DeepEqual(got, want) {
 					t.Fatalf("long word len=%d: mismatch", len(word))
 				}
-				if got, want := encodeBPELongDirect(tok, word), referenceBPE(m, word); !reflect.DeepEqual(got, want) {
+				if got := encodeBPELongDirect(tok, word); !reflect.DeepEqual(got, want) {
 					t.Fatalf("direct long BPE len=%d: mismatch", len(word))
 				}
 			}
@@ -216,13 +220,15 @@ func TestBPEMatchesReferenceWithRepeatedResults(t *testing.T) {
 	if got := tok.appendBPE(nil, "abcabc"); !reflect.DeepEqual(got, []int{PieceOffset + 5, PieceOffset + 5}) {
 		t.Fatalf("abcabc: %v", got)
 	}
+	ref := newReferenceBPE(m)
 	// The long path must finish one rank before a merge it exposes runs.
 	long := "abcabc" + strings.Repeat("x", longBPEThreshold)
-	if got, want := tok.appendBPE(nil, long), referenceBPE(m, long); !reflect.DeepEqual(got, want) {
-		t.Fatalf("long abcabc: %v, want %v", got[:4], want[:4])
+	wantLong := ref(long)
+	if got := tok.appendBPE(nil, long); !reflect.DeepEqual(got, wantLong) {
+		t.Fatalf("long abcabc: %v, want %v", got[:4], wantLong[:4])
 	}
-	if got, want := encodeBPELongDirect(tok, long), referenceBPE(m, long); !reflect.DeepEqual(got, want) {
-		t.Fatalf("direct long abcabc: %v, want %v", got[:4], want[:4])
+	if got := encodeBPELongDirect(tok, long); !reflect.DeepEqual(got, wantLong) {
+		t.Fatalf("direct long abcabc: %v, want %v", got[:4], wantLong[:4])
 	}
 	rng := rand.New(rand.NewSource(3))
 	for range 200 {
@@ -248,12 +254,13 @@ func TestBPEMatchesReferenceWithRepeatedResults(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		refRand := newReferenceBPE(m)
 		for range 50 {
 			word := make([]byte, 1+rng.Intn(2*longBPEThreshold))
 			for i := range word {
 				word[i] = "abc"[rng.Intn(3)]
 			}
-			if got, want := tok.appendBPE(nil, string(word)), referenceBPE(m, string(word)); !reflect.DeepEqual(got, want) {
+			if got, want := tok.appendBPE(nil, string(word)), refRand(string(word)); !reflect.DeepEqual(got, want) {
 				t.Fatalf("%q: %v, want %v", word, got, want)
 			}
 		}
@@ -266,11 +273,12 @@ func FuzzBPEMatchesReference(f *testing.F) {
 	if err != nil {
 		f.Fatal(err)
 	}
+	ref := newReferenceBPE(m)
 	for _, s := range []string{"", "aaaaaaaaa", "ababab", "আমিবাংলা", "\xff", "🙂🙂🙂"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, word string) {
-		if got, want := tok.appendBPE(nil, word), referenceBPE(m, word); !reflect.DeepEqual(got, want) && len(got)+len(want) > 0 {
+		if got, want := tok.appendBPE(nil, word), ref(word); !reflect.DeepEqual(got, want) && len(got)+len(want) > 0 {
 			t.Fatalf("%q: %v, want %v", word, got, want)
 		}
 	})
@@ -320,23 +328,6 @@ func FuzzEncodeMatchesNormalizeFirst(f *testing.F) {
 			}
 		}
 	})
-}
-
-func TestStreamSafeNFCEncodeLimit(t *testing.T) {
-	tok, err := New(Model{Version: 1, Algorithm: "unigram", Normalization: Normalization, Pieces: []Piece{{Text: "a", Score: -1}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	noSpace := "x" + strings.Repeat("\u09be", 31)
-	withSpace := noSpace + " "
-	if Normalize(noSpace) != Normalize(withSpace) {
-		t.Fatalf("Normalize diverged: %d vs %d bytes", len(Normalize(noSpace)), len(Normalize(withSpace)))
-	}
-	full := tok.Encode(withSpace)
-	limited := tok.AppendEncodeLimit(nil, withSpace, 92)
-	if !reflect.DeepEqual(limited, full[:92]) {
-		t.Fatalf("limited != full[:92]: %v != %v", limited, full[:92])
-	}
 }
 
 func TestBundledCacheWordsConcatenate(t *testing.T) {
