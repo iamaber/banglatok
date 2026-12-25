@@ -132,7 +132,8 @@ func TestWritePreservesProtectedDACLOnWindows(t *testing.T) {
 	}
 	defer syscall.LocalFree(syscall.Handle(uintptr(unsafe.Pointer(sddlOut))))
 	gotSDDL := syscall.UTF16ToString((*[1 << 16]uint16)(unsafe.Pointer(sddlOut))[:])
-	if !strings.HasPrefix(gotSDDL, "D:P(") || strings.Count(gotSDDL, "(") != 1 {
+	flags, ace, hasACE := strings.Cut(gotSDDL, "(")
+	if !hasACE || !strings.HasPrefix(flags, "D:P") || strings.Count(gotSDDL, "(") != 1 || strings.Contains(ace, "ID") {
 		t.Fatalf("unexpected DACL after Write (inherited ACEs leaked?): %s", gotSDDL)
 	}
 }
