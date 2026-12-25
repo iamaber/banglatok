@@ -90,13 +90,23 @@ func isEnglishContraction(s string) int {
 // PreTokenize partitions an already-normalized string norm into contiguous
 // chunks such that concatenating (" " if hasSpace) + token reproduces " " + norm.
 func PreTokenize(mode, norm string, emit func(hasSpace bool, token string)) {
+	preTokenize(mode, norm, func(hasSpace bool, token string) bool {
+		emit(hasSpace, token)
+		return true
+	})
+}
+
+// preTokenize is PreTokenize that stops once emit returns false.
+func preTokenize(mode, norm string, emit func(hasSpace bool, token string) bool) {
 	if len(norm) == 0 {
 		return
 	}
 	if mode == PreTokenizerLeadSpace {
 		for len(norm) > 0 {
 			n := indexSpace(norm)
-			emit(true, norm[:n])
+			if !emit(true, norm[:n]) {
+				return
+			}
 			norm = norm[min(n+1, len(norm)):]
 		}
 		return
@@ -130,7 +140,9 @@ func PreTokenize(mode, norm string, emit func(hasSpace bool, token string)) {
 					}
 					i += nw
 				}
-				emit(hasSpace, norm[start:i])
+				if !emit(hasSpace, norm[start:i]) {
+					return
+				}
 				hasSpace = false
 				continue
 			}
@@ -143,19 +155,25 @@ func PreTokenize(mode, norm string, emit func(hasSpace bool, token string)) {
 						break
 					}
 				}
-				emit(hasSpace, norm[start:i])
+				if !emit(hasSpace, norm[start:i]) {
+					return
+				}
 				hasSpace = false
 				continue
 			}
 			if !hasSpace && b == '\'' {
 				if clen := isEnglishContraction(norm[i:]); clen > 0 {
 					i += clen
-					emit(false, norm[start:i])
+					if !emit(false, norm[start:i]) {
+						return
+					}
 					continue
 				}
 			}
 			i++
-			emit(hasSpace, norm[start:i])
+			if !emit(hasSpace, norm[start:i]) {
+				return
+			}
 			hasSpace = false
 			continue
 		}
@@ -170,7 +188,9 @@ func PreTokenize(mode, norm string, emit func(hasSpace bool, token string)) {
 						break
 					}
 				}
-				emit(hasSpace, norm[start:i])
+				if !emit(hasSpace, norm[start:i]) {
+					return
+				}
 				hasSpace = false
 				continue
 			}
@@ -191,7 +211,9 @@ func PreTokenize(mode, norm string, emit func(hasSpace bool, token string)) {
 				}
 				break
 			}
-			emit(hasSpace, norm[start:i])
+			if !emit(hasSpace, norm[start:i]) {
+				return
+			}
 			hasSpace = false
 			continue
 		}
@@ -208,7 +230,9 @@ func PreTokenize(mode, norm string, emit func(hasSpace bool, token string)) {
 				i += nw
 			}
 		}
-		emit(hasSpace, norm[start:i])
+		if !emit(hasSpace, norm[start:i]) {
+			return
+		}
 		hasSpace = false
 	}
 }

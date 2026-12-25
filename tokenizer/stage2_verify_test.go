@@ -478,7 +478,7 @@ func TestVerifyStage2BarriersEndToEndV3Paths(t *testing.T) {
 	}
 	buildCore4(0, "")
 
-	refV3GlobalEncode := func(tok *Tokenizer, text string) []int {
+	refV3GlobalEncode := func(tok *Tokenizer, m Model, text string) []int {
 		norm := Normalize(text)
 		if len(norm) == 0 {
 			return nil
@@ -488,10 +488,10 @@ func TestVerifyStage2BarriersEndToEndV3Paths(t *testing.T) {
 			if hasSpace {
 				stage1 = tok.appendBPESpaced(stage1, chunk)
 			} else {
-				stage1 = tok.appendBPEChunk(stage1, chunk)
+				stage1 = tok.appendBPE(stage1, chunk)
 			}
 		})
-		return refGlobalStage2BPE(buildRefStage2Map(tok.model), stage1)
+		return refGlobalStage2BPE(buildRefStage2Map(m), stage1)
 	}
 
 	for _, mode := range []string{PreTokenizerUnicodeV1, PreTokenizerLeadSpace} {
@@ -512,14 +512,14 @@ func TestVerifyStage2BarriersEndToEndV3Paths(t *testing.T) {
 				}
 
 				for _, text := range texts {
-					want := refV3GlobalEncode(tok, text)
+					want := refV3GlobalEncode(tok, m, text)
 					got := tok.Encode(text)
 					if !slices.Equal(got, want) {
 						t.Fatalf("Encode(%q) mismatch:\ngot =%v\nwant=%v", text, got, want)
 					}
 					// Check early-stop limits + ASCII whitespace and NFC fallback forms
 					for _, variant := range []string{text, text + " ", text + "  x", text + "\tx", text + "\nx", text + "\rx", text + " e\u0301"} {
-						wantVar := refV3GlobalEncode(tok, variant)
+						wantVar := refV3GlobalEncode(tok, m, variant)
 						if gotVar := tok.Encode(variant); !slices.Equal(gotVar, wantVar) {
 							t.Fatalf("Encode(%q) mismatch:\ngot =%v\nwant=%v", variant, gotVar, wantVar)
 						}
@@ -542,7 +542,8 @@ func TestVerifyStage2BarriersEndToEndV3Paths(t *testing.T) {
 }
 
 // TestVerifyStage2Barriers64BitMergeTable exercises the 64-bit mergeTable path
-// in flushStage2Island and applyBPETableRange64 against global Stage-2 BPE.
+// in flushStage2Island and applyBPETableRange (which routes 64-bit tables to
+// appendBPELongRange) against global Stage-2 BPE.
 func TestVerifyStage2Barriers64BitMergeTable(t *testing.T) {
 	models := makeAdversarialStage2Models(t)
 	streams := allStreamsOver([]int{PieceOffset + 6, PieceOffset + 7, PieceOffset + 8, PieceOffset + 9, PieceOffset + 10}, 2, 5)

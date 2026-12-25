@@ -108,6 +108,9 @@ func TestMergeTableMatchesMap(t *testing.T) {
 				t.Fatalf("%s: stage2 pair %x = %x, want %x", path, key, got, merge)
 			}
 		}
+		if got := tok.Merges(); !reflect.DeepEqual(got, m.Merges) && len(got)+len(m.Merges) > 0 {
+			t.Fatalf("%s: Merges() does not rebuild the model's merges", path)
+		}
 		rng := rand.New(rand.NewSource(1))
 		limit := PieceOffset + len(m.Pieces)
 		for range 1_000_000 {
@@ -116,7 +119,7 @@ func TestMergeTableMatchesMap(t *testing.T) {
 			if !ok {
 				merge = noMerge
 			}
-			if got := tok.merge(left, right); got != merge {
+			if got := tok.mergeRanks.find(pairKey(left, right)); got != merge {
 				t.Fatalf("%s: pair %d,%d = %x, want %x", path, left, right, got, merge)
 			}
 		}
@@ -202,7 +205,7 @@ func encodeBPELongDirect(tok *Tokenizer, word string) []int {
 	if len(ids) < 2 {
 		return ids
 	}
-	return tok.appendBPELong(ids, 0, len(ids))
+	return ids[:appendBPELongRange(ids, 0, len(ids), &tok.mergeRanks)]
 }
 
 func TestBPEMatchesReferenceWithRepeatedResults(t *testing.T) {
@@ -309,7 +312,7 @@ func FuzzEncodeMatchesNormalizeFirst(f *testing.F) {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, text string) {
-		want := tok.appendNormalized(nil, Normalize(text), new([]viterbiState))
+		want := tok.appendNormalized(nil, 0, Normalize(text), new([]viterbiState), 0)
 		if got := tok.Encode(text); !reflect.DeepEqual(got, want) && len(got)+len(want) > 0 {
 			t.Fatalf("%+q: %v, want %v", text, got, want)
 		}

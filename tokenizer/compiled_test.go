@@ -168,7 +168,7 @@ func TestCompiledRejectsDamage(t *testing.T) {
 	check("stale", good, append(bytes.Clone(source), ' '))
 	// A rehashed payload that disagrees with the encoder is also rejected.
 	forged := bytes.Clone(good)
-	forged[len(forged)-4*len(cacheWords(m))-8] ^= 1
+	forged[len(forged)-4*cachedWordCount(t, m)-8] ^= 1
 	sum := sha256.Sum256(forged[compiledHeader:])
 	copy(forged[compiledHeader-sha256.Size:], sum[:])
 	check("forged", forged, source)
@@ -187,7 +187,7 @@ func TestBundledCompiledCurrent(t *testing.T) {
 		}
 		got, err := os.ReadFile(CompiledPath(path))
 		if err != nil || !bytes.Equal(got, want) {
-			t.Fatalf("%s is stale; run go run ./tools/compile_model %s", CompiledPath(path), path)
+			t.Fatalf("%s is stale; run go run ./cmd/bntok compile %s", CompiledPath(path), path)
 		}
 		if _, err := loadSidecar(path); err != nil {
 			t.Fatal(err)
@@ -213,7 +213,7 @@ func FuzzCompiledPayload(f *testing.F) {
 		b := append(bytes.Clone(good[:compiledHeader]), payload...)
 		sum := sha256.Sum256(payload)
 		copy(b[compiledHeader-sha256.Size:], sum[:])
-		if tok, err := parseCompiled(b, bytes.NewReader(source)); err == nil {
+		if tok, err := decodeCompiled(bytes.NewReader(b), int64(len(b)), bytes.NewReader(source)); err == nil {
 			for _, text := range compiledTexts {
 				if _, err := tok.Decode(tok.Encode(text)); err != nil {
 					t.Fatal(err)
@@ -223,6 +223,20 @@ func FuzzCompiledPayload(f *testing.F) {
 	})
 }
 
+// cachedWordCount is the number of words a compiled m caches: its pieces
+// that are valid cache chunks, then its cache words.
+func cachedWordCount(t *testing.T, m Model) int {
+	t.Helper()
+	p, err := packModel(m, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, n := p.cacheablePieces(m.Version)
+	return n + len(m.CacheWords)
+}
+
+// The decoder copies everything it keeps out of its read buffer, so the
+// compiled file's bytes are never retained.
 func TestDecodeCompiledDetachesPayload(t *testing.T) {
 	singleWord := Model{
 		Version:       3,
@@ -255,13 +269,12 @@ func TestDecodeCompiledDetachesPayload(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		payload := string(raw[compiledHeader:])
-		tok, err := decodeCompiled(payload)
+		tok, err := decodeCompiled(bytes.NewReader(raw), int64(len(raw)), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		base := uintptr(unsafe.Pointer(unsafe.StringData(payload)))
-		end := base + uintptr(len(payload))
+		base := uintptr(unsafe.Pointer(unsafe.SliceData(raw)))
+		end := base + uintptr(len(raw))
 		check := func(name, s string) {
 			if len(s) == 0 {
 				return
@@ -274,14 +287,21 @@ func TestDecodeCompiledDetachesPayload(t *testing.T) {
 		check("Algorithm", tok.model.Algorithm)
 		check("Normalization", tok.model.Normalization)
 		check("PreTokenizer", tok.model.PreTokenizer)
-		for _, p := range tok.model.Pieces {
-			check("Piece", p.Text)
-		}
-		for _, w := range tok.model.CacheWords {
-			check("CacheWord", w)
-		}
+		check("text", tok.text)
 		if tok.cache != nil {
 			check("cache.words", tok.cache.words)
 		}
+		if got, want := tok.Encode("a abab"), mustLoadJSON(t, source).Encode("a abab"); !reflect.DeepEqual(got, want) {
+			t.Fatalf("compiled %v != JSON %v", got, want)
+		}
 	}
+}
+
+func mustLoadJSON(t *testing.T, source []byte) *Tokenizer {
+	t.Helper()
+	tok, _, _, err := loadJSON(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tok
 }
