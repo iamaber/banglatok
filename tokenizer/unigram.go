@@ -3,7 +3,6 @@ package tokenizer
 import (
 	"math"
 	"math/rand"
-	"unicode/utf8"
 )
 
 const unigramByteFallbackScore = -30
@@ -125,6 +124,9 @@ func (t *Tokenizer) appendUnigramSample(ids []int, s string, alpha float64, rng 
 	return ids
 }
 
+// trieMatch is one piece, id, spanning bytes [start, end) of a word.
+type trieMatch struct{ start, end, id int32 }
+
 // unigramExpectation computes one EM E-step against the immutable model scores.
 // Corpus order and floating-point addition order are part of reproducible training.
 func (t *Tokenizer) unigramExpectation(words []word) ([]float64, float64) {
@@ -133,9 +135,7 @@ func (t *Tokenizer) unigramExpectation(words []word) ([]float64, float64) {
 	loss := 0.0
 	maxLen := 0
 	for _, w := range words {
-		if len(w.text) > maxLen {
-			maxLen = len(w.text)
-		}
+		maxLen = max(maxLen, len(w.text))
 	}
 	var alphaLocal, betaLocal [64]float64
 	var alphaBuf, betaBuf []float64
@@ -147,6 +147,8 @@ func (t *Tokenizer) unigramExpectation(words []word) ([]float64, float64) {
 		alphaBuf = scratch[:maxLen+1]
 		betaBuf = scratch[maxLen+1:]
 	}
+	var matchLocal [512]trieMatch
+	found := matchLocal[:0]
 	negInf := math.Inf(-1)
 	for _, w := range words {
 		n := len(w.text) + 1
@@ -158,19 +160,32 @@ func (t *Tokenizer) unigramExpectation(words []word) ([]float64, float64) {
 		}
 		alpha[0] = 0
 		beta[len(w.text)] = 0
+		// Walk the trie once per word, then replay the matches, which are
+		// ordered by start and then by end, for all three passes.
+		found = found[:0]
 		for i := range w.text {
-			t.matches(w.text, i, func(end, id int) { alpha[end] = logAdd(alpha[end], alpha[i]+pieces[id].Score) })
+			t.matches(w.text, i, func(end, id int) { found = append(found, trieMatch{int32(i), int32(end), int32(id)}) })
 		}
-		for i := len(w.text) - 1; i >= 0; i-- {
-			if !utf8.RuneStart(w.text[i]) {
-				continue
+		for _, m := range found {
+			alpha[m.end] = logAdd(alpha[m.end], alpha[m.start]+pieces[m.id].Score)
+		}
+		// The backward pass takes starts in descending order, and each start's
+		// matches in ascending order.
+		for hi := len(found); hi > 0; {
+			i := found[hi-1].start
+			lo := hi - 1
+			for lo > 0 && found[lo-1].start == i {
+				lo--
 			}
-			t.matches(w.text, i, func(end, id int) { beta[i] = logAdd(beta[i], pieces[id].Score+beta[end]) })
+			for _, m := range found[lo:hi] {
+				beta[i] = logAdd(beta[i], pieces[m.id].Score+beta[m.end])
+			}
+			hi = lo
 		}
 		z := alpha[len(w.text)]
 		loss -= w.count * z
-		for i := range w.text {
-			t.matches(w.text, i, func(end, id int) { expected[id] += w.count * math.Exp(alpha[i]+pieces[id].Score+beta[end]-z) })
+		for _, m := range found {
+			expected[m.id] += w.count * math.Exp(alpha[m.start]+pieces[m.id].Score+beta[m.end]-z)
 		}
 	}
 	return expected, loss

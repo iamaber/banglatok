@@ -25,6 +25,7 @@ import (
 	"unsafe"
 
 	"github.com/iamaber/banglatok/internal/native"
+	"github.com/iamaber/banglatok/tokenizer"
 )
 
 var registry native.Registry
@@ -201,6 +202,38 @@ func bntok_encode_pair_batch(
 	return C.longlong(size)
 }
 
+// bntok_widen_batch converts count rows of width IDs, padded as the encode
+// batch functions pad them, into caller-owned int64 input IDs and attention mask
+// of count*width values each. rowLengths holds each row's unpadded length.
+//
+//export bntok_widen_batch
+func bntok_widen_batch(ids *C.uint32_t, rowLengths *C.uint32_t, count C.int, width C.int, leftPad C.int, threads C.int,
+	outIDs *C.int64_t, outMask *C.int64_t) C.longlong {
+	if count < 0 || width < 0 {
+		return encodeInvalid
+	}
+	total := int64(count) * int64(width)
+	if total > math.MaxInt32 {
+		return encodeTooLarge
+	}
+	if (rowLengths == nil && count != 0) || (total != 0 && (ids == nil || outIDs == nil || outMask == nil)) {
+		return encodeInvalid
+	}
+	err := native.WidenBatch(
+		unsafe.Slice((*uint32)(unsafe.Pointer(ids)), int(total)),
+		unsafe.Slice((*uint32)(unsafe.Pointer(rowLengths)), int(count)),
+		int(width),
+		leftPad != 0,
+		int(threads),
+		unsafe.Slice((*int64)(unsafe.Pointer(outIDs)), int(total)),
+		unsafe.Slice((*int64)(unsafe.Pointer(outMask)), int(total)),
+	)
+	if err != nil {
+		return batchErrorStatus(err)
+	}
+	return 0
+}
+
 //export bntok_offsets_batch
 func bntok_offsets_batch(
 	handle C.ulonglong,
@@ -305,6 +338,30 @@ func bntok_decode_batch(handle C.ulonglong, ids *C.uint32_t, totalIDs C.int, len
 		*allocated = out
 	}
 	batch.Write(unsafe.Slice((*byte)(unsafe.Pointer(out)), size), rows)
+	return C.longlong(size)
+}
+
+// bntok_normalize applies tokenizer.Normalize to one UTF-8 text and returns the
+// result's byte length. The result goes to out when capacity is large enough,
+// otherwise to a malloc'd *allocated that the caller frees with bntok_free.
+// Input and output memory are only used during the call.
+//
+//export bntok_normalize
+func bntok_normalize(data *C.char, length C.longlong, out *C.char, capacity C.longlong, allocated **C.char) C.longlong {
+	if length < 0 || capacity < 0 || allocated == nil || (data == nil && length != 0) || (out == nil && capacity != 0) {
+		return encodeInvalid
+	}
+	*allocated = nil
+	text := tokenizer.Normalize(unsafe.String((*byte)(unsafe.Pointer(data)), int(length)))
+	size := len(text)
+	if size > int(capacity) {
+		out = C.bntok_alloc_bytes(C.size_t(size))
+		if out == nil {
+			return encodeTooLarge
+		}
+		*allocated = out
+	}
+	copy(unsafe.Slice((*byte)(unsafe.Pointer(out)), size), text)
 	return C.longlong(size)
 }
 

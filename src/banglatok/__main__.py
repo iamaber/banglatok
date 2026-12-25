@@ -4,8 +4,19 @@ import json
 import os
 import sys
 from collections.abc import Iterator, Sequence
+from typing import Protocol
 
 from . import DEFAULT_MODEL, Tokenizer, available_models
+
+
+class _SupportsWrite(Protocol):
+    def write(self, s: str, /) -> object: ...
+
+
+class _ArgumentParser(argparse.ArgumentParser):
+    def _print_message(self, message: str, file: _SupportsWrite | None = None) -> None:
+        if message:
+            (sys.stderr if file is None else file).write(message)
 
 
 class _VersionAction(argparse.Action):
@@ -38,20 +49,26 @@ class _VersionAction(argparse.Action):
 
 
 def _stdin_lines_by_read() -> Iterator[list[str]]:
+    """Yield stdin's lines as they arrive, ending them at \\n, \\r\\n or \\r."""
     read1 = getattr(getattr(sys.stdin, "buffer", None), "read1", None)
     if read1 is None:
         for line in sys.stdin:
-            yield [line.rstrip("\r\n")]
+            text = line.replace("\r\n", "\n").replace("\r", "\n")
+            yield text.removesuffix("\n").split("\n")
         return
     pending = bytearray()
+    scanned = 0  # pending holds no line break before this index
     while data := read1(1 << 16):
         pending += data
+        # A final "\r" may be the first half of "\r\n", so it waits for more input.
         limit = len(pending) - 1 if pending.endswith(b"\r") else len(pending)
-        end = max(pending.rfind(b"\n", 0, limit), pending.rfind(b"\r", 0, limit))
+        end = max(pending.rfind(b"\n", scanned, limit), pending.rfind(b"\r", scanned, limit))
         if end < 0:
+            scanned = limit
             continue
         ready = bytes(pending[: end + 1])
         del pending[: end + 1]
+        scanned = limit - end - 1
         yield [line.decode("utf-8") for line in ready.splitlines()]
     if pending:
         yield [line.decode("utf-8") for line in bytes(pending).splitlines()]
@@ -73,7 +90,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _run(argv: Sequence[str] | None) -> int:
-    parser = argparse.ArgumentParser(
+    parser = _ArgumentParser(
         prog="banglatok",
         description="Tokenize Bangla, English and Banglish text. Reads standard input "
         "line by line when no text is given.",

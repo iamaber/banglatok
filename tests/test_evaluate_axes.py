@@ -229,3 +229,93 @@ class EvaluatorUnitTests(unittest.TestCase):
         self.assertEqual(display(inside), "src/banglatok/m.json")
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(display(Path(tmp) / "m.bntok"), "m.bntok")
+
+    def test_bundled_candidates_report_byte_fallback_ids(self):
+        engines = self.ev["load_candidates_resilient"](Path("."), [], [], native_only=True)
+        self.assertTrue(engines)
+        for engine in engines:
+            self.assertEqual(engine.byte_fallback_ids, range(4, 260), engine.name)
+
+    def test_skipped_contenders_are_recorded(self):
+        skipped: list[dict[str, str]] = []
+        with patch.dict(sys.modules, sentencepiece=None, tiktoken=None, transformers=None):
+            self.ev["load_candidates_resilient"](
+                Path("."), [Path("missing.model")], [], native_only=False, skipped=skipped
+            )
+        names = {item["name"] for item in skipped}
+        self.assertIn("missing.model", names)
+        self.assertIn("tiktoken o200k_base", names)
+        self.assertIn("Qwen3", names)
+
+    def test_cpu_model_flag_and_skipped_field_in_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            corpus = root / "test.jsonl"
+            corpus.write_text("\n" + json.dumps({"bucket": "en", "text": TEXT}) + "\n\n")
+            output = root / "out.json"
+            argv = [
+                str(SCRIPT),
+                "--test-jsonl",
+                str(corpus),
+                "--review-limit",
+                "0",
+                "--output",
+                str(output),
+                "--native-only",
+                "--skip-memory",
+                "--repeats",
+                "1",
+                "--cpu-model",
+                "Test CPU X",
+            ]
+            with (
+                patch.dict(os.environ, TOKENIZERS_PARALLELISM="false", RAYON_NUM_THREADS="1"),
+                patch.dict(sys.modules, tokenizers=None),
+                patch.object(sys, "path", sys.path.copy()),
+                patch.object(sys, "argv", argv),
+                redirect_stdout(io.StringIO()),
+                redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit),
+            ):
+                runpy.run_path(str(SCRIPT), run_name="__main__")
+            report = json.loads(output.read_text())
+            self.assertEqual(report["cpu_model"], "Test CPU X")
+            self.assertEqual(report["skipped"], [])
+
+    def test_load_validation_skips_blank_lines_and_reviews_uses_json_decoder(self):
+        cp = runpy.run_path(str(SCRIPT.parent / "compare_popular.py"))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            jsonl = root / "val.jsonl"
+            jsonl.write_text(
+                "\n" + json.dumps({"bucket": "en", "text": "hello world"}) + "\n   \n",
+                encoding="utf-8",
+            )
+            self.assertEqual(cp["load_validation"](jsonl), [("en", "hello world")])
+
+            reviews = root / "reviews.json"
+            reviews.write_text(
+                '[{"Reviews": [{"Review Content": "ami bangla bhalo bashi onek"}]}, {"Reviews": [',
+                encoding="utf-8",
+            )
+            with redirect_stderr(io.StringIO()):
+                got = cp["load_reviews"](reviews, 10)
+            self.assertEqual(got, [("latin script", "ami bangla bhalo bashi onek")])
+
+    def test_quality_by_bucket_encodes_once(self):
+        cp = runpy.run_path(str(SCRIPT.parent / "compare_popular.py"))
+        calls = 0
+
+        def batch(texts):
+            nonlocal calls
+            calls += 1
+            return [[1, 2] for _ in texts]
+
+        cand = cp["Candidate"](
+            "fake", "fake", 10, lambda _: [1, 2], batch, lambda _: "a b", 0, "test"
+        )
+        res = cp["quality_by_bucket"](cand, [("en", "a b"), ("bn", "a b")])
+        self.assertEqual(calls, 1)
+        self.assertEqual(res["all"]["tokens"], 4)
+        self.assertEqual(res["en"]["tokens"], 2)
+        self.assertEqual(res["bn"]["tokens"], 2)

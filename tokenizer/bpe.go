@@ -1,7 +1,6 @@
 package tokenizer
 
 import (
-	"container/heap"
 	"fmt"
 	"io"
 	"math"
@@ -25,13 +24,13 @@ const (
 	s2StartRight
 )
 
-func (t *Tokenizer) initBPE() error {
-	vocabSize := PieceOffset + len(t.model.Pieces)
-	totalMerges := len(t.model.Merges)
-	stage1Count := totalMerges
+func (t *Tokenizer) initBPE(merges []mergeRule) error {
+	pieces := t.pieceCount()
+	vocabSize := PieceOffset + pieces
+	stage1Count := len(merges)
 	if t.model.Version == 3 && t.model.Stage1Merges > 0 {
 		stage1Count = t.model.Stage1Merges
-		t.stage2Ranks = newMergeTable(totalMerges-stage1Count, vocabSize, totalMerges)
+		t.stage2Ranks = newMergeTable(len(merges)-stage1Count, vocabSize, len(merges))
 		t.stage2Flags = make([]uint8, vocabSize)
 	}
 	t.mergeRanks = newMergeTable(stage1Count, vocabSize, stage1Count)
@@ -40,9 +39,10 @@ func (t *Tokenizer) initBPE() error {
 	for i := range t.denseCharacters {
 		t.denseCharacters[i] = -1
 	}
-	available, reachable := make([]bool, len(t.model.Pieces)), 0
-	for i, p := range t.model.Pieces {
-		if r, size := utf8.DecodeRuneInString(p.Text); size > 0 && size == len(p.Text) {
+	available, reachable := make([]bool, pieces), 0
+	for i := range pieces {
+		text := t.piece(i)
+		if r, size := utf8.DecodeRuneInString(text); size > 0 && size == len(text) {
 			if r < denseRunes {
 				t.denseCharacters[r] = int32(i)
 			} else {
@@ -52,46 +52,47 @@ func (t *Tokenizer) initBPE() error {
 			reachable++
 		}
 	}
-	isAvailable := func(i int) bool { return i >= 0 && i < len(available) && available[i] }
-	for rank, m := range t.model.Merges {
-		if !isAvailable(m.Left) || !isAvailable(m.Right) || m.Result < 0 || m.Result >= len(t.model.Pieces) {
+	isAvailable := func(i uint32) bool { return i < uint32(len(available)) && available[i] }
+	for rank, m := range merges {
+		if !isAvailable(m[0]) || !isAvailable(m[1]) || m[2] >= uint32(pieces) {
 			return fmt.Errorf("invalid BPE merge")
 		}
-		left, right, result := t.model.Pieces[m.Left].Text, t.model.Pieces[m.Right].Text, t.model.Pieces[m.Result].Text
+		left, right, result := t.piece(int(m[0])), t.piece(int(m[1])), t.piece(int(m[2]))
 		if len(result) != len(left)+len(right) || result[:len(left)] != left || result[len(left):] != right {
 			return fmt.Errorf("BPE merge text mismatch")
 		}
+		l, r, res := PieceOffset+int(m[0]), PieceOffset+int(m[1]), PieceOffset+int(m[2])
 		table := &t.mergeRanks
 		if rank >= stage1Count {
 			table = &t.stage2Ranks
-			t.stage2Flags[PieceOffset+m.Left] |= s2EndLeft
-			t.stage2Flags[PieceOffset+m.Right] |= s2StartRight
+			t.stage2Flags[l] |= s2EndLeft
+			t.stage2Flags[r] |= s2StartRight
 		}
-		if !table.insert(pairKey(PieceOffset+m.Left, PieceOffset+m.Right), uint64(rank)<<32|uint64(PieceOffset+m.Result)) {
+		if !table.insert(pairKey(l, r), uint64(rank)<<32|uint64(res)) {
 			return fmt.Errorf("duplicate BPE merge")
 		}
-		if !available[m.Result] {
-			available[m.Result] = true
+		if !available[m[2]] {
+			available[m[2]] = true
 			reachable++
 		}
 	}
-	if reachable != len(t.model.Pieces) {
+	if reachable != pieces {
 		return fmt.Errorf("BPE vocabulary contains unreachable pieces")
 	}
 	if len(t.stage2Flags) > 0 {
-		s2Merges := t.model.Merges[stage1Count:]
+		s2Merges := merges[stage1Count:]
 		flags := t.stage2Flags
 		for changed := true; changed; {
 			changed = false
 			for i := len(s2Merges) - 1; i >= 0; i-- {
 				m := s2Merges[i]
-				rf := flags[PieceOffset+m.Result]
-				if rf&s2EndLeft != 0 && flags[PieceOffset+m.Right]&s2EndLeft == 0 {
-					flags[PieceOffset+m.Right] |= s2EndLeft
+				rf := flags[PieceOffset+m[2]]
+				if rf&s2EndLeft != 0 && flags[PieceOffset+m[1]]&s2EndLeft == 0 {
+					flags[PieceOffset+m[1]] |= s2EndLeft
 					changed = true
 				}
-				if rf&s2StartRight != 0 && flags[PieceOffset+m.Left]&s2StartRight == 0 {
-					flags[PieceOffset+m.Left] |= s2StartRight
+				if rf&s2StartRight != 0 && flags[PieceOffset+m[0]]&s2StartRight == 0 {
+					flags[PieceOffset+m[0]] |= s2StartRight
 					changed = true
 				}
 			}
@@ -118,6 +119,8 @@ type mergeTable struct {
 type mergeSlot32 struct{ key, merge uint32 }
 type mergeSlot struct{ key, merge uint64 }
 
+// newMergeTable keeps the load factor at or below one quarter: at one half,
+// longer probes cost 3% of validation-corpus encode throughput.
 func newMergeTable(n, vocabSize, maxMerges int) mergeTable {
 	b := uint(3)
 	for 1<<b < 4*n {
@@ -209,6 +212,20 @@ func (m *mergeTable) find(key uint64) uint64 {
 	}
 }
 
+// each visits every merge as token IDs and its rank.
+func (m *mergeTable) each(visit func(left, right, rank, result int)) {
+	for _, s := range m.slots32 {
+		if s.key != 0 {
+			visit(int(s.key>>16), int(s.key&0xffff), int(s.merge>>16), int(s.merge&0xffff))
+		}
+	}
+	for _, s := range m.slots {
+		if s.key != 0 {
+			visit(int(s.key>>32), int(uint32(s.key)), int(s.merge>>32), int(uint32(s.merge)))
+		}
+	}
+}
+
 func (t *Tokenizer) character(r rune) (int, bool) {
 	if r < denseRunes {
 		id := t.denseCharacters[r]
@@ -216,14 +233,6 @@ func (t *Tokenizer) character(r rune) (int, bool) {
 	}
 	id, ok := t.characters[r]
 	return id, ok
-}
-
-func (t *Tokenizer) merge(left, right int) uint64 {
-	return t.mergeRanks.find(pairKey(left, right))
-}
-
-func (t *Tokenizer) appendBPEChunk(ids []int, s string) []int {
-	return t.appendBPE(ids, s)
 }
 
 func (t *Tokenizer) appendRunesAsTokens(ids []int, s string) []int {
@@ -354,7 +363,9 @@ func applyBPETableRange(ids []int, start, end int, table *mergeTable) int {
 	if len(table.slots32) > 0 {
 		return applyBPETableRange32(ids, start, end, table)
 	}
-	return applyBPETableRange64(ids, start, end, table)
+	// 64-bit tables only serve vocabularies past 65,536 IDs; the heap merger
+	// applies the same rank order exactly.
+	return appendBPELongRange(ids, start, end-start, table)
 }
 
 func applyBPETableRange32(ids []int, start, end int, table *mergeTable) int {
@@ -447,96 +458,6 @@ func applyBPETableRange32(ids []int, start, end int, table *mergeTable) int {
 	return start + len(word)
 }
 
-func applyBPETableRange64(ids []int, start, end int, table *mergeTable) int {
-	word := ids[start:end]
-	if len(word) == 2 {
-		if m := table.find(pairKey(word[0], word[1])); m != noMerge {
-			word[0] = int(uint32(m))
-			return start + 1
-		}
-		return end
-	}
-	var local [64]uint64
-	merges := local[:]
-	best := uint64(noMerge)
-	p, i := 0, 0
-	if len(word) > len(merges) {
-		for ; i+1 < len(word); i++ {
-			best = table.find(pairKey(word[i], word[i+1]))
-			if best != noMerge {
-				break
-			}
-		}
-		if best == noMerge {
-			return end
-		}
-		merges = make([]uint64, len(word))
-		for j := range merges[:i] {
-			merges[j] = noMerge
-		}
-		merges[i] = best
-		p = i
-		i++
-	}
-	for ; i+1 < len(word); i++ {
-		m := table.find(pairKey(word[i], word[i+1]))
-		merges[i] = m
-		if m < best {
-			best = m
-			p = i
-		}
-	}
-	if best == noMerge {
-		return end
-	}
-	for steps := 0; len(word) > 1; steps++ {
-		if steps > 0 {
-			if steps == longBPESteps && len(word) > longBPEThreshold && len(word) <= math.MaxInt32 {
-				return appendBPELongRange(ids, start, len(word), table)
-			}
-			var ok bool
-			p, ok = bestMerge(merges[:len(word)-1])
-			if !ok {
-				break
-			}
-			best = merges[p]
-		}
-		result := int(uint32(best))
-		word[p] = result
-		n, again := p+1, false
-		for i := p + 2; i < len(word); i++ {
-			if merges[i] == best && i+1 < len(word) {
-				word[n] = result
-				i++
-				again = true
-			} else {
-				word[n], merges[n] = word[i], merges[i]
-			}
-			n++
-		}
-		word = word[:n]
-		if p > 0 {
-			merges[p-1] = table.find(pairKey(word[p-1], result))
-		}
-		if p+1 < n {
-			merges[p] = table.find(pairKey(result, word[p+1]))
-		}
-		if !again {
-			continue
-		}
-		for i := p + 1; i < n; i++ {
-			if word[i] != result {
-				continue
-			}
-			merges[i-1] = table.find(pairKey(word[i-1], result))
-			if i+1 < n {
-				merges[i] = table.find(pairKey(result, word[i+1]))
-			}
-		}
-	}
-	return start + len(word)
-}
-
 func bestMerge32(merges []uint32) (int, bool) {
 	first := uint64(0xffff)<<32 | math.MaxUint32
 	for i, m := range merges {
@@ -547,24 +468,10 @@ func bestMerge32(merges []uint32) (int, bool) {
 	return int(uint32(first)), first>>32 != 0xffff
 }
 
-func bestMerge(merges []uint64) (int, bool) {
-	first := uint64(noMerge)
-	for i, m := range merges {
-		key := m&^math.MaxUint32 | uint64(i)
-		_, less := bits.Sub64(key, first, 0)
-		first ^= (key ^ first) & -less
-	}
-	return int(uint32(first)), first>>32 != noMerge>>32
-}
-
 const (
 	longBPEThreshold = 256
 	longBPESteps     = 16
 )
-
-func (t *Tokenizer) appendBPELong(ids []int, start, wordLen int) []int {
-	return ids[:appendBPELongRange(ids, start, wordLen, &t.mergeRanks)]
-}
 
 func appendBPELongRange(ids []int, start, wordLen int, table *mergeTable) int {
 	const deadNode = -2
@@ -694,11 +601,13 @@ type pairItem struct {
 	count    float64
 	revision int
 }
+
+// pairHeap is a binary max-heap by count, then by pair, with the same sift
+// steps as container/heap but without boxing each item in an interface.
 type pairHeap []pairItem
 
-func (h pairHeap) Len() int { return len(h) }
-func (h pairHeap) Less(i, j int) bool {
-	a, b := h[i], h[j]
+func (h pairHeap) less(i, j int) bool {
+	a, b := &h[i], &h[j]
 	if a.count != b.count {
 		return a.count > b.count
 	}
@@ -707,9 +616,41 @@ func (h pairHeap) Less(i, j int) bool {
 	}
 	return a.pair[1] < b.pair[1]
 }
-func (h pairHeap) Swap(i, j int) { h[i], h[j] = h[j], h[i] }
-func (h *pairHeap) Push(v any)   { *h = append(*h, v.(pairItem)) }
-func (h *pairHeap) Pop() any     { a := *h; v := a[len(a)-1]; *h = a[:len(a)-1]; return v }
+
+func (h *pairHeap) push(item pairItem) {
+	*h = append(*h, item)
+	s := *h
+	for j := len(s) - 1; j > 0; {
+		i := (j - 1) / 2
+		if !s.less(j, i) {
+			break
+		}
+		s[i], s[j] = s[j], s[i]
+		j = i
+	}
+}
+
+func (h *pairHeap) pop() pairItem {
+	s := *h
+	n := len(s) - 1
+	s[0], s[n] = s[n], s[0]
+	for i := 0; ; {
+		j := 2*i + 1
+		if j >= n {
+			break
+		}
+		if j2 := j + 1; j2 < n && s.less(j2, j) {
+			j = j2
+		}
+		if !s.less(j, i) {
+			break
+		}
+		s[i], s[j] = s[j], s[i]
+		i = j
+	}
+	*h = s[:n]
+	return s[n]
+}
 
 // TrainBPE updates only words affected by a merge. Corpus weights, normalization,
 // word boundaries, all observed characters and fallback match the Unigram run.
@@ -722,27 +663,8 @@ func TrainBPE(counts map[string]float64, vocab, maxPieceRunes int, log io.Writer
 	if !valid {
 		return m, fmt.Errorf("invalid word")
 	}
-	alphabet := input.alphabet()
-	if len(alphabet)+PieceOffset > vocab {
-		return m, fmt.Errorf("vocabulary too small")
-	}
-	index := map[string]int{}
-	for _, s := range alphabet {
-		index[s] = len(m.Pieces)
-		m.Pieces = append(m.Pieces, Piece{s, 0})
-	}
-	words := make([][]int, len(input.words))
-	freq := make([]float64, len(input.words))
-	for i, w := range input.words {
-		freq[i] = w.count
-		for _, r := range w.text {
-			words[i] = append(words[i], index[string(r)])
-		}
-	}
-	if err := runBPEMerges(&m, index, words, freq, vocab, maxPieceRunes, nil, log); err != nil {
-		return m, err
-	}
-	return m, nil
+	err := trainBPE(&m, input, vocab, maxPieceRunes, 0, nil, log)
+	return m, err
 }
 
 // WeightedTokens is a sequence of Stage-1 piece indexes (0-based into Model.Pieces)
@@ -755,35 +677,94 @@ type WeightedTokens struct {
 // TrainBPEv3 trains a Version 3 BPE model with native leading-space pieces
 // under the given pre-tokenizer ("leadspace" or "unicode-v1").
 func TrainBPEv3(counts map[string]float64, preTokenizer string, vocab, maxPieceRunes int, log io.Writer) (Model, error) {
-	m := Model{Version: 3, Algorithm: "bpe", Normalization: Normalization, PreTokenizer: preTokenizer}
-	if !ValidPreTokenizer(preTokenizer) || vocab <= PieceOffset || maxPieceRunes < 1 {
+	return TrainBPEv3Config(counts, BPEConfig{PreTokenizer: preTokenizer, VocabSize: vocab, MaxPieceRunes: maxPieceRunes, Log: log})
+}
+
+// BPEConfig configures TrainBPEv3Config.
+type BPEConfig struct {
+	PreTokenizer  string // "leadspace" or "unicode-v1"
+	VocabSize     int
+	MaxPieceRunes int
+	// MinCharCount, when positive, leaves out of the base alphabet every
+	// character whose count is below it, except ASCII, the Bengali block, the
+	// dandas and ZWNJ/ZWJ. When RawCounts is provided, counts come from
+	// RawCounts rather than mixture-scaled weights. A left-out character
+	// encodes as its UTF-8 bytes and never takes part in a merge.
+	MinCharCount int
+	RawCounts    map[string]int
+	Log          io.Writer
+}
+
+// TrainBPEv3Config trains a Version 3 BPE model like TrainBPEv3, with the
+// options in cfg.
+func TrainBPEv3Config(counts map[string]float64, cfg BPEConfig) (Model, error) {
+	m := Model{Version: 3, Algorithm: "bpe", Normalization: Normalization, PreTokenizer: cfg.PreTokenizer}
+	if !ValidPreTokenizer(cfg.PreTokenizer) || cfg.VocabSize <= PieceOffset || cfg.MaxPieceRunes < 1 || cfg.MinCharCount < 0 {
 		return m, fmt.Errorf("invalid v3 BPE configuration")
 	}
 	input, valid := prepareV3TrainingInput(counts)
 	if !valid {
 		return m, fmt.Errorf("invalid v3 training chunk")
 	}
+	err := trainBPE(&m, input, cfg.VocabSize, cfg.MaxPieceRunes, cfg.MinCharCount, cfg.RawCounts, cfg.Log)
+	return m, err
+}
+
+// trainBPE seeds m with the alphabet of input and runs the merges.
+func trainBPE(m *Model, input trainingInput, vocab, maxPieceRunes, minCharCount int, rawCounts map[string]int, log io.Writer) error {
 	alphabet := input.alphabet()
-	if len(alphabet)+PieceOffset > vocab {
-		return m, fmt.Errorf("vocabulary too small")
+	if minCharCount > 0 {
+		alphabet = frequentCharacters(input, alphabet, float64(minCharCount), rawCounts)
 	}
-	index := map[string]int{}
+	if len(alphabet)+PieceOffset > vocab {
+		return fmt.Errorf("vocabulary too small")
+	}
+	index := make(map[string]int, len(alphabet))
 	for _, s := range alphabet {
 		index[s] = len(m.Pieces)
 		m.Pieces = append(m.Pieces, Piece{s, 0})
 	}
-	seqs := make([][]int, len(input.words))
+	words := make([][]int, len(input.words))
 	freq := make([]float64, len(input.words))
 	for i, w := range input.words {
 		freq[i] = w.count
 		for _, r := range w.text {
-			seqs[i] = append(seqs[i], index[string(r)])
+			id, ok := index[string(r)]
+			if !ok {
+				id = -1 // a left-out character: byte fallback, no merges
+			}
+			words[i] = append(words[i], id)
 		}
 	}
-	if err := runBPEMerges(&m, index, seqs, freq, vocab, maxPieceRunes, nil, log); err != nil {
-		return m, err
+	var allow func(a, b int) bool
+	if len(alphabet) < len(input.characters) {
+		allow = func(a, b int) bool { return a >= 0 && b >= 0 }
 	}
-	return m, nil
+	return runBPEMerges(m, index, words, freq, vocab, maxPieceRunes, allow, log)
+}
+
+// frequentCharacters keeps the characters of alphabet whose weighted count in
+// input reaches minCount, and always ASCII, Bengali, dandas and ZWNJ/ZWJ.
+func frequentCharacters(input trainingInput, alphabet []string, minCount float64, rawCounts map[string]int) []string {
+	counts := make(map[rune]float64, len(alphabet))
+	for _, w := range input.words {
+		weight := w.count
+		if rawCounts != nil {
+			weight = float64(rawCounts[w.text])
+		}
+		for _, r := range w.text {
+			counts[r] += weight
+		}
+	}
+	kept := alphabet[:0:0]
+	for _, s := range alphabet {
+		r, _ := utf8.DecodeRuneInString(s)
+		if r < utf8.RuneSelf || (r >= 0x0980 && r <= 0x09ff) || r == 0x0964 || r == 0x0965 ||
+			r == 0x200c || r == 0x200d || counts[r] >= minCount {
+			kept = append(kept, s)
+		}
+	}
+	return kept
 }
 
 // Stage2Mode controls which cross-chunk merges Stage-2 SuperBPE training allows.
@@ -812,8 +793,26 @@ func TrainSuperBPEStage2Mode(stage1 Model, weighted []WeightedTokens, vocab, max
 	if stage1.Version != 3 || stage1.Algorithm != "bpe" {
 		return Model{}, fmt.Errorf("stage 2 requires a version 3 BPE stage 1 model")
 	}
+	// Stage1Merges == 0 means a model without Stage 2, so Stage 2 needs at
+	// least one Stage-1 merge to mark its start.
+	if len(stage1.Merges) == 0 {
+		return Model{}, fmt.Errorf("stage 2 requires a stage 1 model with merges")
+	}
+	if stage1.Stage1Merges > 0 {
+		return Model{}, fmt.Errorf("stage 1 model already has stage 2 merges")
+	}
+	if mode != Stage2Unrestricted && mode != Stage2WordOnly && mode != Stage2WordPunct {
+		return Model{}, fmt.Errorf("unknown stage 2 mode %d", mode)
+	}
 	if vocab <= len(stage1.Pieces)+PieceOffset || maxPieceRunes < 1 {
 		return Model{}, fmt.Errorf("invalid stage 2 SuperBPE configuration")
+	}
+	for _, item := range weighted {
+		for _, id := range item.IDs {
+			if id < 0 || id >= len(stage1.Pieces) {
+				return Model{}, fmt.Errorf("stage 2 sequence has piece index %d outside [0, %d)", id, len(stage1.Pieces))
+			}
+		}
 	}
 	m := stage1
 	m.Pieces = append([]Piece(nil), stage1.Pieces...)
@@ -898,18 +897,18 @@ func runBPEMerges(m *Model, index map[string]int, words [][]int, freq []float64,
 			members[p][i] = struct{}{}
 		}
 	}
-	h := &pairHeap{}
+	h := make(pairHeap, 0, len(totals))
 	for p, n := range totals {
-		heap.Push(h, pairItem{p, n, 0})
+		h.push(pairItem{p, n, 0})
 	}
 	for len(m.Pieces)+PieceOffset < vocab {
-		if h.Len() == 0 {
+		if len(h) == 0 {
 			if m.Version == 1 {
 				return fmt.Errorf("insufficient merge candidates for vocabulary %d", vocab)
 			}
 			return fmt.Errorf("insufficient merge candidates for vocabulary %d (reached %d)", vocab, len(m.Pieces)+PieceOffset)
 		}
-		item := heap.Pop(h).(pairItem)
+		item := h.pop()
 		p := item.pair
 		if item.revision != revisions[p] || done[p] || item.count <= 1e-12 {
 			continue
@@ -985,7 +984,7 @@ func runBPEMerges(m *Model, index map[string]int, words [][]int, freq []float64,
 		for q := range changed {
 			revisions[q]++
 			if !done[q] && totals[q] > 1e-12 {
-				heap.Push(h, pairItem{q, totals[q], revisions[q]})
+				h.push(pairItem{q, totals[q], revisions[q]})
 			}
 		}
 		if log != nil && len(m.Merges)%1000 == 0 {

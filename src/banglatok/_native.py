@@ -2,6 +2,7 @@ import codecs
 import ctypes
 import itertools
 import json
+import operator
 import os
 import sys
 import threading
@@ -9,7 +10,7 @@ import weakref
 from array import array
 from collections.abc import Callable
 from functools import lru_cache
-from typing import Any, TypedDict, TypeVar, cast
+from typing import Any, SupportsIndex, TypedDict, TypeVar, cast
 
 _FAST: Any
 try:
@@ -55,6 +56,18 @@ _MAX_THREADS = 1024
 _LONGER_THAN_ANY_ROW = _MAX_PAYLOAD + 1
 
 
+def as_index(value: object) -> int | None:
+    """value as an int if it is an integer (NumPy's included) but not a bool, else None."""
+    if type(value) is int:
+        return value
+    if isinstance(value, bool) or str(getattr(value, "dtype", "")) in ("bool", "torch.bool"):
+        return None
+    try:
+        return operator.index(cast(SupportsIndex, value))
+    except TypeError:
+        return None
+
+
 def threads(value: int | None) -> int:
     if value is None:
         setting = os.environ.get("BANGLATOK_NUM_THREADS", "").strip()
@@ -66,8 +79,11 @@ def threads(value: int | None) -> int:
             raise ValueError("BANGLATOK_NUM_THREADS must be a positive integer") from None
         if value < 1:
             raise ValueError("BANGLATOK_NUM_THREADS must be a positive integer")
-    elif type(value) is not int or value < 1:
-        raise ValueError("num_threads must be a positive integer or None")
+    else:
+        number = as_index(value)
+        if number is None or number < 1:
+            raise ValueError("num_threads must be a positive integer or None")
+        value = number
     return min(value, _MAX_THREADS)
 
 
@@ -166,6 +182,25 @@ def library() -> ctypes.CDLL:
         ctypes.POINTER(ctypes.c_void_p),
     ]
     lib.bntok_decode_batch.restype = ctypes.c_longlong
+    lib.bntok_widen_batch.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+    ]
+    lib.bntok_widen_batch.restype = ctypes.c_longlong
+    lib.bntok_normalize.argtypes = [
+        ctypes.c_char_p,
+        ctypes.c_longlong,
+        ctypes.c_void_p,
+        ctypes.c_longlong,
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    lib.bntok_normalize.restype = ctypes.c_longlong
     if _FAST is not None:
         _FAST.init(path)
     return lib
@@ -208,13 +243,30 @@ def call(lib: ctypes.CDLL, request: dict[str, object]) -> Response:
     return response
 
 
-def release(lib: ctypes.CDLL, handle: int) -> None:
+def release(lib: ctypes.CDLL, handle: int, live: list[bool]) -> None:
+    live.clear()
     if not _forked:
         call(lib, {"op": "close", "handle": handle})
 
 
 def normalize(text: str) -> str:
-    return call(library(), {"op": "normalize", "text": text})["text"]
+    lib = library()
+    _check_process()
+    if _FAST is not None:
+        result: str = _FAST.normalize(text)
+        return result
+    data = text.encode()
+    out = (ctypes.c_char * 4096)()
+    allocated = ctypes.c_void_p()
+    size: int = lib.bntok_normalize(data, len(data), out, len(out), ctypes.byref(allocated))
+    if size < 0:
+        raise MemoryError("normalized text is too large")
+    address = allocated.value
+    try:
+        return ctypes.string_at(address or out, size).decode()
+    finally:
+        if address:
+            lib.bntok_free(allocated)
 
 
 class _IDs:
@@ -285,6 +337,12 @@ def _decode_error(status: int) -> Exception:
 def _build_offset_lists(
     view: memoryview, row_lengths: "array[int]", width: int
 ) -> list[list[tuple[int, int]]]:
+    if _FAST is not None:
+        # Copies, because the limited API of Python 3.10 has no buffer protocol.
+        rows: list[list[tuple[int, int]]] = _FAST.build_offset_lists(
+            view.tobytes(), row_lengths.tobytes(), width
+        )
+        return rows
     it = iter(view.tolist())
     pairs = zip(it, it, strict=True)
     if len(row_lengths) == 1:
@@ -321,16 +379,19 @@ class NativeHandle:
         self._offsets_batch = self._lib.bntok_offsets_batch
         self._count_batch = self._lib.bntok_count_batch
         self._decode_batch = self._lib.bntok_decode_batch
+        self._widen_batch = self._lib.bntok_widen_batch
         self._buffers = _Buffers()
-        self._finalizer = weakref.finalize(self, release, self._lib, self._handle)
+        # Emptied on close; hot paths test it without the finalizer's property calls.
+        self._live = [True]
+        self._finalizer = weakref.finalize(self, release, self._lib, self._handle, self._live)
 
     @property
     def closed(self) -> bool:
-        return not self._finalizer.alive
+        return not self._live
 
     def check_open(self) -> None:
-        _check_process()
-        if self.closed:
+        if _forked or not self._live:
+            _check_process()
             raise RuntimeError("tokenizer is closed")
 
     def _payload(self, text: str) -> bytes:
@@ -351,8 +412,10 @@ class NativeHandle:
 
     def encode_one(self, text: str) -> list[int]:
         if _FAST is not None:
-            self.check_open()
-            return cast(list[int], _FAST.encode_one(self._handle, text))
+            if _forked or not self._live:
+                self.check_open()
+            result: list[int] = _FAST.encode_one(self._handle, text)
+            return result
         data = self._payload(text)
         buffers = self._buffers
         ids = buffers.one
@@ -383,8 +446,10 @@ class NativeHandle:
 
     def count(self, text: str) -> int:
         if _FAST is not None:
-            self.check_open()
-            return cast(int, _FAST.count_one(self._handle, text))
+            if _forked or not self._live:
+                self.check_open()
+            total: int = _FAST.count_one(self._handle, text)
+            return total
         data = self._payload(text)
         count: int = self._encode_into(self._handle_c_ulonglong, data, len(data), None, 0)
         if count < 0:
@@ -504,6 +569,31 @@ class NativeHandle:
         return self._consume_batch_ids(
             out, allocated, size, lambda view, ptr: build(view, ptr, lengths_a, lengths_b)
         )
+
+    def widen_into(
+        self,
+        ids_ptr: int,
+        row_lengths: "array[int]",
+        width: int,
+        *,
+        left_pad: bool,
+        threads: int,
+        ids_out: int,
+        mask_out: int,
+    ) -> None:
+        """Write padded uint32 IDs and their attention mask as int64 into caller buffers."""
+        status: int = self._widen_batch(
+            ids_ptr,
+            row_lengths.buffer_info()[0],
+            len(row_lengths),
+            width,
+            left_pad,
+            threads,
+            ids_out,
+            mask_out,
+        )
+        if status < 0:
+            raise _batch_error(status)
 
     def offsets_into(
         self,

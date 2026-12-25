@@ -87,42 +87,23 @@ func evaluate(f *flag.FlagSet, args []string) error {
 		for _, id := range ids {
 			m.used[id] = true
 		}
-		if t.Version() == 3 {
-			for idx, id := range ids {
-				switch {
-				case id == tokenizer.ByteOffset+32:
-					m.SpaceTokens++
-				case id >= tokenizer.ByteOffset && id < tokenizer.PieceOffset:
-					m.FallbackTokens++
-					m.nonSpaceTokens++
-				case id >= tokenizer.PieceOffset && id < tokenizer.PieceOffset+len(pieces):
-					piece := pieces[id-tokenizer.PieceOffset]
-					if piece == " " {
-						m.SpaceTokens++
-					} else {
-						m.nonSpaceTokens++
-						effective := piece
-						if idx == 0 && len(effective) > 0 && effective[0] == ' ' {
-							effective = effective[1:]
-						}
-						m.SpaceTokens += strings.Count(effective, " ")
-					}
-				}
-			}
-		} else {
-			baseIDs, err := t.Expand(ids)
-			if err != nil {
+		// Version 3 pieces are counted as emitted; earlier versions count the
+		// base IDs under any fused ones. Each counts once, as a space or not.
+		units := ids
+		if t.Version() != 3 {
+			if units, err = t.Expand(ids); err != nil {
 				return err
 			}
-			for _, id := range baseIDs {
-				if id == tokenizer.ByteOffset+32 {
-					m.SpaceTokens++
-				} else {
-					m.nonSpaceTokens++
-					if id >= tokenizer.ByteOffset && id < tokenizer.PieceOffset {
-						m.FallbackTokens++
-					}
-				}
+		}
+		for _, id := range units {
+			piece := id - tokenizer.PieceOffset
+			if id == tokenizer.ByteOffset+32 || (piece >= 0 && piece < len(pieces) && pieces[piece] == " ") {
+				m.SpaceTokens++
+				continue
+			}
+			m.nonSpaceTokens++
+			if id >= tokenizer.ByteOffset && id < tokenizer.PieceOffset {
+				m.FallbackTokens++
 			}
 		}
 		if len(ids)+*special > *limit {

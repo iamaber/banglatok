@@ -27,8 +27,18 @@ SDIST_PACKAGE_DATA = WHEEL_PACKAGE_DATA | {
 }
 
 
-def check_paths(names: set[str]) -> None:
-    excluded = {"models", "research", ".git", ".cache", "__pycache__"}
+EXCLUDED_PARTS = {"models", "research", ".git", ".cache", "__pycache__"}
+EXCLUDED_SDIST_PARTS = {".audit", ".venv", "dist"}
+EXCLUDED_DATA_DIRS = {("data", "raw"), ("data", "processed")}
+COMPILED_EXT_SUFFIXES = {".so", ".dylib", ".dll", ".pyd"}
+
+
+def _has_segment_pair(parts: tuple[str, ...], pair: tuple[str, str]) -> bool:
+    return any(parts[i : i + 2] == pair for i in range(len(parts) - 1))
+
+
+def check_paths(names: set[str], *, sdist: bool = False) -> None:
+    excluded = EXCLUDED_PARTS | EXCLUDED_SDIST_PARTS if sdist else EXCLUDED_PARTS
     for name in names:
         path = PurePosixPath(name)
         parts = path.parts
@@ -37,8 +47,12 @@ def check_paths(names: set[str]) -> None:
             or ".." in parts
             or excluded.intersection(parts)
             or any(p == ".env" or p.startswith(".env.") for p in parts)
-            or "data/raw/" in name
-            or "data/processed/" in name
+            or any(_has_segment_pair(parts, pair) for pair in EXCLUDED_DATA_DIRS)
+            or (
+                sdist
+                and path.name.startswith(("_go.", "_fast."))
+                and path.suffix in COMPILED_EXT_SUFFIXES
+            )
         ):
             raise ValueError(f"excluded content in distribution: {name}")
 
@@ -52,7 +66,7 @@ def check(directory: Path, version: str) -> None:
     with tarfile.open(source, "r:gz") as archive:
         prefix = f"{NAME}-{version}/"
         paths = {n.removeprefix(prefix) for n in archive.getnames()}
-        check_paths(paths)
+        check_paths(paths, sdist=True)
         required = {
             "pyproject.toml",
             "setup.py",

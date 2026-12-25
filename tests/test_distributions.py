@@ -12,6 +12,18 @@ from pathlib import Path
 from types import SimpleNamespace
 
 
+def _load_check_dist():
+    path = Path(__file__).resolve().parents[1] / "tools" / "check_dist.py"
+    spec = importlib.util.spec_from_file_location("banglatok_check_dist", path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+CHECK_DIST = _load_check_dist()
+
+
 class DistributionTests(unittest.TestCase):
     def check(
         self,
@@ -21,28 +33,15 @@ class DistributionTests(unittest.TestCase):
         omit_model=False,
         include_raw_json=False,
         leak=False,
+        extra_sdist=(),
+        extra_wheel=(),
         wrong_version=False,
     ):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            notices = [
-                "LICENSE",
-                "MODEL_LICENSE.md",
-                "THIRD_PARTY_NOTICES.md",
-                "third_party/licenses/GO-LICENSE",
-                "third_party/licenses/X-TEXT-LICENSE",
-                "third_party/licenses/X-TEXT-PATENTS",
-            ]
-            wheel_data = [
-                "data/demo-unigram.json",
-                "pretrained/bn-bpe-58k.bntok",
-                "pretrained/bn-bpe-28k.bntok",
-            ]
-            sdist_data = [
-                *wheel_data,
-                "pretrained/bn-bpe-58k.json",
-                "pretrained/bn-bpe-28k.json",
-            ]
+            notices = sorted(CHECK_DIST.NOTICES)
+            wheel_data = sorted(CHECK_DIST.WHEEL_PACKAGE_DATA)
+            sdist_data = sorted(CHECK_DIST.SDIST_PACKAGE_DATA)
             source = [
                 "pyproject.toml",
                 "setup.py",
@@ -57,6 +56,7 @@ class DistributionTests(unittest.TestCase):
                 "src/banglatok/_fast.pyi",
                 *(f"src/banglatok/{name}" for name in sdist_data),
                 *notices,
+                *extra_sdist,
             ]
             with tarfile.open(root / "banglatok-0.1.0a1.tar.gz", "w:gz") as archive:
                 for name in source:
@@ -90,6 +90,8 @@ class DistributionTests(unittest.TestCase):
                     archive.writestr("banglatok/_fast.abi3.so", b"fast fixture")
                 if leak:
                     archive.writestr("data/raw/private.jsonl", "must not ship")
+                for name in extra_wheel:
+                    archive.writestr(name, "extra")
             return subprocess.run(
                 [
                     sys.executable,
@@ -135,6 +137,26 @@ class DistributionTests(unittest.TestCase):
         result = self.check(wrong_version=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("version", result.stderr)
+
+    def test_data_raw_check_uses_path_segments(self):
+        result = self.check(extra_wheel=("metadata/raw/info.txt",))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        leaked = self.check(extra_sdist=("src/banglatok/data/processed/train.jsonl",))
+        self.assertNotEqual(leaked.returncode, 0)
+        self.assertIn("excluded content", leaked.stderr)
+
+    def test_sdist_rejects_compiled_binaries_and_local_dirs(self):
+        for bad in (
+            "src/banglatok/_go.so",
+            "src/banglatok/_fast.abi3.so",
+            ".audit/report.json",
+            ".venv/bin/python",
+            "dist/old.whl",
+        ):
+            with self.subTest(path=bad):
+                result = self.check(extra_sdist=(bad,))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("excluded content", result.stderr)
 
     def test_setup_limited_api_guards(self):
         try:

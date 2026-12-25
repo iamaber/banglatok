@@ -88,7 +88,7 @@ def chart(result: dict, theme: str = "light") -> str:
         tokens = [candidates[name]["quality"]["all"]["tokens_per_word"] for name, _ in rows]
         speed = [candidates[name]["speed"]["single_MB_per_second"] for name, _ in rows]
         reviews = result["corpora"][CORPUS]["records"]
-        cpu = result.get("cpu_model", "Apple M5")
+        cpu = result.get("cpu_model") or "unknown CPU"
         footer = (
             f"{reviews:,} unseen BanglishRev reviews, {cpu}, Python {result['python']}."
             " Source: benchmarks/POPULAR_COMPARISON.md"
@@ -98,7 +98,7 @@ def chart(result: dict, theme: str = "light") -> str:
         tokens = [result["compression"][name]["all"]["tokens_per_word"] for name, _ in rows]
         speed = [result["speed"][name]["short_single_MB_per_s"] for name, _ in rows]
         total = result["corpus_summary"]["total_texts"]
-        cpu = result.get("cpu_model", "Apple M5")
+        cpu = result.get("cpu_model") or "unknown CPU"
         footer = (
             f"{total:,} held-out texts (Bangla, Banglish, English, mixed), {cpu},"
             f" Python {result['python']}. Source: benchmarks/results/multi-axis-evaluation.json"

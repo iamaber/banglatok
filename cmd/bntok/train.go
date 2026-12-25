@@ -21,7 +21,7 @@ import (
 func train(f *flag.FlagSet, args []string) error {
 	algorithm := f.String("algorithm", "unigram", "unigram or bpe")
 	input := f.String("input", "data/processed/train.jsonl", "training records")
-	out := f.String("out", "models/unigram-32000.json", "output model")
+	out := f.String("out", "", "output model (default models/<algorithm>-<vocab>.json)")
 	vocab := f.Int("vocab", 32000, "total vocabulary including 260 reserved/byte IDs")
 	seed := f.Int("seed-size", 64000, "initial vocabulary size")
 	em := f.Int("em", 2, "EM iterations per pruning round")
@@ -33,9 +33,31 @@ func train(f *flag.FlagSet, args []string) error {
 	stage2Length := f.Int("stage2-max-piece-runes", 24, "maximum piece length in runes for stage-2 SuperBPE merges")
 	stage2WordOnly := f.Bool("stage2-word-only", false, "restrict stage-2 SuperBPE merges to letter/word pieces only (no punctuation/digits)")
 	stage2WordPunct := f.Bool("stage2-word-punct", false, "allow stage-2 SuperBPE merges over words plus a single trailing sentence punctuation mark (।.,?!)")
+	minCharCount := f.Int("min-char-count", 0, "minimum weighted count for rare non-ASCII/non-Bengali base characters in v3 BPE (0 keeps all)")
 	cacheLimit := f.Int("cache-words", 64000, "maximum cached training chunks for v3 models")
 	if err := f.Parse(args); err != nil {
 		return err
+	}
+	if *algorithm != "unigram" && *algorithm != "bpe" {
+		return fmt.Errorf("unknown algorithm %q", *algorithm)
+	}
+	if *pretok != "" && *algorithm != "bpe" {
+		return fmt.Errorf("-pretok requires -algorithm bpe")
+	}
+	if *minCharCount < 0 {
+		return fmt.Errorf("-min-char-count (%d) must not be negative", *minCharCount)
+	}
+	if *minCharCount > 0 && *pretok == "" {
+		return fmt.Errorf("-min-char-count requires -pretok")
+	}
+	if *cacheLimit < 0 {
+		return fmt.Errorf("-cache-words (%d) must not be negative", *cacheLimit)
+	}
+	if *stage2Length < 1 {
+		return fmt.Errorf("-stage2-max-piece-runes (%d) must be at least 1", *stage2Length)
+	}
+	if *out == "" {
+		*out = fmt.Sprintf("models/%s-%d.json", *algorithm, *vocab)
 	}
 	if *balanced && *mixtureSpec != "" {
 		return fmt.Errorf("-balanced and -mixture cannot be combined")
@@ -79,9 +101,6 @@ func train(f *flag.FlagSet, args []string) error {
 	var m tokenizer.Model
 	var err error
 	if *pretok != "" {
-		if *algorithm != "bpe" {
-			return fmt.Errorf("-pretok requires -algorithm bpe")
-		}
 		var counts map[string]float64
 		var rawCounts map[string]int
 		counts, rawCounts, mixture, err = corpus.PreTokenCounts(*input, *pretok, mixture)
@@ -93,11 +112,18 @@ func train(f *flag.FlagSet, args []string) error {
 		if *stage1Vocab > 0 {
 			s1Vocab = *stage1Vocab
 		}
-		m, err = tokenizer.TrainBPEv3(counts, *pretok, s1Vocab, *length, os.Stderr)
+		m, err = tokenizer.TrainBPEv3Config(counts, tokenizer.BPEConfig{
+			PreTokenizer:  *pretok,
+			VocabSize:     s1Vocab,
+			MaxPieceRunes: *length,
+			MinCharCount:  *minCharCount,
+			RawCounts:     rawCounts,
+			Log:           os.Stderr,
+		})
 		if err != nil {
 			return err
 		}
-		m.CacheWords = selectV3CacheWords(m.Pieces, rawCounts, *cacheLimit)
+		m.CacheWords = selectCacheWords(m.Pieces, rawCounts, *cacheLimit)
 		if useStage2 {
 			stage1Tok, tokErr := tokenizer.New(m)
 			if tokErr != nil {
@@ -128,13 +154,10 @@ func train(f *flag.FlagSet, args []string) error {
 			return err
 		}
 		fmt.Fprintf(os.Stderr, "training on %d distinct words\n", len(counts))
-		switch *algorithm {
-		case "unigram":
+		if *algorithm == "unigram" {
 			m, err = tokenizer.Train(counts, tokenizer.TrainConfig{VocabSize: *vocab, SeedSize: *seed, MaxPieceRunes: *length, EMIterations: *em, Log: os.Stderr})
-		case "bpe":
+		} else {
 			m, err = tokenizer.TrainBPE(counts, *vocab, *length, os.Stderr)
-		default:
-			return fmt.Errorf("unknown algorithm %q", *algorithm)
 		}
 		if err != nil {
 			return err
@@ -158,8 +181,6 @@ func train(f *flag.FlagSet, args []string) error {
 		"version":          m.Version,
 		"algorithm":        *algorithm,
 		"vocabulary":       len(m.Pieces) + tokenizer.PieceOffset,
-		"seed_size":        *seed,
-		"em_iterations":    *em,
 		"max_piece_runes":  *length,
 		"mixture":          mixture,
 		"weight_unit":      "equal sentence mass; inverse word-count within each sentence",
@@ -170,13 +191,24 @@ func train(f *flag.FlagSet, args []string) error {
 		"arch":             runtime.GOARCH,
 		"training_seconds": time.Since(started).Seconds(),
 	}
+	if *algorithm == "unigram" {
+		metaFields["seed_size"] = *seed
+		metaFields["em_iterations"] = *em
+	}
 	if *pretok != "" {
 		metaFields["pre_tokenizer"] = m.PreTokenizer
 		metaFields["stage1_merges"] = m.Stage1Merges
+		metaFields["cache_words"] = len(m.CacheWords)
+		metaFields["cache_words_limit"] = *cacheLimit
+		if *minCharCount > 0 {
+			metaFields["min_char_count"] = *minCharCount
+		}
+	}
+	if useStage2 {
+		metaFields["stage1_vocab"] = *stage1Vocab
 		metaFields["stage2_word_only"] = *stage2WordOnly
 		metaFields["stage2_word_punct"] = *stage2WordPunct
 		metaFields["stage2_max_piece_runes"] = *stage2Length
-		metaFields["cache_words"] = len(m.CacheWords)
 	}
 	var meta bytes.Buffer
 	if err := writeJSON(&meta, metaFields); err != nil {
@@ -196,31 +228,28 @@ func validV3CacheWord(w string) bool {
 	return rest != "" && !strings.Contains(rest, " ") && rest == tokenizer.Normalize(rest)
 }
 
-func selectV3CacheWords(pieces []tokenizer.Piece, rawCounts map[string]int, limit int) []string {
-	if limit <= 0 || len(rawCounts) == 0 {
-		return nil
-	}
+// selectCacheWords returns up to limit of the most frequent counted chunks that
+// are valid cache words and not already pieces, ties in lexical order. The
+// result is never nil, so it marshals as a JSON array.
+func selectCacheWords(pieces []tokenizer.Piece, counts map[string]int, limit int) []string {
 	pieceSet := make(map[string]struct{}, len(pieces))
 	for _, p := range pieces {
 		pieceSet[p.Text] = struct{}{}
 	}
-	cands := make([]string, 0, len(rawCounts))
-	for w := range rawCounts {
+	cands := make([]string, 0, len(counts))
+	for w := range counts {
 		if _, ok := pieceSet[w]; ok || !validV3CacheWord(w) {
 			continue
 		}
 		cands = append(cands, w)
 	}
 	sort.Slice(cands, func(i, j int) bool {
-		if rawCounts[cands[i]] != rawCounts[cands[j]] {
-			return rawCounts[cands[i]] > rawCounts[cands[j]]
+		if counts[cands[i]] != counts[cands[j]] {
+			return counts[cands[i]] > counts[cands[j]]
 		}
 		return cands[i] < cands[j]
 	})
-	if len(cands) > limit {
-		cands = cands[:limit]
-	}
-	return cands
+	return cands[:min(len(cands), max(limit, 0))]
 }
 
 func parseMixture(spec string) (map[string]float64, error) {

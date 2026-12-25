@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/iamaber/banglatok/tokenizer"
@@ -118,5 +119,19 @@ func TestSplit(t *testing.T) {
 	}
 	if chunks, _ := split(nil, 8); len(chunks) != 1 || chunks[0].last != 0 {
 		t.Fatal("empty batch must be one empty chunk")
+	}
+}
+
+func TestParallelForRunsEachTaskOnce(t *testing.T) {
+	for _, n := range []int{0, 1, 2, 7, 100} {
+		for _, workers := range []int{-1, 0, 1, 2, 8, 200} {
+			runs := make([]atomic.Int32, n)
+			parallelFor(n, workers, func(i int) { runs[i].Add(1) })
+			for i := range runs {
+				if got := runs[i].Load(); got != 1 {
+					t.Fatalf("n=%d workers=%d: task %d ran %d times", n, workers, i, got)
+				}
+			}
+		}
 	}
 }

@@ -1,7 +1,6 @@
 package tokenizer
 
 import (
-	"bufio"
 	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
@@ -42,11 +41,10 @@ func WriteCompiled(path string) error {
 }
 
 func compile(source []byte) ([]byte, error) {
-	t, ids, ends, err := loadJSON(source)
+	_, m, cache, err := loadJSON(source)
 	if err != nil {
 		return nil, err
 	}
-	m := t.model
 	var p []byte
 	u32 := func(v int) { p = binary.LittleEndian.AppendUint32(p, uint32(v)) }
 	str := func(s string) { u32(len(s)); p = append(p, s...) }
@@ -72,12 +70,12 @@ func compile(source []byte) ([]byte, error) {
 	for _, word := range m.CacheWords {
 		str(word)
 	}
-	u32(len(ids))
-	for _, id := range ids {
+	u32(len(cache.ids))
+	for _, id := range cache.ids {
 		u32(int(id))
 	}
-	u32(len(ends))
-	for _, end := range ends {
+	u32(len(cache.ends))
+	for _, end := range cache.ends {
 		u32(int(end))
 	}
 	if m.Version == 3 {
@@ -92,19 +90,52 @@ func compile(source []byte) ([]byte, error) {
 	return b, nil
 }
 
-// compiledReader decodes a payload; any overrun sets bad and yields zeros.
+// compiledReader streams a payload through a small buffer. Any overrun or
+// read error sets bad and yields zeros.
 type compiledReader struct {
-	data string
-	bad  bool
+	src      io.Reader
+	buf      []byte
+	pos, end int
+	unread   int64 // payload bytes not yet read into buf
+	bad      bool
+}
+
+// left reports the payload bytes not yet consumed.
+func (r *compiledReader) left() int64 { return int64(r.end-r.pos) + r.unread }
+
+func (r *compiledReader) refill() bool {
+	if r.bad || r.unread == 0 {
+		r.bad = true
+		return false
+	}
+	kept := copy(r.buf, r.buf[r.pos:r.end])
+	n := int(min(int64(len(r.buf)-kept), r.unread))
+	got, err := io.ReadFull(r.src, r.buf[kept:kept+n])
+	r.unread -= int64(got)
+	r.pos, r.end = 0, kept+got
+	if err != nil {
+		r.bad = true
+	}
+	return !r.bad
+}
+
+func (r *compiledReader) read(dst []byte) {
+	for len(dst) > 0 {
+		if r.pos == r.end && !r.refill() {
+			return
+		}
+		n := copy(dst, r.buf[r.pos:r.end])
+		r.pos += n
+		dst = dst[n:]
+	}
 }
 
 func (r *compiledReader) u32() uint32 {
-	if len(r.data) < 4 {
-		r.bad = true
+	if r.end-r.pos < 4 && !r.refill() {
 		return 0
 	}
-	v := load32(r.data)
-	r.data = r.data[4:]
+	v := binary.LittleEndian.Uint32(r.buf[r.pos:])
+	r.pos += 4
 	return v
 }
 
@@ -115,8 +146,8 @@ func (r *compiledReader) u64() uint64 {
 // count reads a length whose items take at least size bytes each, so a
 // corrupt count cannot force a huge allocation.
 func (r *compiledReader) count(size int) int {
-	n := uint64(r.u32())
-	if n > uint64(len(r.data)/size) {
+	n := int64(r.u32())
+	if n > r.left()/int64(size) {
 		r.bad = true
 		return 0
 	}
@@ -124,24 +155,35 @@ func (r *compiledReader) count(size int) int {
 }
 
 func (r *compiledReader) str() string {
-	n := r.count(1)
-	s := r.data[:n]
-	r.data = r.data[n:]
-	return s
+	b := make([]byte, r.count(1))
+	r.read(b)
+	return unsafe.String(unsafe.SliceData(b), len(b))
 }
 
-func (r *compiledReader) u32s() []uint32 {
-	n := r.count(4)
-	if n == 0 {
-		return nil
+// appendStr appends the next string to text, doubling its capacity when it
+// must grow.
+func (r *compiledReader) appendStr(text []byte) []byte {
+	n := r.count(1)
+	if len(text)+n > math.MaxUint32 {
+		r.bad = true
+		return text
 	}
-	out := make([]uint32, n)
-	data := r.data[:4*n]
-	for i := range out {
-		out[i] = load32(data[4*i:])
+	if cap(text)-len(text) < n {
+		text = reserve(text, max(n, cap(text)))
 	}
-	r.data = r.data[4*n:]
-	return out
+	text = text[:len(text)+n]
+	r.read(text[len(text)-n:])
+	return text
+}
+
+// reserve returns text with room for n more bytes.
+func reserve(text []byte, n int) []byte {
+	if cap(text)-len(text) >= n {
+		return text
+	}
+	grown := make([]byte, len(text), len(text)+n)
+	copy(grown, text)
+	return grown
 }
 
 func hasCompiledMagic(path string) bool {
@@ -155,233 +197,223 @@ func hasCompiledMagic(path string) bool {
 	return n == len(compiledMagic) && string(magic[:]) == compiledMagic
 }
 
-type ownedCompiledBytes []byte
-
-func (b ownedCompiledBytes) text() string {
-	return unsafe.String(unsafe.SliceData(b), len(b))
-}
-
 func loadCompiledFile(path string) (*Tokenizer, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	return ownedCompiledBytes(b).standalone()
-}
-
-func (b ownedCompiledBytes) standalone() (*Tokenizer, error) {
-	if len(b) < compiledHeader || string(b[:len(compiledMagic)]) != compiledMagic ||
-		binary.LittleEndian.Uint32(b[len(compiledMagic):]) != compiledVersion {
-		return nil, fmt.Errorf("unsupported compiled model")
-	}
-	sums, payload := b[len(compiledMagic)+4:compiledHeader], b[compiledHeader:]
-	payloadOK := make(chan bool, 1)
-	go func() {
-		sum := sha256.Sum256(payload)
-		payloadOK <- bytes.Equal(sums[sha256.Size:], sum[:])
-	}()
-	t, err := decodeCompiled(payload.text())
-	if !<-payloadOK {
-		return nil, fmt.Errorf("corrupt compiled model")
-	}
-	return t, err
-}
-
-func loadSidecar(path string) (*Tokenizer, error) {
-	b, err := os.ReadFile(CompiledPath(path))
-	if err != nil {
-		return nil, err
-	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	return ownedCompiledBytes(b).withSource(bufio.NewReaderSize(f, 256<<10))
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	return decodeCompiled(f, info.Size(), nil)
 }
 
-func parseCompiled(b []byte, source io.Reader) (*Tokenizer, error) {
-	return ownedCompiledBytes(bytes.Clone(b)).withSource(source)
+func loadSidecar(path string) (*Tokenizer, error) {
+	f, err := os.Open(CompiledPath(path))
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	source, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer source.Close()
+	return decodeCompiled(f, info.Size(), source)
 }
 
-func (b ownedCompiledBytes) withSource(source io.Reader) (*Tokenizer, error) {
-	if len(b) < compiledHeader || string(b[:len(compiledMagic)]) != compiledMagic ||
-		binary.LittleEndian.Uint32(b[len(compiledMagic):]) != compiledVersion {
+// decodeCompiled reads a compiled model of size bytes from r in one pass,
+// hashing the payload concurrently. When source is non-nil, the model must
+// have been compiled from it.
+func decodeCompiled(r io.ReaderAt, size int64, source io.Reader) (*Tokenizer, error) {
+	var header [compiledHeader]byte
+	if size < int64(compiledHeader) {
 		return nil, fmt.Errorf("unsupported compiled model")
 	}
-	sums, payload := b[len(compiledMagic)+4:compiledHeader], b[compiledHeader:]
-	sourceOK, payloadOK := make(chan bool, 1), make(chan bool, 1)
+	if n, err := r.ReadAt(header[:], 0); n < len(header) {
+		return nil, err
+	}
+	if string(header[:len(compiledMagic)]) != compiledMagic ||
+		binary.LittleEndian.Uint32(header[len(compiledMagic):]) != compiledVersion {
+		return nil, fmt.Errorf("unsupported compiled model")
+	}
+	sums := header[len(compiledMagic)+4:]
+	payloadSize := size - int64(compiledHeader)
+	payloadOK, sourceOK := make(chan bool, 1), make(chan bool, 1)
 	go func() {
 		h := sha256.New()
-		_, err := io.Copy(h, source)
-		sourceOK <- err == nil && bytes.Equal(sums[:sha256.Size], h.Sum(nil))
+		_, err := io.Copy(h, io.NewSectionReader(r, int64(compiledHeader), payloadSize))
+		payloadOK <- err == nil && bytes.Equal(sums[sha256.Size:], h.Sum(nil))
 	}()
-	go func() {
-		sum := sha256.Sum256(payload)
-		payloadOK <- bytes.Equal(sums[sha256.Size:], sum[:])
-	}()
-	t, err := decodeCompiled(payload.text())
-	sourceMatches, payloadMatches := <-sourceOK, <-payloadOK
-	if !sourceMatches || !payloadMatches {
+	if source == nil {
+		sourceOK <- true
+	} else {
+		go func() {
+			h := sha256.New()
+			_, err := io.Copy(h, source)
+			sourceOK <- err == nil && bytes.Equal(sums[:sha256.Size], h.Sum(nil))
+		}()
+	}
+	// A version 3 payload ends with stage1_merges, which splits the merges
+	// read long before it; take it from the end of the file now.
+	var last [4]byte
+	stage1 := -1
+	if n, _ := r.ReadAt(last[:], size-4); n == len(last) && payloadSize >= 4 {
+		stage1 = int(binary.LittleEndian.Uint32(last[:]))
+	}
+	t, err := decodePayload(&compiledReader{
+		src:    io.NewSectionReader(r, int64(compiledHeader), payloadSize),
+		buf:    make([]byte, 64<<10),
+		unread: payloadSize,
+	}, stage1)
+	if payloadMatches, sourceMatches := <-payloadOK, <-sourceOK; !payloadMatches || !sourceMatches {
 		return nil, fmt.Errorf("stale or corrupt compiled model")
 	}
 	return t, err
 }
 
-func decodeCompiled(data string) (*Tokenizer, error) {
-	r := &compiledReader{data: data}
+func decodePayload(r *compiledReader, stage1 int) (*Tokenizer, error) {
+	malformed := fmt.Errorf("malformed compiled model")
 	m := Model{Version: int(r.u32()), Algorithm: r.str(), Normalization: r.str()}
-	m.Pieces = make([]Piece, r.count(12))
-	for i := range m.Pieces {
-		m.Pieces[i] = Piece{r.str(), math.Float64frombits(r.u64())}
+	p := &packedModel{}
+	pieces := r.count(12)
+	p.offsets = make([]uint32, 1, pieces+1)
+	text := make([]byte, 0, min(16*int64(pieces), r.left()))
+	for i := 0; i < pieces && !r.bad; i++ {
+		text = r.appendStr(text)
+		p.offsets = append(p.offsets, uint32(len(text)))
+		score := math.Float64frombits(r.u64())
+		if score != 0 && p.scores == nil {
+			p.scores = make([]float64, pieces)
+		}
+		if p.scores != nil {
+			p.scores[i] = score
+		}
 	}
-	m.Merges = make([]Merge, r.count(12))
-	for i := range m.Merges {
-		m.Merges[i] = Merge{int(r.u32()), int(r.u32()), int(r.u32())}
+	p.merges = make([]mergeRule, r.count(12))
+	for i := range p.merges {
+		p.merges[i] = mergeRule{r.u32(), r.u32(), r.u32()}
 	}
 	m.SpaceFusion = make([]int, r.count(4))
 	for i := range m.SpaceFusion {
 		m.SpaceFusion[i] = int(r.u32())
 	}
-	m.CacheWords = make([]string, r.count(4))
-	for i := range m.CacheWords {
-		m.CacheWords[i] = r.str()
-	}
-	ids := r.u32s()
-	ends := r.u32s()
-	if m.Version == 3 {
-		m.PreTokenizer = r.str()
-		m.Stage1Merges = int(r.u32())
-	}
-	if r.bad || len(r.data) != 0 {
-		return nil, fmt.Errorf("malformed compiled model")
-	}
-	// JSON omits empty lists; keep the model identical to a JSON load.
-	if len(m.Pieces) == 0 {
-		m.Pieces = nil
-	}
-	if len(m.Merges) == 0 {
-		m.Merges = nil
-	}
 	if len(m.SpaceFusion) == 0 {
-		m.SpaceFusion = nil
+		m.SpaceFusion = nil // as JSON omits it
 	}
-	if len(m.CacheWords) == 0 {
-		m.CacheWords = nil
+	if r.bad {
+		return nil, malformed
 	}
-	var words []string
-	var cache *wordCache
-	cacheErr := make(chan error, 1)
-	go func() {
-		words = cacheWords(m)
-		err := checkCompiledCache(words, ids, ends, uint32(PieceOffset+len(m.Pieces)))
-		if err == nil {
-			cache = newWordCache(words, ids, ends)
-		}
-		cacheErr <- err
-	}()
-	t, err := newOwned(m)
-	if e := <-cacheErr; err == nil {
-		err = e
+	// Build the tokenizer now so the cache can copy Stage-2 flags as it
+	// fills. The pre-tokenizer comes last, so check a placeholder for now.
+	early := m
+	if m.Version == 3 {
+		m.Stage1Merges = stage1
+		early.Stage1Merges, early.PreTokenizer = stage1, PreTokenizerLeadSpace
 	}
+	if err := checkContract(early, pieces, len(p.merges)); err != nil {
+		return nil, err
+	}
+	p.text = unsafe.String(unsafe.SliceData(text), len(text))
+	t, err := newTokenizer(m, p)
 	if err != nil {
 		return nil, err
 	}
+	p.merges = nil
+
+	// Cache words follow the piece texts in one string. The rest of the
+	// payload holds two ID counts and at least one ID and one end per word,
+	// which bounds the cache text so it needs one allocation.
+	valid, words := p.cacheablePieces(m.Version)
+	cacheWords := r.count(4)
+	words += cacheWords
+	trailer := int64(0)
+	if m.Version == 3 {
+		trailer = 8
+	}
+	text = reserve(text, int(max(0, r.left()-4*int64(cacheWords)-8-8*int64(words)-trailer)))
+	p.cacheEnds = make([]uint32, cacheWords)
+	for i := 0; i < cacheWords && !r.bad; i++ {
+		text = r.appendStr(text)
+		p.cacheEnds[i] = uint32(len(text))
+	}
+	p.text = unsafe.String(unsafe.SliceData(text), len(text))
+	t.text = p.text
+	cacheStart := p.offsets[pieces]
+	for _, end := range p.cacheEnds {
+		if !r.bad && !validCacheChunk(m.Version, p.text[cacheStart:end]) {
+			return nil, fmt.Errorf("invalid cache word")
+		}
+		cacheStart = end
+	}
+
+	limit := uint32(PieceOffset + pieces)
+	ids := make([]uint32, r.count(4))
+	for i := range ids {
+		if ids[i] = r.u32(); ids[i] < ByteOffset || ids[i] >= limit {
+			r.bad = true
+		}
+	}
+	if r.count(4) != words {
+		r.bad = true
+	}
+	// Build the cache while the ends stream in, and keep a spread of words
+	// to re-encode afterwards.
+	cache := newWordCache(p.text, words, ids, t.stage2Flags)
+	type sample struct{ offset, length, start, end uint32 }
+	var samples []sample
+	step := max(1, words/256)
+	index, start := 0, uint32(0)
+	p.eachCacheWord(valid, func(offset, length uint32) bool {
+		end := r.u32()
+		if r.bad || end <= start || end > uint32(len(ids)) || end-start > length {
+			r.bad = true
+			return false
+		}
+		cache.add(offset, length, ids[start:end], start)
+		if index%step == 0 {
+			samples = append(samples, sample{offset, length, start, end})
+		}
+		index, start = index+1, end
+		return true
+	})
+	if start != uint32(len(ids)) {
+		r.bad = true
+	}
+	if m.Version == 3 {
+		m.PreTokenizer = r.str()
+		if int(r.u32()) != m.Stage1Merges {
+			r.bad = true
+		}
+	}
+	if r.bad || r.left() != 0 {
+		return nil, malformed
+	}
+	if err := checkContract(m, pieces, t.merges); err != nil {
+		return nil, err
+	}
+	t.model.PreTokenizer = m.PreTokenizer
 	// The checksums rule out corruption; also re-encode a spread of words in
 	// case the payload came from a build whose segmentation differs.
-	start := uint32(0)
-	step := max(1, len(words)/256)
 	var got []int
-	for i := range words {
-		if i%step == 0 {
-			if m.Version == 3 {
-				got = t.appendBPEChunk(got[:0], words[i])
-			} else {
-				got = t.AppendEncode(got[:0], words[i])
-			}
-			want := ids[start:ends[i]]
-			if len(got) != len(want) {
+	for _, s := range samples {
+		got = t.encodeCacheWord(got[:0], p.text[s.offset:s.offset+s.length])
+		want := ids[s.start:s.end]
+		if len(got) != len(want) {
+			return nil, fmt.Errorf("compiled cache disagrees with encoder")
+		}
+		for j, id := range got {
+			if uint32(id) != want[j] {
 				return nil, fmt.Errorf("compiled cache disagrees with encoder")
 			}
-			for j, id := range got {
-				if uint32(id) != want[j] {
-					return nil, fmt.Errorf("compiled cache disagrees with encoder")
-				}
-			}
 		}
-		start = ends[i]
 	}
 	t.cache = cache
-	// Detach strings from the raw compiled file buffer so the multi-megabyte
-	// file slice can be collected after load while keeping t.model identical
-	// to loadJSON.
-	if len(words) == 1 && t.cache != nil {
-		// strings.Join returns elems[0] without copying when len(elems) == 1.
-		t.cache.words = strings.Clone(t.cache.words)
-	}
-	t.model.Algorithm = strings.Clone(t.model.Algorithm)
-	t.model.Normalization = strings.Clone(t.model.Normalization)
-	t.model.PreTokenizer = strings.Clone(t.model.PreTokenizer)
-	if len(t.model.CacheWords) > 0 {
-		tailBytes := 0
-		for _, w := range t.model.CacheWords {
-			tailBytes += len(w)
-		}
-		if t.cache != nil && tailBytes <= len(t.cache.words) {
-			pos := len(t.cache.words) - tailBytes
-			for i, w := range t.model.CacheWords {
-				if t.cache.words[pos:pos+len(w)] == w {
-					t.model.CacheWords[i] = t.cache.words[pos : pos+len(w)]
-				} else {
-					t.model.CacheWords[i] = strings.Clone(w)
-				}
-				pos += len(w)
-			}
-		} else {
-			for i, w := range t.model.CacheWords {
-				t.model.CacheWords[i] = strings.Clone(w)
-			}
-		}
-	}
-	totalPieceBytes := 0
-	for _, p := range t.model.Pieces {
-		totalPieceBytes += len(p.Text)
-	}
-	if totalPieceBytes > 0 {
-		var buf strings.Builder
-		buf.Grow(totalPieceBytes)
-		for _, p := range t.model.Pieces {
-			buf.WriteString(p.Text)
-		}
-		packed := buf.String()
-		pos := 0
-		for i := range t.model.Pieces {
-			n := len(t.model.Pieces[i].Text)
-			t.model.Pieces[i].Text = packed[pos : pos+n]
-			pos += n
-		}
-	}
 	return t, nil
-}
-
-func checkCompiledCache(words []string, ids, ends []uint32, limit uint32) error {
-	if len(ends) != len(words) {
-		return fmt.Errorf("malformed compiled cache")
-	}
-	start := uint32(0)
-	for i, end := range ends {
-		if end <= start || end > uint32(len(ids)) || end-start > uint32(len(words[i])) {
-			return fmt.Errorf("malformed compiled cache")
-		}
-		start = end
-	}
-	if start != uint32(len(ids)) {
-		return fmt.Errorf("malformed compiled cache")
-	}
-	for _, id := range ids {
-		if id < ByteOffset || id >= limit {
-			return fmt.Errorf("malformed compiled cache")
-		}
-	}
-	return nil
 }

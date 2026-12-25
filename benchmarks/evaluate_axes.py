@@ -33,23 +33,27 @@ import sys
 import tempfile
 from collections import Counter, defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import datetime, timezone
 from pathlib import Path
-from time import perf_counter
 from typing import Any
 
-from banglatok import DEFAULT_MODEL, UNK_ID, Tokenizer, available_models, normalize
+from banglatok import DEFAULT_MODEL, Tokenizer, available_models, normalize
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from compare_popular import (  # noqa: E402
     HF_MODELS,
     STRESS_TEXTS,
     Candidate,
+    benchmark_modes,
+    build_banglatok_candidate,
+    build_hf_candidate,
+    build_sentencepiece_candidate,
+    build_tiktoken_candidate,
     installed_versions,
     load_reviews,
     load_validation,
-    quality,
+    quality_by_bucket,
     sha256,
 )
 
@@ -93,9 +97,38 @@ def _peak_rss_mib() -> float:
     return usage / 1024
 
 
+def _eval_candidate(
+    base: Candidate,
+    *,
+    target: str,
+    memory_spec: dict[str, str],
+    native: Tokenizer | None = None,
+    hf_json: Callable[[], str] | None = None,
+) -> EvaluationCandidate:
+    base_fields = {f.name: getattr(base, f.name) for f in fields(Candidate)}
+    return EvaluationCandidate(
+        **base_fields,
+        target=target,
+        memory_spec=memory_spec,
+        native=native,
+        hf_json=hf_json,
+    )
+
+
 def _measure_memory_worker(spec: dict[str, Any], sample_texts: list[str]) -> dict[str, float]:
-    baseline = _peak_rss_mib()
+    # Pre-import the native library before sampling baseline ru_maxrss so module
+    # import pages are not charged to model load_delta_mib. Because ru_maxrss is
+    # a process-lifetime high-water mark, deltas capture only increases above the
+    # prior peak, not transient allocations or memory freed after load.
     kind = spec["kind"]
+    if kind == "sentencepiece":
+        import sentencepiece as spm
+    elif kind == "tiktoken":
+        import tiktoken
+    elif kind == "hf":
+        from tokenizers import Tokenizer as HFTokenizer
+
+    baseline = _peak_rss_mib()
     if kind == "banglatok_bundled":
         tok = Tokenizer.from_pretrained(spec["target"])
         encode_batch = lambda xs: tok.encode_batch(xs, num_threads=1)  # noqa: E731
@@ -103,18 +136,12 @@ def _measure_memory_worker(spec: dict[str, Any], sample_texts: list[str]) -> dic
         tok = Tokenizer(spec["target"])
         encode_batch = lambda xs: tok.encode_batch(xs, num_threads=1)  # noqa: E731
     elif kind == "sentencepiece":
-        import sentencepiece as spm
-
         sp = spm.SentencePieceProcessor(model_file=spec["target"])
         encode_batch = lambda xs: sp.encode(xs, out_type=int, num_threads=1)  # noqa: E731
     elif kind == "tiktoken":
-        import tiktoken
-
         enc = tiktoken.get_encoding(spec["target"])
         encode_batch = lambda xs: enc.encode_batch(xs, disallowed_special=(), num_threads=1)  # noqa: E731
     elif kind == "hf":
-        from tokenizers import Tokenizer as HFTokenizer
-
         hf_tok = HFTokenizer.from_file(spec["tokenizer_json"])
         encode_batch = lambda xs: [r.ids for r in hf_tok.encode_batch(xs, add_special_tokens=False)]  # noqa: E731
     else:
@@ -175,9 +202,6 @@ def measure_speed(
     batches = [short_texts[i : i + batch_size] for i in range(0, len(short_texts), batch_size)]
     short_bytes = sum(len(t.encode()) for t in short_texts)
     long_bytes = sum(len(t.encode()) for t in long_docs)
-    samples: dict[str, dict[str, list[float]]] = {
-        e.name: {"single": [], "batch": [], "long_single": []} for e in engines
-    }
     for e in engines:
         e.batch(short_texts[:batch_size])
         for t in short_texts[: min(32, len(short_texts))]:
@@ -185,22 +209,26 @@ def measure_speed(
         if long_docs:
             e.encode(long_docs[0])
 
-    ops = [(e, m) for e in engines for m in ("single", "batch", "long_single")]
-    rng = random.Random(SEED)
-    for _ in range(repeats):
-        rng.shuffle(ops)
-        for e, mode in ops:
-            t0 = perf_counter()
+    def make_runner(engine: EvaluationCandidate) -> Callable[[str], None]:
+        def run(mode: str) -> None:
             if mode == "single":
                 for t in short_texts:
-                    e.encode(t)
+                    engine.encode(t)
             elif mode == "batch":
                 for b in batches:
-                    e.batch(b)
+                    engine.batch(b)
             else:
                 for d in long_docs:
-                    e.encode(d)
-            samples[e.name][mode].append(perf_counter() - t0)
+                    engine.encode(d)
+
+        return run
+
+    samples = benchmark_modes(
+        [e.name for e in engines],
+        {e.name: make_runner(e) for e in engines},
+        ["single", "batch", "long_single"],
+        repeats,
+    )
 
     out: dict[str, dict[str, float]] = {}
     for e in engines:
@@ -510,7 +538,12 @@ def format_markdown(result: dict[str, Any], baseline_name: str) -> str:
         lines.append(row)
 
     if result.get("memory"):
-        lines.append("\n## 3. Memory (isolated subprocess RSS, lower MiB is better)\n")
+        lines.append("\n## 3. Memory (isolated subprocess peak RSS, lower MiB is better)\n")
+        lines.append(
+            "Note: native libraries are pre-imported before sampling baseline `ru_maxrss`; "
+            "because `ru_maxrss` is a process-lifetime high-water mark, deltas show only "
+            "increases above the prior peak.\n"
+        )
         lines.append("| Tokenizer | Load delta (MiB) | Peak RSS (MiB) |")
         lines.append("|---|---:|---:|")
         for name, m in result["memory"].items():
@@ -565,6 +598,10 @@ def format_markdown(result: dict[str, Any], baseline_name: str) -> str:
                 f"- **{w['axis']} — {w['metric']}**: `{w['winner']}` "
                 f"({w['winner_value']}) beats `{baseline_name}` ({w['baseline_value']}){extra}."
             )
+    if result.get("skipped"):
+        lines.append("\n## Skipped contenders\n")
+        for item in result["skipped"]:
+            lines.append(f"- `{_cell(item['name'])}`: {_cell(item['reason'])}")
     return "\n".join(lines) + "\n"
 
 
@@ -605,20 +642,19 @@ def load_candidates_resilient(
     sentencepiece_models: list[Path],
     model_paths: list[Path],
     native_only: bool,
+    skipped: list[dict[str, str]] | None = None,
 ) -> list[EvaluationCandidate]:
     result: list[EvaluationCandidate] = []
+    if skipped is None:
+        skipped = []
     for name in sorted(available_models(), key=lambda n: n != DEFAULT_MODEL):
         ours = Tokenizer.from_pretrained(name)
+        base = build_banglatok_candidate(
+            f"banglatok {name}", "bundled", ours, "banglatok bundled model"
+        )
         result.append(
-            EvaluationCandidate(
-                f"banglatok {name}",
-                "bundled",
-                ours.vocab_size,
-                ours.encode,
-                lambda texts, ours=ours: ours.encode_batch(texts, num_threads=1),
-                ours.decode,
-                UNK_ID,
-                "banglatok bundled model",
+            _eval_candidate(
+                base,
                 target=name,
                 memory_spec={"kind": "banglatok_bundled", "target": name},
                 native=ours,
@@ -626,17 +662,15 @@ def load_candidates_resilient(
         )
     for path in model_paths:
         native = Tokenizer(path)
+        base = build_banglatok_candidate(
+            f"banglatok candidate: {path.name}",
+            f"{path.name} sha256 {sha256(path)}",
+            native,
+            "banglatok candidate model",
+        )
         result.append(
-            EvaluationCandidate(
-                f"banglatok candidate: {path.name}",
-                f"{path.name} sha256 {sha256(path)}",
-                native.vocab_size,
-                native.encode,
-                lambda texts, native=native: native.encode_batch(texts, num_threads=1),
-                native.decode,
-                UNK_ID,
-                "banglatok candidate model",
-                byte_fallback_ids=range(4, 260),
+            _eval_candidate(
+                base,
                 target=_display_path(path),
                 memory_spec={"kind": "banglatok_path", "target": str(path.resolve())},
                 native=native,
@@ -645,99 +679,76 @@ def load_candidates_resilient(
     if native_only:
         return result
 
-    try:
-        import sentencepiece as spm
-
-        sp_ver = installed_versions(["sentencepiece"]).get("sentencepiece", "")
-        for path in sentencepiece_models:
-            sp = spm.SentencePieceProcessor(model_file=str(path))
-            if path.name == "bnlp.model":
-                label = "BNLP bn_spm (SentencePiece)"
-            elif match := re.fullmatch(r"sentencepiece-(unigram|bpe)-(\d+)\.model", path.name):
-                kind = "Unigram" if match[1] == "unigram" else "BPE"
-                label = f"SentencePiece {kind} {int(match[2]):,}"
-            else:
-                label = f"SentencePiece {path.stem}"
-            byte_ids = [i for i in range(sp.vocab_size()) if sp.is_byte(i)]
-            byte_range = range(min(byte_ids), max(byte_ids) + 1) if byte_ids else None
-            result.append(
-                EvaluationCandidate(
-                    label,
-                    f"{path.name} sha256 {sha256(path)}",
-                    sp.vocab_size(),
-                    lambda text, sp=sp: sp.encode(text, out_type=int),
-                    lambda texts, sp=sp: sp.encode(texts, out_type=int, num_threads=1),
-                    lambda ids, sp=sp: sp.decode(ids),
-                    sp.unk_id(),
-                    f"sentencepiece {sp_ver}",
-                    byte_fallback_ids=byte_range,
-                    target=_display_path(path),
-                    memory_spec={"kind": "sentencepiece", "target": str(path.resolve())},
+    if sentencepiece_models:
+        try:
+            import sentencepiece as spm
+        except ImportError as err:
+            for path in sentencepiece_models:
+                skipped.append({"name": path.name, "reason": f"ImportError: {err}"})
+        else:
+            for path in sentencepiece_models:
+                try:
+                    base = build_sentencepiece_candidate(path, spm, include_training_note=False)
+                except Exception as err:
+                    skipped.append({"name": path.name, "reason": f"{type(err).__name__}: {err}"})
+                    print(f"skipping SentencePiece {path.name}: {err}", file=sys.stderr)
+                    continue
+                result.append(
+                    _eval_candidate(
+                        base,
+                        target=_display_path(path),
+                        memory_spec={"kind": "sentencepiece", "target": str(path.resolve())},
+                    )
                 )
-            )
-    except ImportError:
-        pass
 
     try:
         import tiktoken
-
+    except ImportError as err:
+        for name in ("o200k_base", "cl100k_base"):
+            skipped.append({"name": f"tiktoken {name}", "reason": f"ImportError: {err}"})
+    else:
         for name in ("o200k_base", "cl100k_base"):
             try:
-                enc = tiktoken.get_encoding(name)
+                base = build_tiktoken_candidate(name, tiktoken, ordinary=False)
             except Exception as err:
+                skipped.append(
+                    {"name": f"tiktoken {name}", "reason": f"{type(err).__name__}: {err}"}
+                )
                 print(f"skipping tiktoken {name}: {err}", file=sys.stderr)
                 continue
             result.append(
-                EvaluationCandidate(
-                    f"tiktoken {name}",
-                    name,
-                    enc.n_vocab,
-                    lambda text, enc=enc: enc.encode(text, disallowed_special=()),
-                    lambda texts, enc=enc: enc.encode_batch(
-                        texts, disallowed_special=(), num_threads=1
-                    ),
-                    lambda ids, enc=enc: enc.decode(ids),
-                    None,
-                    f"tiktoken {installed_versions(['tiktoken']).get('tiktoken', '')}",
+                _eval_candidate(
+                    base,
                     target=name,
                     memory_spec={"kind": "tiktoken", "target": name},
                 )
             )
-    except ImportError:
-        pass
 
     try:
         from transformers import AutoTokenizer
-
-        tok_ver = installed_versions(["tokenizers"]).get("tokenizers", "")
+    except ImportError as err:
+        for label, repo in HF_MODELS:
+            skipped.append({"name": label, "source": repo, "reason": f"ImportError: {err}"})
+    else:
         for label, repo in HF_MODELS:
             try:
-                hf = AutoTokenizer.from_pretrained(
-                    repo, cache_dir=str(hf_cache), use_fast=True, local_files_only=True
+                base, backend = build_hf_candidate(
+                    label, repo, hf_cache, AutoTokenizer, local_files_only=True
                 )
             except Exception as err:
+                skipped.append(
+                    {"name": label, "source": repo, "reason": f"{type(err).__name__}: {err}"}
+                )
                 print(f"skipping HF {label} ({repo}): {err}", file=sys.stderr)
                 continue
-            backend = hf.backend_tokenizer
             result.append(
-                EvaluationCandidate(
-                    label,
-                    repo,
-                    backend.get_vocab_size(),
-                    lambda text, b=backend: b.encode(text, add_special_tokens=False).ids,
-                    lambda texts, b=backend: [
-                        r.ids for r in b.encode_batch(texts, add_special_tokens=False)
-                    ],
-                    lambda ids, b=backend: b.decode(ids, skip_special_tokens=False),
-                    hf.unk_token_id,
-                    f"tokenizers {tok_ver}",
+                _eval_candidate(
+                    base,
                     target=repo,
                     memory_spec={"kind": "hf"},
-                    hf_json=backend.to_str,
+                    hf_json=backend.to_str,  # type: ignore[attr-defined]
                 )
             )
-    except ImportError:
-        pass
 
     return result
 
@@ -757,6 +768,7 @@ def main() -> int:
     parser.add_argument("--hf-cache", type=Path, default=Path("models/hf-cache"))
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--batch-size", type=int, default=64)
+    parser.add_argument("--cpu-model", default=platform.processor() or "unknown CPU")
     parser.add_argument("--skip-memory", action="store_true")
     parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--_mem-worker", nargs=2, default=None, help=argparse.SUPPRESS)
@@ -782,8 +794,9 @@ def main() -> int:
     if not corpus:
         parser.error("no fresh evaluation texts found")
 
+    skipped: list[dict[str, str]] = []
     engines = load_candidates_resilient(
-        args.hf_cache, args.sentencepiece, args.model, args.native_only
+        args.hf_cache, args.sentencepiece, args.model, args.native_only, skipped=skipped
     )
     duplicates = [name for name, count in Counter(e.name for e in engines).items() if count > 1]
     if duplicates:
@@ -800,10 +813,7 @@ def main() -> int:
     ]
 
     speed = measure_speed(engines, texts, long_docs, args.repeats, args.batch_size)
-    compression = {
-        e.name: {b: quality(e, grp) for b, grp in [("all", texts), *sorted(by_bucket.items())]}
-        for e in engines
-    }
+    compression = {e.name: quality_by_bucket(e, corpus) for e in engines}
 
     memory: dict[str, dict[str, float]] = {}
     if not args.skip_memory:
@@ -839,6 +849,7 @@ def main() -> int:
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "python": platform.python_version(),
         "platform": platform.platform(),
+        "cpu_model": args.cpu_model,
         "packages": installed_versions(
             ["banglatok", "sentencepiece", "tiktoken", "tokenizers", "transformers"]
         ),
@@ -875,6 +886,7 @@ def main() -> int:
         "hf_parity": hf_parity,
         "hf_parity_status": parity_status,
         "external_contenders": [e.name for e in engines if e.native is None],
+        "skipped": skipped,
     }
     result["external_wins"] = find_external_wins(result, baseline_name)
 

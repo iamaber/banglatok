@@ -3,7 +3,6 @@ package tokenizer
 import (
 	"math/bits"
 	"math/rand/v2"
-	"strings"
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
@@ -15,11 +14,18 @@ type wordCache struct {
 	shift uint
 	words string
 	ids   []uint32
+	// stage2Flags are the model's Stage-2 flags by token ID, if it has any.
+	stage2Flags []uint8
 }
 
+// wordSlot.count holds the ID count in its low 11 bits; a cached word has at
+// most 1024 bytes and every ID covers at least one byte. For a one-ID word,
+// bits 11 and 12 copy that ID's Stage-2 flags so the encoder needs no second
+// load, and the top bit records an NFC boundary before the word.
 const (
+	slotCountMask      uint16 = 1<<11 - 1
+	slotStage2Shift           = 11
 	slotBoundaryBefore uint16 = 1 << 15
-	slotCountMask      uint16 = slotBoundaryBefore - 1
 )
 
 type wordSlot struct {
@@ -30,63 +36,66 @@ type wordSlot struct {
 	count  uint16
 }
 
-// newWordCache indexes words[i], whose IDs are ids[ends[i-1]:ends[i]].
-// A repeated word keeps its last IDs.
-func newWordCache(words []string, ids []uint32, ends []uint32) *wordCache {
+// newWordCache sizes a cache for the given number of words of text, whose
+// IDs will be in ids. stage2Flags may be nil.
+func newWordCache(text string, words int, ids []uint32, stage2Flags []uint8) *wordCache {
 	bits := uint(3)
-	for 1<<bits < 2*len(words) {
+	for 1<<bits < 2*words {
 		bits++
 	}
-	c := &wordCache{
-		seed:  [3]uint64{rand.Uint64(), rand.Uint64(), rand.Uint64()},
-		slots: make([]wordSlot, 1<<bits),
-		shift: 64 - bits,
-		words: strings.Join(words, ""),
-		ids:   ids,
+	return &wordCache{
+		seed:        [3]uint64{rand.Uint64(), rand.Uint64(), rand.Uint64()},
+		slots:       make([]wordSlot, 1<<bits),
+		shift:       64 - bits,
+		words:       text,
+		ids:         ids,
+		stage2Flags: stage2Flags,
 	}
+}
+
+// add indexes text[offset:offset+length], whose IDs are wordIDs, starting at
+// c.ids[start]. A repeated word keeps its last IDs.
+func (c *wordCache) add(offset, length uint32, wordIDs []uint32, start uint32) {
+	w := c.words[offset : offset+length]
+	slotIDs := start
+	var flags uint16
+	if len(wordIDs) == 1 {
+		slotIDs = wordIDs[0]
+		if c.stage2Flags != nil {
+			flags = uint16(c.stage2Flags[slotIDs]) << slotStage2Shift
+		}
+	}
+	rest := w
+	if len(rest) > 0 && rest[0] == ' ' {
+		rest = rest[1:]
+	}
+	if len(rest) > 0 {
+		var r rune
+		if rest[0] < utf8.RuneSelf {
+			r = rune(rest[0])
+		} else if b, ok := decodeThreeBytes(rest); ok {
+			r = b
+		} else {
+			r, _ = utf8.DecodeRuneInString(rest)
+		}
+		f := nfcFlags(r)
+		if f&nfcBoundaryBefore != 0 || (f == 0 && norm.NFC.PropertiesString(rest).BoundaryBefore()) {
+			flags |= slotBoundaryBefore
+		}
+	}
+	h := c.hash(w)
 	mask := uint64(len(c.slots) - 1)
-	offset, start := uint32(0), uint32(0)
-	for i, w := range words {
-		h := c.hash(w)
-		cnt := ends[i] - start
-		slotIDs := start
-		if cnt == 1 {
-			slotIDs = ids[start]
-		}
-		var flags uint16
-		rest := w
-		if len(rest) > 0 && rest[0] == ' ' {
-			rest = rest[1:]
-		}
-		if len(rest) > 0 {
-			var r rune
-			if rest[0] < utf8.RuneSelf {
-				r = rune(rest[0])
-			} else if b, ok := decodeThreeBytes(rest); ok {
-				r = b
-			} else {
-				r, _ = utf8.DecodeRuneInString(rest)
-			}
-			f := nfcFlags(r)
-			if f&nfcBoundaryBefore != 0 || (f == 0 && norm.NFC.PropertiesString(rest).BoundaryBefore()) {
-				flags = slotBoundaryBefore
-			}
-		}
-		s := wordSlot{
-			hash:   uint32(h),
-			word:   offset,
-			ids:    slotIDs,
-			length: uint16(len(w)),
-			count:  uint16(cnt) | flags,
-		}
-		j := h >> c.shift
-		for c.slots[j].length != 0 && c.word(&c.slots[j]) != w {
-			j = (j + 1) & mask
-		}
-		c.slots[j] = s
-		offset, start = offset+uint32(len(w)), ends[i]
+	j := h >> c.shift
+	for c.slots[j].length != 0 && c.word(&c.slots[j]) != w {
+		j = (j + 1) & mask
 	}
-	return c
+	c.slots[j] = wordSlot{
+		hash:   uint32(h),
+		word:   offset,
+		ids:    slotIDs,
+		length: uint16(length),
+		count:  uint16(len(wordIDs)) | flags,
+	}
 }
 
 func (c *wordCache) word(s *wordSlot) string { return c.words[s.word : s.word+uint32(s.length)] }

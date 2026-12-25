@@ -39,7 +39,10 @@ func TestLoadSourcesFixtures(t *testing.T) {
 
 	id := sampledID(t)
 	for shard := 0; shard < 2; shard++ {
-		text := "একটি বাংলা অনুচ্ছেদ যেখানে আটটির বেশি শব্দ রয়েছে"
+		// Only the last paragraph has Bengali letters.
+		text := "a reference list of titles written only in Latin script\n" +
+			"১ ২ ৩ ৪ ৫ ৬ ৭ ৮ ।\n" +
+			"একটি বাংলা অনুচ্ছেদ যেখানে আটটির বেশি শব্দ রয়েছে"
 		writeParquet(t, filepath.Join(raw, "wikipedia", fmt.Sprintf("bn-%d.parquet", shard)), []wikiRow{
 			{ID: id, URL: "https://example.org/wiki/" + strconv.Itoa(shard), Text: text},
 		})
@@ -72,6 +75,23 @@ func TestLoadSourcesFixtures(t *testing.T) {
 	// Bengali), one French archive (English only), and one article per shard.
 	if got := len(records); got != 11 {
 		t.Fatalf("got %d records, want 11", got)
+	}
+}
+
+func TestMixedNeedsLettersOfBothScripts(t *testing.T) {
+	for s, want := range map[string]bool{
+		"hello বাংলা": true,
+		"ড় ok":       true,
+		"taka ৫০০":    false,
+		"price ৳ now": false,
+		"end। ok":     false,
+		"বাংলা 2024":  false,
+		"বাংলা Ⅳ":     false,
+		"":            false,
+	} {
+		if got := mixed(s); got != want {
+			t.Errorf("mixed(%q) = %v, want %v", s, got, want)
+		}
 	}
 }
 

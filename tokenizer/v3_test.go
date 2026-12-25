@@ -403,12 +403,12 @@ func TestV3FastPathMatchesNormalizedFallback(t *testing.T) {
 		"\u09df\u09cd",
 	}
 	for _, text := range fastCases {
-		if _, ok := tok.appendV3IfNormalized(nil, text, 0); !ok {
+		if _, _, _, ok := tok.appendV3IfNormalized(nil, text, 0); !ok {
 			t.Fatalf("expected fast path ok=true for %q", text[:min(len(text), 40)])
 		}
 	}
 	for _, text := range fallbackCases {
-		if _, ok := tok.appendV3IfNormalized(nil, text, 0); ok {
+		if _, _, _, ok := tok.appendV3IfNormalized(nil, text, 0); ok {
 			t.Fatalf("expected fast path ok=false for %q", text[:min(len(text), 40)])
 		}
 	}
@@ -463,7 +463,7 @@ func TestWordCacheNonFastRangeBoundaryBefore(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, fast := range []string{"a×b", "aé"} {
-		got, ok := tok.appendV3IfNormalized(nil, fast, 0)
+		got, _, _, ok := tok.appendV3IfNormalized(nil, fast, 0)
 		if !ok {
 			t.Fatalf("expected fast path ok=true for %q", fast)
 		}
@@ -477,7 +477,7 @@ func TestWordCacheNonFastRangeBoundaryBefore(t *testing.T) {
 			}
 		}
 	}
-	if _, ok := tok.appendV3IfNormalized(nil, "e\u0301", 0); ok {
+	if _, _, _, ok := tok.appendV3IfNormalized(nil, "e\u0301", 0); ok {
 		t.Fatal("expected fast path ok=false for e\\u0301 even when \\u0301 is cached")
 	}
 	if got, want := tok.Encode("e\u0301"), tok.Encode("é"); len(got) != len(want) || got[0] != want[0] {

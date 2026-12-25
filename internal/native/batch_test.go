@@ -190,3 +190,82 @@ func TestEncodeBatchConcurrent(t *testing.T) {
 	}
 	workers.Wait()
 }
+
+func TestWidenBatch(t *testing.T) {
+	ids := []uint32{2, 7, 0, 2, 3, 0}
+	rows := []uint32{2, 3}
+	for _, c := range []struct {
+		leftPad bool
+		mask    []int64
+	}{
+		{false, []int64{1, 1, 0, 1, 1, 1}},
+		{true, []int64{0, 1, 1, 1, 1, 1}},
+	} {
+		out, mask := make([]int64, len(ids)), []int64{9, 9, 9, 9, 9, 9}
+		if err := WidenBatch(ids, rows, 3, c.leftPad, 1, out, mask); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(out, []int64{2, 7, 0, 2, 3, 0}) || !slices.Equal(mask, c.mask) {
+			t.Fatalf("leftPad=%v: ids %v mask %v", c.leftPad, out, mask)
+		}
+	}
+	if err := WidenBatch(nil, []uint32{0, 0}, 0, false, 1, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	out := make([]int64, len(ids))
+	if err := WidenBatch(ids, rows, 2, false, 1, out, out); !errors.Is(err, ErrLayout) {
+		t.Fatalf("wrong width: %v", err)
+	}
+	if err := WidenBatch(ids, []uint32{2, 4}, 3, false, 1, out, out); !errors.Is(err, ErrBatchLengths) {
+		t.Fatalf("row longer than width: %v", err)
+	}
+}
+
+// A batch large enough for several writers must match one writer's output.
+func TestLargeBatchesMatchAcrossWorkers(t *testing.T) {
+	_, model := loadTestModel(t, "bpe")
+	r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+	text, lengths := byteLengths(mixedBatch()[:2000])
+	for _, layout := range []Layout{{Special: true}, {Special: true, Width: -1, LeftPad: true}} {
+		var want [3][]uint32
+		for _, threads := range []int{1, 8} {
+			rows, first := slices.Clone(lengths), slices.Clone(lengths)
+			batch, err := r.EncodePairBatch(1, text, rows, text, first, threads, layout)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if batch.Size() < minRowsParallelIDs {
+				t.Fatalf("%d IDs do not reach the parallel path", batch.Size())
+			}
+			out := make([]uint32, batch.Size())
+			batch.Write(out, rows, first)
+			got := [3][]uint32{out, rows, first}
+			if threads == 1 {
+				want = got
+				continue
+			}
+			for i := range want {
+				if !slices.Equal(got[i], want[i]) {
+					t.Fatalf("layout %+v: output %d differs across workers", layout, i)
+				}
+			}
+			if layout.Width == 0 {
+				continue
+			}
+			width := len(out) / len(rows)
+			wide, mask := make([]int64, len(out)), make([]int64, len(out))
+			if err := WidenBatch(out, rows, width, layout.LeftPad, threads, wide, mask); err != nil {
+				t.Fatal(err)
+			}
+			for i, id := range out {
+				bit := int64(0)
+				if pad := width - int(rows[i/width]); i%width >= pad {
+					bit = 1
+				}
+				if wide[i] != int64(id) || mask[i] != bit {
+					t.Fatalf("ID %d: widened %d mask %d, want %d mask %d", i, wide[i], mask[i], id, bit)
+				}
+			}
+		}
+	}
+}

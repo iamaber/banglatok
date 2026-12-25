@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"syscall"
 )
@@ -16,19 +17,28 @@ import (
 // intact. An existing file keeps its permissions and security descriptor; a new
 // one gets perm filtered by the umask, as os.WriteFile would.
 func Write(path string, data []byte, perm fs.FileMode) error {
+	return writeFile(path, data, perm, nil)
+}
+
+func writeFile(path string, data []byte, perm fs.FileMode, afterWrite func(string)) error {
 	target, err := resolveTarget(path)
 	if err != nil {
 		return err
 	}
 	existing, statErr := os.Stat(target)
-	f, err := createForTarget(target, perm)
+	hasExisting := statErr == nil
+	createPerm := perm
+	if hasExisting {
+		createPerm = (existing.Mode().Perm() & 0o600) | 0o200
+	}
+	f, err := createForTarget(target, createPerm)
 	if err != nil {
 		return err
 	}
 	tmp := f.Name()
-	ok := false
+	cleanup := true
 	defer func() {
-		if !ok {
+		if cleanup {
 			os.Remove(tmp)
 		}
 	}()
@@ -36,19 +46,38 @@ func Write(path string, data []byte, perm fs.FileMode) error {
 		f.Close()
 		return err
 	}
-	if statErr == nil {
-		if err := f.Chmod(existing.Mode().Perm()); err != nil {
-			f.Close()
-			return err
+	if afterWrite != nil {
+		afterWrite(tmp)
+	}
+	var finalPerm fs.FileMode
+	if hasExisting {
+		finalPerm = existing.Mode().Perm()
+		if runtime.GOOS != "windows" {
+			if err := f.Chmod(finalPerm); err != nil {
+				f.Close()
+				return err
+			}
 		}
 	}
 	if err := f.Close(); err != nil {
 		return err
 	}
+	readOnlyWindows := hasExisting && runtime.GOOS == "windows" && finalPerm&0o222 == 0
+	if readOnlyWindows {
+		if err := os.Chmod(target, finalPerm|0o200); err != nil {
+			return err
+		}
+	}
 	if err := os.Rename(tmp, target); err != nil {
+		if readOnlyWindows {
+			_ = os.Chmod(target, finalPerm)
+		}
 		return err
 	}
-	ok = true
+	cleanup = false
+	if readOnlyWindows {
+		return os.Chmod(target, finalPerm)
+	}
 	return nil
 }
 

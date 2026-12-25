@@ -12,7 +12,6 @@ type request struct {
 	Operation string `json:"op"`
 	Handle    uint64 `json:"handle"`
 	Path      string `json:"path"`
-	Text      string `json:"text"`
 	IDs       []int  `json:"ids"`
 }
 
@@ -75,9 +74,6 @@ func (r *Registry) call(req request) (response, error) {
 			PreTokenizer: model.PreTokenizer(),
 			Stage1Merges: model.Stage1Merges(),
 		}, nil
-	}
-	if req.Operation == "normalize" {
-		return response{Text: tokenizer.Normalize(req.Text)}, nil
 	}
 	if req.Operation == "close" {
 		r.mu.Lock()

@@ -1,8 +1,10 @@
+import copy
 import gc
 import importlib.util
 import json
 import multiprocessing
 import os
+import pickle
 import subprocess
 import sys
 import tempfile
@@ -11,7 +13,7 @@ import unittest.mock
 import weakref
 from array import array
 from collections.abc import Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import contextmanager
 from importlib.resources import as_file, files
 from pathlib import Path
@@ -63,6 +65,8 @@ def _use_in_forked_child(tok: Tokenizer) -> None:
         lambda: tok.decode([36]),
         lambda: tok.decode_batch([[36]]),
         lambda: tok(["ami"], padding=True),
+        lambda: tok("ami"),
+        lambda: normalize("ami"),
         lambda: Tokenizer.from_pretrained(),
     ]
     for attempt in attempts:
@@ -132,6 +136,26 @@ class TokenizerTests(unittest.TestCase):
 
     def test_normalization_contract(self) -> None:
         self.assertEqual(normalize("  e\u0301\tHello\n"), "é Hello")
+        cases = {
+            "": "",
+            "a\0b": "a\0b",
+            "<&>\u2028x": "<&> x",
+            "\u09dc" * 2000: "\u09a1\u09bc" * 2000,  # output outgrows the input and the buffer
+            "ami " * 2000: " ".join(["ami"] * 2000),
+        }
+        saved_fast = _native._FAST
+        try:
+            for fast in (saved_fast, None):
+                _native._FAST = fast
+                for text, want in cases.items():
+                    with self.subTest(fast=fast is not None, text=text[:8]):
+                        self.assertEqual(normalize(text), want)
+                with self.assertRaises(UnicodeEncodeError):
+                    normalize("\ud800")
+                with self.assertRaises(TypeError):
+                    normalize(cast(Any, b"ami"))
+        finally:
+            _native._FAST = saved_fast
 
     def test_text_validation_order(self) -> None:
         with Tokenizer(self.path) as tok:
@@ -312,193 +336,85 @@ class TokenizerTests(unittest.TestCase):
             else:
                 sys.modules["torch"] = saved
 
-    @unittest.skipUnless(importlib.util.find_spec("numpy"), "NumPy is not installed")
-    def test_call_pytorch_contract_with_mock_module(self) -> None:
-        import types
-
-        import numpy
-
-        class _FakeTensor:
-            __module__ = "torch"
-
-            def __init__(self, arr: Any) -> None:
-                self._arr = numpy.ascontiguousarray(arr)
-                self.dtype = (
-                    "torch.bool"
-                    if self._arr.dtype == numpy.bool_
-                    else f"torch.{self._arr.dtype.name}"
-                )
-                self.ndim = self._arr.ndim
-                self.shape = self._arr.shape
-
-            def numel(self) -> int:
-                return int(self._arr.size)
-
-            def is_floating_point(self) -> bool:
-                return bool(self._arr.dtype.kind == "f")
-
-            def is_complex(self) -> bool:
-                return bool(self._arr.dtype.kind == "c")
-
-            def detach(self) -> "_FakeTensor":
-                return self
-
-            def cpu(self) -> "_FakeTensor":
-                return self
-
-            def contiguous(self) -> "_FakeTensor":
-                return _FakeTensor(numpy.ascontiguousarray(self._arr))
-
-            def data_ptr(self) -> int:
-                return int(self._arr.ctypes.data)
-
-            def reshape(self, *shape: int) -> "_FakeTensor":
-                return _FakeTensor(self._arr.reshape(*shape))
-
-            def to(self, dtype: str) -> "_FakeTensor":
-                np_dtype = getattr(numpy, dtype.removeprefix("torch."))
-                return _FakeTensor(self._arr.astype(np_dtype))
-
-            def min(self) -> "_FakeTensor":
-                return _FakeTensor(numpy.asarray(self._arr.min()))
-
-            def max(self) -> "_FakeTensor":
-                return _FakeTensor(numpy.asarray(self._arr.max()))
-
-            def item(self) -> Any:
-                return self._arr.item()
-
-            def tolist(self) -> Any:
-                return self._arr.tolist()
-
-            def __getitem__(self, idx: Any) -> "_FakeTensor":
-                return _FakeTensor(self._arr[idx])
-
-            def __lt__(self, other: Any) -> "_FakeTensor":
-                rhs = other._arr if isinstance(other, _FakeTensor) else other
-                return _FakeTensor(self._arr < rhs)
-
-            def __ge__(self, other: Any) -> "_FakeTensor":
-                rhs = other._arr if isinstance(other, _FakeTensor) else other
-                return _FakeTensor(self._arr >= rhs)
-
-            def __rsub__(self, other: Any) -> "_FakeTensor":
-                return _FakeTensor(other - self._arr)
-
-        fake_torch = types.ModuleType("torch")
-        cast(Any, fake_torch).int32 = "torch.int32"
-        cast(Any, fake_torch).int64 = "torch.int64"
-        cast(Any, fake_torch).empty = lambda shape, dtype: _FakeTensor(
-            numpy.empty(shape, dtype=getattr(numpy, dtype.removeprefix("torch.")))
-        )
-        cast(Any, fake_torch).frombuffer = lambda buf, dtype: _FakeTensor(
-            numpy.frombuffer(buf, dtype=getattr(numpy, dtype.removeprefix("torch."))).copy()
-        )
-        cast(Any, fake_torch).arange = lambda n, dtype: _FakeTensor(
-            numpy.arange(n, dtype=getattr(numpy, dtype.removeprefix("torch.")))
-        )
-
-        saved = sys.modules.get("torch")
-        sys.modules["torch"] = fake_torch
-        try:
-            with Tokenizer.from_pretrained("bn-bpe-28k") as tok:
-                texts = ["আমি ভালো আছি", "hi"]
-                want_np = tok(
-                    texts,
-                    padding=True,
-                    padding_side="left",
-                    return_tensors="np",
-                    return_offsets_mapping=True,
-                )
-                got_pt = tok(
-                    texts,
-                    padding=True,
-                    padding_side="left",
-                    return_tensors="pt",
-                    return_offsets_mapping=True,
-                )
-                for key in ("input_ids", "attention_mask", "offset_mapping"):
-                    self.assertEqual(got_pt[key].dtype, "torch.int64")
-                    self.assertEqual(got_pt[key].tolist(), want_np[key].tolist())
-
-                single_pt = tok("আমি ভালো", return_tensors="pt", return_offsets_mapping=True)
-                self.assertEqual(single_pt["input_ids"].shape[0], 1)
-                self.assertEqual(single_pt["input_ids"].tolist(), [tok("আমি ভালো")["input_ids"]])
-
-                pair_pt = tok(
-                    ["আমি ভালো", "hi"],
-                    ["তুমি কেমন আছো?", "bye"],
-                    max_length=12,
-                    padding=True,
-                    return_tensors="pt",
-                    return_offsets_mapping=True,
-                )
-                pair_np = tok(
-                    ["আমি ভালো", "hi"],
-                    ["তুমি কেমন আছো?", "bye"],
-                    max_length=12,
-                    padding=True,
-                    return_tensors="np",
-                    return_offsets_mapping=True,
-                )
-                for key in ("input_ids", "attention_mask", "offset_mapping"):
-                    self.assertEqual(pair_pt[key].tolist(), pair_np[key].tolist())
-
-                empty_pt = tok([], padding=True, return_tensors="pt", return_offsets_mapping=True)
-                self.assertEqual(empty_pt["input_ids"].shape, (0, 0))
-                self.assertEqual(empty_pt["offset_mapping"].shape, (0, 0, 2))
-
-                blank_pt = tok(
-                    ["", ""],
-                    add_special_tokens=False,
-                    return_tensors="pt",
-                    return_offsets_mapping=True,
-                )
-                self.assertEqual(blank_pt["input_ids"].shape, (2, 0))
-                self.assertEqual(blank_pt["offset_mapping"].shape, (2, 0, 2))
-
-                with self.assertRaisesRegex(ValueError, "needs padding"):
-                    tok(["a", "আমি ভালো আছি"], return_tensors="pt")
-
-                self.assertEqual(
-                    tok.decode_batch(got_pt["input_ids"], skip_special_tokens=True),
-                    [normalize(t) for t in texts],
-                )
-                self.assertEqual(
-                    tok.decode(got_pt["input_ids"][0], skip_special_tokens=True),
-                    normalize(texts[0]),
-                )
-                with self.assertRaises(TypeError):
-                    tok.decode(_FakeTensor(numpy.array([True, False])))
-                with self.assertRaises(TypeError):
-                    tok.decode(_FakeTensor(numpy.array([1.0, 2.0])))
-                with self.assertRaises(ValueError):
-                    tok.decode(_FakeTensor(numpy.array([-1, 5], dtype=numpy.int64)))
-        finally:
-            if saved is None:
-                del sys.modules["torch"]
-            else:
-                sys.modules["torch"] = saved
-
     @unittest.skipUnless(importlib.util.find_spec("torch"), "PyTorch is not installed")
     def test_call_pytorch_real(self) -> None:
         import torch
 
+        texts = ["আমি ভালো আছি", "hi"]
+        pairs = ["তুমি কেমন আছো?", "bye"]
+        keys = ("input_ids", "attention_mask", "offset_mapping")
         with Tokenizer.from_pretrained("bn-bpe-28k") as tok:
-            texts = ["আমি ভালো আছি", "hi"]
-            out = tok(
-                texts,
-                padding=True,
+            for second in (None, pairs):
+                for side in ("right", "left"):
+                    want = tok(
+                        texts,
+                        second,
+                        max_length=12,
+                        padding=True,
+                        padding_side=side,
+                        return_offsets_mapping=True,
+                    )
+                    got = tok(
+                        texts,
+                        second,
+                        max_length=12,
+                        padding=True,
+                        padding_side=side,
+                        return_tensors="pt",
+                        return_offsets_mapping=True,
+                    )
+                    for key in keys:
+                        self.assertEqual(got[key].dtype, torch.int64)
+                        self.assertEqual(got[key].device.type, "cpu")
+                    self.assertEqual(got["input_ids"].tolist(), want["input_ids"])
+                    self.assertEqual(got["attention_mask"].tolist(), want["attention_mask"])
+                    self.assertEqual(
+                        [list(map(tuple, row)) for row in got["offset_mapping"].tolist()],
+                        want["offset_mapping"],
+                    )
+
+            single = tok("আমি ভালো", return_tensors="pt")
+            self.assertEqual(single["input_ids"].tolist(), [tok("আমি ভালো")["input_ids"]])
+            empty = tok([], padding=True, return_tensors="pt", return_offsets_mapping=True)
+            self.assertEqual(empty["input_ids"].shape, (0, 0))
+            self.assertEqual(empty["offset_mapping"].shape, (0, 0, 2))
+            blank = tok(
+                ["", ""],
+                add_special_tokens=False,
                 return_tensors="pt",
                 return_offsets_mapping=True,
             )
-            self.assertEqual(out["input_ids"].dtype, torch.int64)
-            self.assertEqual(out["attention_mask"].dtype, torch.int64)
-            self.assertEqual(out["offset_mapping"].dtype, torch.int64)
-            self.assertEqual(
-                tok.decode_batch(out["input_ids"], skip_special_tokens=True),
-                [normalize(t) for t in texts],
-            )
+            self.assertEqual(blank["input_ids"].shape, (2, 0))
+            self.assertEqual(blank["offset_mapping"].shape, (2, 0, 2))
+            with self.assertRaisesRegex(ValueError, "'pt' needs padding"):
+                tok(["a", "আমি ভালো আছি"], return_tensors="pt")
+            # A default accelerator must not receive the buffers native code writes.
+            with torch.device("meta"):
+                on_cpu = tok(texts, padding=True, return_tensors="pt", return_offsets_mapping=True)
+            self.assertEqual({on_cpu[key].device.type for key in keys}, {"cpu"})
+
+            out = tok(texts, padding=True, return_tensors="pt")
+            decoded = [normalize(t) for t in texts]
+            for dtype in (torch.int64, torch.int32, torch.uint16, torch.uint32, torch.uint64):
+                with self.subTest(dtype=dtype):
+                    batch = out["input_ids"].to(dtype)
+                    self.assertEqual(tok.decode_batch(batch, skip_special_tokens=True), decoded)
+                    self.assertEqual(tok.decode(batch[0], skip_special_tokens=True), decoded[0])
+                    self.assertEqual(
+                        tok.decode_batch(list(batch), skip_special_tokens=True), decoded
+                    )
+            self.assertEqual(tok.decode(torch.tensor([], dtype=torch.uint32)), "")
+            for bad in (
+                torch.tensor([2**32], dtype=torch.uint64),
+                torch.tensor([2**63 + 1], dtype=torch.uint64),
+                torch.tensor([2**31], dtype=torch.uint32),
+                torch.tensor([-1], dtype=torch.int64),
+            ):
+                with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "token ID"):
+                    tok.decode(bad)
+            for bad in (torch.tensor([True, False]), torch.tensor([1.0, 2.0])):
+                with self.subTest(bad=bad), self.assertRaises(TypeError):
+                    tok.decode(bad)
 
     @unittest.skipUnless(importlib.util.find_spec("numpy"), "NumPy is not installed")
     def test_decode_numpy_and_buffer_fast_paths(self) -> None:
@@ -720,8 +636,12 @@ class TokenizerTests(unittest.TestCase):
         self.assertEqual(tok.vocab_size, 262)
         for action in (
             lambda: tok.encode(cast(Any, None)),
+            lambda: tok.encode("ami"),
+            lambda: tok.count_tokens(cast(Any, None)),
+            lambda: tok("ami"),
             lambda: tok.encode_batch("not a batch"),
             lambda: tok.decode([True]),
+            lambda: tok.decode_batch([[36]]),
             lambda: tok.token_to_id("আমি"),
             lambda: tok.get_vocab(),
             lambda: tok.id_to_token(0),
@@ -852,6 +772,144 @@ print("OK")
             check=True,
         )
         self.assertEqual(result.stdout.strip(), "OK")
+
+    def test_single_string_call_matches_batch(self) -> None:
+        texts = ["", "a", "আমি ভালো আছি।", "a\0b 🙂", "\u09dc" * 700, "বাংলা " * 900]
+        with Tokenizer.from_pretrained("bn-bpe-28k") as tok:
+            for text in texts:
+                for special in (True, False):
+                    want = reference_call(tok, [text], special, None, False)
+                    got = tok(text, add_special_tokens=special)
+                    self.assertEqual(got, {key: rows[0] for key, rows in want.items()})
+                    self.assertEqual(list(got), ["input_ids", "attention_mask"])
+            with self.assertRaisesRegex(ValueError, "num_threads"):
+                tok("a", num_threads=0)
+            with environment("BANGLATOK_NUM_THREADS", "x"):
+                with self.assertRaisesRegex(ValueError, "BANGLATOK_NUM_THREADS"):
+                    tok("a")
+            with self.assertRaises(UnicodeEncodeError):
+                tok("\ud800")
+            with self.assertRaisesRegex(ValueError, "padding_side"):
+                tok("a", padding_side=cast(Any, "up"))
+
+    def test_padding_must_be_a_bool_or_strategy(self) -> None:
+        with Tokenizer(self.path) as tok:
+            for bad in (0, 1, 0.0, None, "True"):
+                for texts in ("a", ["a"]):
+                    with self.subTest(padding=bad), self.assertRaisesRegex(ValueError, "padding"):
+                        tok(texts, padding=cast(Any, bad), max_length=8)
+
+    @unittest.skipUnless(importlib.util.find_spec("numpy"), "NumPy is not installed")
+    def test_numpy_integers_are_accepted(self) -> None:
+        import numpy
+
+        texts = ["আমি ভালো আছি", "hi"]
+        with Tokenizer(self.path) as tok:
+            for kind in (numpy.int64, numpy.int32, numpy.uint8):
+                self.assertEqual(
+                    tok(texts, max_length=kind(8), padding="max_length", num_threads=kind(2)),
+                    tok(texts, max_length=8, padding="max_length", num_threads=2),
+                )
+                self.assertEqual(
+                    tok.encode_batch(texts, num_threads=kind(3)), tok.encode_batch(texts)
+                )
+                self.assertEqual(
+                    tok.count_tokens_batch(texts, num_threads=kind(1)),
+                    tok.count_tokens_batch(texts),
+                )
+                self.assertEqual(tok.id_to_token(kind(0)), "<pad>")
+            for bad in (True, numpy.True_, numpy.float64(8), "8"):
+                with self.subTest(bad=bad):
+                    with self.assertRaisesRegex(ValueError, "max_length"):
+                        tok(texts, max_length=cast(Any, bad))
+                    with self.assertRaisesRegex(ValueError, "num_threads"):
+                        tok.encode_batch(texts, num_threads=cast(Any, bad))
+                    with self.assertRaisesRegex(TypeError, "token ID"):
+                        tok.id_to_token(cast(Any, bad))
+
+    def test_decode_error_types_match_without_extension(self) -> None:
+        # A non-integer ID anywhere raises TypeError, even after an out-of-range one.
+        huge = 2**100
+        singles: list[tuple[Any, type[Exception]]] = [
+            ([huge, "x"], TypeError),
+            ([-1, "x"], TypeError),
+            ([-1, True], TypeError),
+            ([-1, 1.5], TypeError),
+            ([260, -1, None], TypeError),
+            ((huge, b"x"), TypeError),
+            ([0, True], TypeError),
+            ([True], TypeError),
+            ([99999, False], TypeError),
+            ([-1], ValueError),
+            ([huge], ValueError),
+        ]
+        batches: list[tuple[Any, type[Exception]]] = [
+            ([[-1], [True]], TypeError),
+            ([[-1], ["bad"]], TypeError),
+            ([[huge], [1.0]], TypeError),
+            ([(-1,), ["bad"]], TypeError),
+            ([[-1], ("bad",)], TypeError),
+            ([array("q", [-1]), [None]], TypeError),
+            ([[-1], array("d", [1.0])], TypeError),
+            ([[-1], 5], TypeError),
+            ([[99999], [True]], TypeError),
+            ([[260], [-1]], ValueError),
+            ([[99999], [260]], ValueError),
+        ]
+        saved_fast = _native._FAST
+        try:
+            with Tokenizer(self.path) as tok:
+                for fast in (saved_fast, None):
+                    _native._FAST = fast
+                    with self.subTest(fast=fast is not None):
+                        for ids, error in singles:
+                            with self.subTest(ids=ids):
+                                self.assertRaises(error, tok.decode, ids)
+                                self.assertRaises(error, tok.decode, iter(ids))
+                        for batch, error in batches:
+                            with self.subTest(batch=batch):
+                                self.assertRaises(error, tok.decode_batch, batch)
+                        self.assertRaises(TypeError, tok.decode_batch, [iter([-1]), iter(["x"])])
+                        rows = iter([iter([260]), [261]])
+                        self.assertEqual(tok.decode_batch(rows), ["আমি", "hello"])
+        finally:
+            _native._FAST = saved_fast
+
+    def test_pickle_and_copy(self) -> None:
+        with Tokenizer(self.path) as tok:
+            for protocol in range(2, pickle.HIGHEST_PROTOCOL + 1):
+                with pickle.loads(pickle.dumps(tok, protocol)) as clone:
+                    self.assertEqual(clone.encode("আমি hello"), tok.encode("আমি hello"))
+                self.assertFalse(tok.closed)
+            previous = os.getcwd()
+            os.chdir(self.directory.name)
+            try:
+                relative = Tokenizer("model.json")
+            finally:
+                os.chdir(previous)
+            with relative, copy.deepcopy(relative) as clone:
+                self.assertIsNot(clone, relative)
+                self.assertEqual(clone.encode("hello"), tok.encode("hello"))
+        for name in ("bn-bpe-28k", "bn-bpe-58k"):
+            with Tokenizer.from_pretrained(name) as tok:
+                payload = pickle.dumps(tok)
+                self.assertNotIn(os.path.dirname(_native.__file__).encode(), payload)
+                with pickle.loads(payload) as clone:
+                    self.assertEqual(clone.vocab_size, tok.vocab_size)
+        with Tokenizer(self.path) as tok:
+            shared = copy.copy(tok)
+            self.assertIs(shared._native, tok._native)
+        self.assertTrue(shared.closed)
+        with self.assertRaisesRegex(RuntimeError, "tokenizer is closed"):
+            pickle.dumps(tok)
+
+    def test_spawned_worker_receives_tokenizer(self) -> None:
+        context = multiprocessing.get_context("spawn")
+        with Tokenizer(self.path) as tok, ProcessPoolExecutor(1, mp_context=context) as pool:
+            self.assertEqual(
+                pool.submit(Tokenizer.encode, tok, "আমি hello").result(timeout=120),
+                tok.encode("আমি hello"),
+            )
 
     def test_count_and_decode_batch(self) -> None:
         with Tokenizer.from_pretrained("bn-bpe-28k") as tok:
@@ -1011,6 +1069,7 @@ print("OK")
             "  a\t\nবাংলা  ",
             *("\x00" * (size - 1) for size in (1023, 1024, 1025)),
             "long " * 400,
+            *("x" * size for size in (2047, 2048, 2049)),
             ("আমি বাংলায় গান গাই। Hello world 1234! " * 260),
         ]
         try:
@@ -1022,6 +1081,16 @@ print("OK")
                 fast_dec_single = [tok.decode(r) for r in fast_batch]
                 fast_dec_batch = tok.decode_batch(fast_batch)
                 fast_call = tok(texts, padding=True, return_offsets_mapping=True)
+                pair_options: dict[str, Any] = {
+                    "max_length": 64,
+                    "padding": True,
+                    "padding_side": "left",
+                    "return_offsets_mapping": True,
+                }
+                fast_pairs = tok(texts, texts[::-1], **pair_options)
+                fast_ragged = tok(texts, return_offsets_mapping=True)
+                sized = [fast_single[-1][:n] for n in (511, 512, 513)]
+                fast_sized = [tok.decode(r) for r in sized]
                 huge_text = "x " * 140000
                 fast_huge_count = tok.count_tokens_batch([huge_text])
                 self.assertGreater(fast_huge_count[0], 65536)
@@ -1034,6 +1103,9 @@ print("OK")
                 ct_dec_single = [tok.decode(r) for r in ct_batch]
                 ct_dec_batch = tok.decode_batch(ct_batch)
                 ct_call = tok(texts, padding=True, return_offsets_mapping=True)
+                ct_pairs = tok(texts, texts[::-1], **pair_options)
+                ct_ragged = tok(texts, return_offsets_mapping=True)
+                ct_sized = [tok.decode(r) for r in sized]
                 ct_huge_count = tok.count_tokens_batch([huge_text])
 
                 self.assertEqual(fast_single, ct_single)
@@ -1043,6 +1115,9 @@ print("OK")
                 self.assertEqual(fast_dec_single, ct_dec_single)
                 self.assertEqual(fast_dec_batch, ct_dec_batch)
                 self.assertEqual(fast_call, ct_call)
+                self.assertEqual(fast_pairs, ct_pairs)
+                self.assertEqual(fast_ragged, ct_ragged)
+                self.assertEqual(fast_sized, ct_sized)
                 self.assertEqual(fast_huge_count, ct_huge_count)
                 self.assertEqual(fast_huge_count, [tok.count_tokens(huge_text)])
         finally:

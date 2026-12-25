@@ -25,12 +25,15 @@ func TestWordSlotSizeAndHashSpaced(t *testing.T) {
 		" বাংলা", " বাংলাদেশের", " আমি", "।", " ।", " 🙂",
 	}
 	ids := make([]uint32, len(words))
-	ends := make([]uint32, len(words))
 	for i := range words {
 		ids[i] = uint32(PieceOffset + i)
-		ends[i] = uint32(i + 1)
 	}
-	c := newWordCache(words, ids, ends)
+	c := newWordCache(strings.Join(words, ""), len(words), ids, nil)
+	offset := uint32(0)
+	for i, w := range words {
+		c.add(offset, uint32(len(w)), ids[i:i+1], uint32(i))
+		offset += uint32(len(w))
+	}
 	for _, full := range words {
 		if full[0] != ' ' {
 			continue
@@ -133,7 +136,7 @@ func TestStage2BarrierFixedPoint(t *testing.T) {
 		if hasSpace {
 			ref = tok.appendBPESpaced(ref, chunk)
 		} else {
-			ref = tok.appendBPEChunk(ref, chunk)
+			ref = tok.appendBPE(ref, chunk)
 		}
 	})
 	ref = applyBPETable(ref, 0, &tok.stage2Ranks)
@@ -329,7 +332,7 @@ func TestValidationFullEquivalence(t *testing.T) {
 			if hasSpace {
 				out = tok.appendBPESpaced(out, chunk)
 			} else {
-				out = tok.appendBPEChunk(out, chunk)
+				out = tok.appendBPE(out, chunk)
 			}
 		})
 		if tok.model.Stage1Merges > 0 {

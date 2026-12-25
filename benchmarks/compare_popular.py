@@ -18,13 +18,13 @@ import random
 import re
 import statistics
 import sys
+import time
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from time import perf_counter
 
 from banglatok import DEFAULT_MODEL, UNK_ID, Tokenizer, available_models, normalize
 
@@ -91,6 +91,104 @@ def installed_versions(names: list[str]) -> dict[str, str]:
     return found
 
 
+def build_banglatok_candidate(name: str, source: str, tok: Tokenizer, note: str) -> Candidate:
+    return Candidate(
+        name,
+        source,
+        tok.vocab_size,
+        tok.encode,
+        lambda texts, tok=tok: tok.encode_batch(texts, num_threads=1),
+        tok.decode,
+        UNK_ID,
+        note,
+        byte_fallback_ids=range(4, 260),
+    )
+
+
+def sentencepiece_label(path: Path, *, include_training_note: bool = True) -> str:
+    if path.name == "bnlp.model":
+        return "BNLP bn_spm (SentencePiece)"
+    if match := re.fullmatch(r"sentencepiece-(unigram|bpe)-(\d+)\.model", path.name):
+        kind = "Unigram" if match[1] == "unigram" else "BPE"
+        suffix = ", original training data" if include_training_note else ""
+        return f"SentencePiece {kind} {int(match[2]):,}{suffix}"
+    return f"SentencePiece {path.stem}"
+
+
+def build_sentencepiece_candidate(
+    path: Path, spm_module: object, *, include_training_note: bool = True
+) -> Candidate:
+    sp = spm_module.SentencePieceProcessor(model_file=str(path))  # type: ignore[attr-defined]
+    byte_ids = [i for i in range(sp.vocab_size()) if sp.is_byte(i)]
+    byte_range = range(min(byte_ids), max(byte_ids) + 1) if byte_ids else None
+    sp_ver = installed_versions(["sentencepiece"]).get("sentencepiece", "")
+    return Candidate(
+        sentencepiece_label(path, include_training_note=include_training_note),
+        f"{path.name} sha256 {sha256(path)}",
+        sp.vocab_size(),
+        lambda text, sp=sp: sp.encode(text, out_type=int),
+        lambda texts, sp=sp: sp.encode(texts, out_type=int, num_threads=1),
+        sp.decode,
+        sp.unk_id(),
+        f"sentencepiece {sp_ver}".strip(),
+        byte_fallback_ids=byte_range,
+    )
+
+
+def build_tiktoken_candidate(
+    name: str, tiktoken_module: object, *, ordinary: bool = True
+) -> Candidate:
+    enc = tiktoken_module.get_encoding(name)  # type: ignore[attr-defined]
+    tk_ver = installed_versions(["tiktoken"]).get("tiktoken", "")
+    if ordinary:
+        encode = enc.encode_ordinary
+        batch = lambda texts, enc=enc: enc.encode_ordinary_batch(texts, num_threads=1)  # noqa: E731
+    else:
+        encode = lambda text, enc=enc: enc.encode(text, disallowed_special=())  # noqa: E731
+        batch = lambda texts, enc=enc: enc.encode_batch(  # noqa: E731
+            texts, disallowed_special=(), num_threads=1
+        )
+    return Candidate(
+        f"tiktoken {name}",
+        name,
+        enc.n_vocab,
+        encode,
+        batch,
+        lambda ids, enc=enc: enc.decode(ids),
+        None,
+        f"tiktoken {tk_ver}".strip(),
+    )
+
+
+def build_hf_candidate(
+    label: str,
+    repository: str,
+    cache_dir: Path,
+    auto_tokenizer_cls: object,
+    *,
+    local_files_only: bool = False,
+) -> tuple[Candidate, object]:
+    kwargs: dict[str, object] = {"cache_dir": str(cache_dir)}
+    if local_files_only:
+        kwargs["use_fast"] = True
+        kwargs["local_files_only"] = True
+    hf = auto_tokenizer_cls.from_pretrained(repository, **kwargs)  # type: ignore[attr-defined]
+    assert hf is not None
+    backend = hf.backend_tokenizer
+    tok_ver = installed_versions(["tokenizers"]).get("tokenizers", "")
+    candidate = Candidate(
+        label,
+        repository,
+        backend.get_vocab_size(),
+        lambda text, b=backend: b.encode(text, add_special_tokens=False).ids,
+        lambda texts, b=backend: [e.ids for e in b.encode_batch(texts, add_special_tokens=False)],
+        lambda ids, b=backend: b.decode(ids, skip_special_tokens=False),
+        hf.unk_token_id,
+        f"tokenizers {tok_ver}".strip(),
+    )
+    return candidate, backend
+
+
 def candidates(
     cache_dir: Path,
     sentencepiece_models: list[Path],
@@ -101,31 +199,18 @@ def candidates(
     for name in sorted(available_models(), key=lambda n: n != DEFAULT_MODEL):
         ours = Tokenizer.from_pretrained(name)
         result.append(
-            Candidate(
-                f"banglatok {name}",
-                "bundled",
-                ours.vocab_size,
-                ours.encode,
-                lambda texts, ours=ours: ours.encode_batch(texts, num_threads=1),
-                ours.decode,
-                UNK_ID,
-                "banglatok bundled model",
-                byte_fallback_ids=range(4, 260),
+            build_banglatok_candidate(
+                f"banglatok {name}", "bundled", ours, "banglatok bundled model"
             )
         )
     for path in model_paths:
         native = Tokenizer(path)
         result.append(
-            Candidate(
+            build_banglatok_candidate(
                 f"banglatok {path.stem}",
                 f"{path.name} sha256 {sha256(path)}",
-                native.vocab_size,
-                native.encode,
-                lambda texts, native=native: native.encode_batch(texts, num_threads=1),
-                native.decode,
-                UNK_ID,
+                native,
                 "candidate JSON model",
-                byte_fallback_ids=range(4, 260),
             )
         )
     if native_only:
@@ -133,74 +218,31 @@ def candidates(
     import sentencepiece as spm
 
     for path in sentencepiece_models:
-        sp = spm.SentencePieceProcessor(model_file=str(path))
-        if path.name == "bnlp.model":
-            label = "BNLP bn_spm (SentencePiece)"
-        elif match := re.fullmatch(r"sentencepiece-(unigram|bpe)-(\d+)\.model", path.name):
-            kind = "Unigram" if match[1] == "unigram" else "BPE"
-            label = f"SentencePiece {kind} {int(match[2]):,}, original training data"
-        else:
-            label = f"SentencePiece {path.stem}"
-        result.append(
-            Candidate(
-                label,
-                f"{path.name} sha256 {sha256(path)}",
-                sp.vocab_size(),
-                lambda text, sp=sp: sp.encode(text, out_type=int),
-                lambda texts, sp=sp: sp.encode(texts, out_type=int, num_threads=1),
-                sp.decode,
-                sp.unk_id(),
-                "sentencepiece " + version("sentencepiece"),
-            )
-        )
+        result.append(build_sentencepiece_candidate(path, spm))
     import tiktoken
 
     for name in ["o200k_base", "cl100k_base"]:
-        enc = tiktoken.get_encoding(name)
-        result.append(
-            Candidate(
-                f"tiktoken {name}",
-                name,
-                enc.n_vocab,
-                enc.encode_ordinary,
-                lambda texts, enc=enc: enc.encode_ordinary_batch(texts, num_threads=1),
-                lambda ids, enc=enc: enc.decode(ids),
-                None,
-                "tiktoken " + version("tiktoken"),
-            )
-        )
+        result.append(build_tiktoken_candidate(name, tiktoken))
     from transformers import AutoTokenizer
 
     for label, repository in HF_MODELS:
-        hf = AutoTokenizer.from_pretrained(repository, cache_dir=str(cache_dir))
-        assert hf is not None
-        backend = hf.backend_tokenizer
-        result.append(
-            Candidate(
-                label,
-                repository,
-                backend.get_vocab_size(),
-                lambda text, b=backend: b.encode(text, add_special_tokens=False).ids,
-                lambda texts, b=backend: [
-                    e.ids for e in b.encode_batch(texts, add_special_tokens=False)
-                ],
-                lambda ids, b=backend: b.decode(ids, skip_special_tokens=False),
-                hf.unk_token_id,
-                "tokenizers " + version("tokenizers"),
-            )
-        )
+        candidate, _ = build_hf_candidate(label, repository, cache_dir, AutoTokenizer)
+        result.append(candidate)
     return result
 
 
-def quality(candidate: Candidate, texts: list[str]) -> dict[str, int | float | None]:
-    encoded = candidate.batch(texts)
+def _quality_metrics(
+    texts: list[str],
+    encoded: list[list[int]],
+    exact_flags: list[bool],
+    unknown: int | None,
+    fallback: range | None,
+) -> dict[str, int | float | None]:
     lengths = sorted(map(len, encoded))
     tokens = sum(lengths)
     words = sum(len(text.split()) for text in texts)
     characters = sum(len(text) for text in texts)
-    exact = sum(candidate.decode(ids) == text for ids, text in zip(encoded, texts, strict=True))
-    unknown = candidate.unknown_id
-    fallback = candidate.byte_fallback_ids
+    exact = sum(exact_flags)
     fallback_tokens = (
         sum(token in fallback for ids in encoded for token in ids) if fallback is not None else None
     )
@@ -222,30 +264,86 @@ def quality(candidate: Candidate, texts: list[str]) -> dict[str, int | float | N
     }
 
 
+def quality(candidate: Candidate, texts: list[str]) -> dict[str, int | float | None]:
+    encoded = candidate.batch(texts)
+    exact = [candidate.decode(ids) == text for ids, text in zip(encoded, texts, strict=True)]
+    return _quality_metrics(
+        texts, encoded, exact, candidate.unknown_id, candidate.byte_fallback_ids
+    )
+
+
+def quality_by_bucket(
+    candidate: Candidate, corpus: list[tuple[str, str]]
+) -> dict[str, dict[str, int | float | None]]:
+    texts = [text for _, text in corpus]
+    encoded = candidate.batch(texts)
+    exact = [candidate.decode(ids) == text for ids, text in zip(encoded, texts, strict=True)]
+    grouped: dict[str, list[int]] = defaultdict(list)
+    for idx, (bucket, _) in enumerate(corpus):
+        grouped[bucket].append(idx)
+    out = {
+        "all": _quality_metrics(
+            texts, encoded, exact, candidate.unknown_id, candidate.byte_fallback_ids
+        )
+    }
+    for bucket, indices in sorted(grouped.items()):
+        out[bucket] = _quality_metrics(
+            [texts[i] for i in indices],
+            [encoded[i] for i in indices],
+            [exact[i] for i in indices],
+            candidate.unknown_id,
+            candidate.byte_fallback_ids,
+        )
+    return out
+
+
+def benchmark_modes(
+    names: list[str],
+    runners: dict[str, Callable[[str], None]],
+    modes: list[str],
+    repeats: int,
+    seed: int = SEED,
+) -> dict[str, dict[str, list[float]]]:
+    samples: dict[str, dict[str, list[float]]] = {
+        name: {mode: [] for mode in modes} for name in names
+    }
+    operations = [(name, mode) for name in names for mode in modes]
+    rng = random.Random(seed)
+    for _ in range(repeats):
+        rng.shuffle(operations)
+        for name, mode in operations:
+            started = time.perf_counter()
+            runners[name](mode)
+            samples[name][mode].append(time.perf_counter() - started)
+    return samples
+
+
 def timings(
     engines: list[Candidate], texts: list[str], repeats: int, batch_size: int
 ) -> dict[str, dict[str, object]]:
     batches = [texts[i : i + batch_size] for i in range(0, len(texts), batch_size)]
-    samples: dict[str, dict[str, list[float]]] = {
-        e.name: {"single": [], "batch": []} for e in engines
-    }
-    operations = [(engine, mode) for engine in engines for mode in ["single", "batch"]]
     for engine in engines:
         engine.batch(texts[:batch_size])
         for text in texts[:batch_size]:
             engine.encode(text)
-    rng = random.Random(SEED)
-    for _ in range(repeats):
-        rng.shuffle(operations)
-        for engine, mode in operations:
-            started = perf_counter()
+
+    def make_runner(engine: Candidate) -> Callable[[str], None]:
+        def run(mode: str) -> None:
             if mode == "single":
                 for text in texts:
                     engine.encode(text)
             else:
                 for batch in batches:
                     engine.batch(batch)
-            samples[engine.name][mode].append(perf_counter() - started)
+
+        return run
+
+    samples = benchmark_modes(
+        [e.name for e in engines],
+        {e.name: make_runner(e) for e in engines},
+        ["single", "batch"],
+        repeats,
+    )
     size = sum(len(text.encode()) for text in texts)
     return {
         name: {
@@ -259,7 +357,6 @@ def timings(
 
 BENGALI = re.compile(r"[\u0980-\u09ff]")
 LATIN = re.compile(r"[A-Za-z]")
-REVIEW = re.compile(r'"Review Content": ("(?:[^"\\]|\\.)*")')
 
 
 def script(text: str) -> str:
@@ -267,42 +364,85 @@ def script(text: str) -> str:
     return "mixed script" if bengali and latin else "bengali script" if bengali else "latin script"
 
 
+def _decode_utf8_prefix(data: bytes) -> str:
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        # Allow only an incomplete multibyte character at the very end of a truncated file.
+        if error.end == len(data) and error.reason == "unexpected end of data":
+            return data[: error.start].decode("utf-8")
+        raise
+
+
+def _extract_review_contents(item: object) -> list[str]:
+    if not isinstance(item, dict):
+        return []
+    if isinstance(item.get("Review Content"), str):
+        return [item["Review Content"]]
+    nested = item.get("Reviews")
+    if not isinstance(nested, list):
+        return []
+    return [
+        review["Review Content"]
+        for review in nested
+        if isinstance(review, dict) and isinstance(review.get("Review Content"), str)
+    ]
+
+
 def load_reviews(path: Path, limit: int) -> list[tuple[str, str]]:
-    raw = path.read_text(encoding="utf-8", errors="ignore")
-    matches = REVIEW.findall(raw)
-    if not matches:
+    raw = _decode_utf8_prefix(path.read_bytes())
+    decoder = json.JSONDecoder()
+    idx = 0
+    length = len(raw)
+    while idx < length and raw[idx].isspace():
+        idx += 1
+    if idx >= length or raw[idx] != "[":
+        raise ValueError(f"{path}: expected a JSON array of BanglishRev records")
+    idx += 1
+
+    total_records = 0
+    seen, reviews = set(), []
+    while idx < length:
+        while idx < length and (raw[idx].isspace() or raw[idx] == ","):
+            idx += 1
+        if idx >= length or raw[idx] == "]":
+            break
+        try:
+            item, idx = decoder.raw_decode(raw, idx)
+        except json.JSONDecodeError as error:
+            # Tolerate truncation in head-slice JSON files once at least one record was parsed.
+            if total_records > 0:
+                break
+            raise ValueError(f"{path}: malformed BanglishRev JSON") from error
+        for value in _extract_review_contents(item):
+            total_records += 1
+            text = normalize(value)
+            if (
+                12 <= len(text) <= 2000
+                and text not in seen
+                and (BENGALI.search(text) or LATIN.search(text))
+            ):
+                seen.add(text)
+                reviews.append(text)
+    if not total_records:
         raise ValueError(
             f"{path}: no 'Review Content' records found; expected raw BanglishRev JSON"
         )
-    seen, reviews = set(), []
-    for encoded in matches:
-        try:
-            value = json.loads(encoded)
-        except json.JSONDecodeError as error:
-            raise ValueError(f"{path}: malformed 'Review Content' value") from error
-        if not isinstance(value, str):
-            raise ValueError(f"{path}: 'Review Content' is not a string")
-        text = normalize(value)
-        if (
-            12 <= len(text) <= 2000
-            and text not in seen
-            and (BENGALI.search(text) or LATIN.search(text))
-        ):
-            seen.add(text)
-            reviews.append(text)
     if not reviews:
         raise ValueError(f"{path}: no usable reviews after filtering")
     random.Random(SEED).shuffle(reviews)
     kept = reviews[:limit]
     print(
-        f"{path}: matched {len(matches)} review records, kept {len(kept)}",
+        f"{path}: matched {total_records} review records, kept {len(kept)}",
         file=sys.stderr,
     )
     return [(script(text), text) for text in kept]
 
 
 def load_validation(path: Path) -> list[tuple[str, str]]:
-    records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    records = [
+        json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()
+    ]
     random.Random(SEED).shuffle(records)
     return [(record["bucket"], normalize(record["text"])) for record in records]
 
@@ -326,10 +466,10 @@ def all_core_timings(texts: list[str], repeats: int, batch_size: int) -> dict[st
     for _ in range(repeats):
         rng.shuffle(order)
         for name in order:
-            started = perf_counter()
+            started = time.perf_counter()
             for batch in batches:
                 models[name].encode_batch(batch, num_threads=threads)
-            samples[name].append(perf_counter() - started)
+            samples[name].append(time.perf_counter() - started)
     size = sum(len(text.encode()) for text in texts)
     return {
         name: {
@@ -348,11 +488,10 @@ def evaluate(
     repeats: int,
     batch: int,
     parallel_batch: int,
+    *,
+    include_all_core: bool = True,
 ) -> dict:
     texts = [text for _, text in corpus]
-    groups: dict[str, list[str]] = defaultdict(list)
-    for bucket, text in corpus:
-        groups[bucket].append(text)
     speed = timings(engines, texts, repeats, batch)
     return {
         "records": len(texts),
@@ -361,14 +500,13 @@ def evaluate(
         "candidates": {
             engine.name: {
                 "speed": speed[engine.name],
-                "quality": {
-                    name: quality(engine, group)
-                    for name, group in [("all", texts), *sorted(groups.items())]
-                },
+                "quality": quality_by_bucket(engine, corpus),
             }
             for engine in engines
         },
-        "all_core_batch": all_core_timings(texts, repeats, parallel_batch),
+        "all_core_batch": (
+            all_core_timings(texts, repeats, parallel_batch) if include_all_core else {}
+        ),
     }
 
 
@@ -477,7 +615,14 @@ def main() -> None:
         },
         "corpora": {
             name: {"source": str(path), "source_sha256": sha256(path)}
-            | evaluate(engines, corpus, args.repeats, args.batch_size, args.parallel_batch_size)
+            | evaluate(
+                engines,
+                corpus,
+                args.repeats,
+                args.batch_size,
+                args.parallel_batch_size,
+                include_all_core=not (args.native_only and args.model),
+            )
             for name, (path, corpus) in corpora.items()
         },
     }

@@ -78,4 +78,4 @@ Run `examples/quickstart.py` and `banglatok --list-models` outside the checkout.
 
 After changing encoder code, regenerate the profile-guided optimization input with `go run -trimpath ./tools/pgo_profile -corpus data/processed/train.jsonl -out cmd/bntok-shared/default.pgo src/banglatok/pretrained/*.json`. `-trimpath` keeps local directory names out of the committed profile. A stale profile still builds correctly, but the code is less optimized.
 
-A new or retrained bundled model needs a new minor version, because its IDs change. It also needs a `docs/MODELS.md` entry with its build command, checksums and limitations, a regenerated `.bntok` sidecar (`go run ./tools/compile_model src/banglatok/pretrained/*.json`) and a rerun of `benchmarks/compare_popular.py`.
+A new or retrained bundled model needs a new minor version, because its IDs change. It also needs a `docs/MODELS.md` entry with its build command, checksums and limitations, a regenerated `.bntok` sidecar (`go run ./cmd/bntok compile src/banglatok/pretrained/*.json`) and a rerun of `benchmarks/evaluate_axes.py`.

@@ -44,30 +44,27 @@ func encodeChunks(model *tokenizer.Tokenizer, texts []string, counts []int, thre
 	return chunks, workers
 }
 
+// parallelFor runs task(0) to task(n-1) on up to workers goroutines, the caller
+// among them.
 func parallelFor(n, workers int, task func(int)) {
-	if n <= 0 {
-		return
-	}
-	if workers <= 1 || n == 1 {
+	workers = min(workers, n)
+	if workers <= 1 {
 		for i := range n {
 			task(i)
 		}
 		return
 	}
-	if workers > n {
-		workers = n
-	}
 	var next atomic.Int64
-	var done sync.WaitGroup
-	for range workers {
-		done.Add(1)
-		go func() {
-			defer done.Done()
-			for i := int(next.Add(1) - 1); i < n; i = int(next.Add(1) - 1) {
-				task(i)
-			}
-		}()
+	work := func() {
+		for i := int(next.Add(1) - 1); i < n; i = int(next.Add(1) - 1) {
+			task(i)
+		}
 	}
+	var done sync.WaitGroup
+	for range workers - 1 {
+		done.Go(work)
+	}
+	work()
 	done.Wait()
 }
 
