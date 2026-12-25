@@ -90,7 +90,7 @@ inputs for `0.4.0` and `0.5.0`.
 
 ## Behavior
 
-- Lossless: `decode(encode(text)) == normalize(text)` for any string. Normalization is NFC plus whitespace collapse and trim, with [one exception](USAGE.md#normalization) for runs of more than 30 combining marks.
+- Lossless: `decode(encode(text)) == normalize(text)` for any string. Normalization is NFC plus whitespace collapse and trim (see [Normalization](USAGE.md#normalization)).
 - No unknown tokens. Characters not in the vocabulary fall back to their UTF-8 bytes.
 - The tokenizer preserves case, Bengali marks, ZWJ/ZWNJ, digits, punctuation and emoji. It does not transliterate, lowercase or stem anything.
 - Control IDs are `0 <pad>`, `1 <unk>` (never emitted), `2 <s>` and `3 </s>`. `encode` never adds them. Use `tokenizer(texts, add_special_tokens=True)` when you need them.

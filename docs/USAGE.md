@@ -113,7 +113,7 @@ from banglatok import normalize
 normalize("  আমি\tবাংলা \n বলি  ")             # 'আমি বাংলা বলি'
 ```
 
-Line breaks and repeated spaces are therefore not recoverable. If more than 30 combining marks follow one character, `normalize` also inserts U+034F (combining grapheme joiner), as in Unicode's Stream-Safe Text Format. Ordinary text does not contain such runs.
+Line breaks and repeated spaces are therefore not recoverable.
 
 ### Unknown characters
 
@@ -131,7 +131,7 @@ tok.decode([BOS_ID, 4536, EOS_ID], skip_special_tokens=True)   # 'ami'
 
 ### Decoding
 
-`decode` and `decode_batch` pass token IDs to the native library without converting them to JSON. `decode_batch` takes `num_threads` and processes large batches in parallel. For one sequence, pass a list, an `array("I")`, a one-dimensional NumPy integer array, or a one-dimensional PyTorch integer tensor. For a batch, pass a sequence of those rows, a two-dimensional NumPy integer array, or a two-dimensional PyTorch integer tensor.
+`decode` and `decode_batch` pass token IDs to the native library without converting them to JSON. `decode_batch` takes `num_threads` and processes large batches in parallel. For one sequence, pass a list, an `array("I")`, a one-dimensional NumPy integer array (or a sequence of NumPy integer scalars), or a one-dimensional PyTorch integer tensor (including unsigned integer dtypes). For a batch, pass a sequence of those rows, a two-dimensional NumPy integer array, or a two-dimensional PyTorch integer tensor (including unsigned integer dtypes).
 
 ## Tokens and the vocabulary
 
@@ -198,7 +198,7 @@ tok.save_huggingface("bn-bpe-58k-hf")        # writes tokenizer.json and tokeniz
 hf = AutoTokenizer.from_pretrained("bn-bpe-58k-hf")
 ```
 
-The export produces the same IDs and decoded text as banglatok, except for text with more than 30 combining marks in a row (see [Normalization](#normalization)). If you build banglatok from source with Go 1.27 or newer, it normalizes with Unicode 17 instead of the Unicode 15 used in the published wheels, so IDs can also differ for combining marks added since Unicode 15. Use the native package for offline preprocessing without extra dependencies, and the Hugging Face tokenizer where another library expects one. With the `tokenizers` library alone, set `hf.encode_special_tokens = True` so literal `<s>` in text stays text; `transformers` does this from the saved configuration.
+The export produces the same IDs and decoded text as banglatok. If you build banglatok from source with Go 1.27 or newer, it normalizes with Unicode 17 instead of the Unicode 15 used in the published wheels, so IDs can differ for combining marks added since Unicode 15. Use the native package for offline preprocessing without extra dependencies, and the Hugging Face tokenizer where another library expects one. With the `tokenizers` library alone, set `hf.encode_special_tokens = True` so literal `<s>` in text stays text; `transformers` does this from the saved configuration.
 
 Pretrained encoders such as BanglaBERT and XLM-R use different token IDs. To replace their tokenizer with banglatok, reinitialize and retrain the embeddings.
 
@@ -223,7 +223,7 @@ Without text arguments the command reads standard input line by line. `--model` 
 
 ## Threads and processes
 
-**Threads.** Threads can share one tokenizer. Native calls release Python's global interpreter lock, so threads can encode in parallel.
+**Threads.** Threads can share one tokenizer. Large native calls release Python's global interpreter lock so threads can encode in parallel; short single-text calls under 2 KB keep the GIL to avoid lock contention.
 
 **Batch workers.** `encode_batch` and `tok(...)` use native worker threads for batches with about 8 KB of text or more. The worker limit comes from `num_threads`, then `BANGLATOK_NUM_THREADS`, then the number of available CPUs. It does not change the token IDs or their order. Pass `num_threads=1` for single-threaded timings or when you already distribute work across threads or processes:
 
@@ -250,7 +250,7 @@ if __name__ == "__main__":
         ids = pool.map(encode, ["আমি বাংলা বলি", "ami bangla boli"])
 ```
 
-`spawn` is the default on macOS and Windows, and `forkserver` on Linux from Python 3.14. On Linux with Python 3.13 or older the default is `fork`, so pass a context explicitly. Tokenizers cannot be pickled; pass texts and IDs between processes, not tokenizers.
+`spawn` is the default on macOS and Windows, and `forkserver` on Linux from Python 3.14. On Linux with Python 3.13 or older the default is `fork`, so pass a context explicitly. Tokenizers can be pickled for `spawn` and `forkserver` workers (reloading from the model name or path in the child); creating one per worker via an initializer avoids reloading on every call.
 
 ## Your own models
 
@@ -314,7 +314,7 @@ tokenized = dataset.map(tokenize, batched=True, remove_columns=["text"])
 tokenized[0]["input_ids"]     # [2, 4587, 13835, 6546, 15019, 1102, 3]
 ```
 
-Keep `num_proc` unset for this recipe. A tokenizer cannot be pickled for worker processes. To parallelize, use a worker initializer that creates its own tokenizer, as shown in [Threads and processes](#threads-and-processes).
+For parallel mapping, `Tokenizer` can be pickled for `spawn` or `forkserver` workers, though creating one per worker via an initializer avoids reloading the model on every call (see [Threads and processes](#threads-and-processes)).
 
 The corpus used to train the tokenizer is also available on Hugging Face:
 

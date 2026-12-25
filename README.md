@@ -16,7 +16,7 @@
   <img alt="Python 3.10 through 3.15" src="https://img.shields.io/badge/python-3.10--3.15-blue">
   <a href="https://huggingface.co/iamaber/banglatok-embed-base"><img alt="Embedding Model" src="https://img.shields.io/badge/Hugging%20Face-banglatok--embed--base-0969da"></a>
   <a href="https://huggingface.co/spaces/iamaber/banglatok-playground"><img alt="Playground" src="https://img.shields.io/badge/Hugging%20Face-playground-FFD21E"></a>
-  <a href="#license"><img alt="License" src="https://img.shields.io/badge/license-MIT%20%7C%20CC%20BY--SA%204.0-lightgrey"></a>
+  <a href="#license"><img alt="License" src="https://img.shields.io/badge/license-MIT%20%7C%20BSD--3--Clause%20%7C%20CC%20BY--SA%204.0-lightgrey"></a>
 </p>
 
 <p align="center">
@@ -45,7 +45,7 @@ Banglish: "dhaka theke sylhet train er time koto?"
   XLM-R / BGE-M3      (250k vocab) : 11 tokens   dha|ka | the|ke | syl|het | train | er | time | koto | ?
 ```
 
-BanglaBERT is competitive on Bangla but restores only about half of the benchmark texts exactly. Every bundled model guarantees `decode(encode(text)) == normalize(text)`, UTF-8 byte fallback (no `<unk>`), a Hugging Face `tokenizers` export with matching IDs, and zero Python runtime dependencies. Normalization applies NFC and collapses whitespace; see [its rules and one edge case](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md#normalization).
+BanglaBERT is competitive on Bangla but restores only about half of the benchmark texts exactly. Every bundled model guarantees `decode(encode(text)) == normalize(text)`, UTF-8 byte fallback (no `<unk>`), a Hugging Face `tokenizers` export with matching IDs, and zero Python runtime dependencies. Normalization applies NFC and collapses whitespace; see [normalization rules](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md#normalization).
 
 ```python
 from banglatok import Tokenizer
