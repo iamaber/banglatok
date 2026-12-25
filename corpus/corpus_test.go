@@ -135,3 +135,36 @@ func TestWordAndPreTokenCountsMixture(t *testing.T) {
 		t.Fatal("PreTokenCounts expected error on empty corpus")
 	}
 }
+
+func TestWeightedStage1SequencesWeights(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "train.jsonl")
+	writeAuditRecords(t, path,
+		Record{Text: "abab", Bucket: "english", Split: "train"},
+		Record{Text: "a", Bucket: "english", Split: "train"},
+		Record{Text: "ababab", Bucket: "bangla", Split: "train"},
+		Record{Text: "ab", Bucket: "unweighted", Split: "train"},
+		Record{Text: "ab🙂ab", Bucket: "english", Split: "train"},
+	)
+	stage1, err := tokenizer.New(tokenizer.Model{Version: 1, Algorithm: "bpe", Normalization: tokenizer.Normalization,
+		Pieces: []tokenizer.Piece{{Text: "a"}, {Text: "b"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := WeightedStage1Sequences(path, stage1, map[string]float64{"english": .5, "bangla": .25}, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// english has three records, including one too short to give a window; the
+	// emoji's four byte fallbacks split its record and count toward its length.
+	english, bangla := .5*1e6/3, .25*1e6/1
+	want := []tokenizer.WeightedTokens{
+		{IDs: []int{0, 1, 0, 1}, Weight: english / 4},
+		{IDs: []int{0, 1, 0, 1}, Weight: bangla / 6},
+		{IDs: []int{0, 1}, Weight: bangla / 6},
+		{IDs: []int{0, 1}, Weight: english / 8},
+		{IDs: []int{0, 1}, Weight: english / 8},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}

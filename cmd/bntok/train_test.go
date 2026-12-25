@@ -12,7 +12,7 @@ import (
 	"github.com/iamaber/banglatok/tokenizer"
 )
 
-func TestSelectV3CacheWords(t *testing.T) {
+func TestSelectCacheWords(t *testing.T) {
 	pieces := []tokenizer.Piece{
 		{Text: "already"},
 		{Text: " kept"},
@@ -33,20 +33,21 @@ func TestSelectV3CacheWords(t *testing.T) {
 		strings.Repeat("b", 1024): 5,
 	}
 
-	got := selectV3CacheWords(pieces, rawCounts, 3)
+	got := selectCacheWords(pieces, rawCounts, 3)
 	want := []string{"বাংলা", " বাংলা", " alpha"}
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("selectV3CacheWords(limit=3) = %q, want %q", got, want)
+		t.Fatalf("selectCacheWords(limit=3) = %q, want %q", got, want)
 	}
 
-	gotAll := selectV3CacheWords(pieces, rawCounts, 10)
+	gotAll := selectCacheWords(pieces, rawCounts, 10)
 	wantAll := []string{"বাংলা", " বাংলা", " alpha", " zebra", strings.Repeat("b", 1024)}
 	if !reflect.DeepEqual(gotAll, wantAll) {
-		t.Fatalf("selectV3CacheWords(limit=10) = %q, want %q", gotAll, wantAll)
+		t.Fatalf("selectCacheWords(limit=10) = %q, want %q", gotAll, wantAll)
 	}
 
-	if gotZero := selectV3CacheWords(pieces, rawCounts, 0); len(gotZero) != 0 {
-		t.Fatalf("selectV3CacheWords(limit=0) = %q, want empty", gotZero)
+	// Empty, not nil: a fused model records "cache_words": [].
+	if gotZero := selectCacheWords(pieces, rawCounts, 0); gotZero == nil || len(gotZero) != 0 {
+		t.Fatalf("selectCacheWords(limit=0) = %#v, want empty", gotZero)
 	}
 }
 
@@ -129,7 +130,7 @@ func TestTrainV3Metadata(t *testing.T) {
 		if meta["version"] != float64(1) {
 			t.Fatalf("v1 meta version = %v, want 1", meta["version"])
 		}
-		for _, k := range []string{"pre_tokenizer", "stage1_merges", "stage2_word_only", "stage2_word_punct", "stage2_max_piece_runes", "cache_words"} {
+		for _, k := range []string{"seed_size", "em_iterations", "pre_tokenizer", "stage1_merges", "stage1_vocab", "stage2_word_only", "stage2_word_punct", "stage2_max_piece_runes", "cache_words", "cache_words_limit"} {
 			if _, exists := meta[k]; exists {
 				t.Fatalf("v1 meta unexpectedly contained v3 key %q", k)
 			}
@@ -162,11 +163,13 @@ func TestTrainV3Metadata(t *testing.T) {
 		if meta["stage1_merges"] != float64(0) {
 			t.Fatalf("meta stage1_merges = %v, want 0", meta["stage1_merges"])
 		}
-		if meta["stage2_word_only"] != false {
-			t.Fatalf("meta stage2_word_only = %v, want false", meta["stage2_word_only"])
+		for _, k := range []string{"seed_size", "em_iterations", "stage1_vocab", "stage2_word_only", "stage2_word_punct", "stage2_max_piece_runes"} {
+			if _, exists := meta[k]; exists {
+				t.Fatalf("stage-1 meta unexpectedly contained %q", k)
+			}
 		}
-		if meta["stage2_max_piece_runes"] != float64(24) {
-			t.Fatalf("meta stage2_max_piece_runes = %v, want 24", meta["stage2_max_piece_runes"])
+		if meta["cache_words_limit"] != float64(5) {
+			t.Fatalf("meta cache_words_limit = %v, want 5", meta["cache_words_limit"])
 		}
 		if meta["cache_words"] != float64(len(m.CacheWords)) {
 			t.Fatalf("meta cache_words = %v, want %d", meta["cache_words"], len(m.CacheWords))
@@ -200,6 +203,9 @@ func TestTrainV3Metadata(t *testing.T) {
 		}
 		if meta["stage1_merges"] != float64(m.Stage1Merges) || m.Stage1Merges == 0 {
 			t.Fatalf("meta stage1_merges = %v, model = %d", meta["stage1_merges"], m.Stage1Merges)
+		}
+		if meta["stage1_vocab"] != float64(292) || meta["cache_words_limit"] != float64(4) {
+			t.Fatalf("meta stage1_vocab=%v cache_words_limit=%v", meta["stage1_vocab"], meta["cache_words_limit"])
 		}
 		if meta["stage2_word_only"] != true {
 			t.Fatalf("meta stage2_word_only = %v, want true", meta["stage2_word_only"])
@@ -251,4 +257,47 @@ func TestTrainV3Metadata(t *testing.T) {
 			t.Fatal("expected a word plus trailing punctuation merge")
 		}
 	})
+}
+
+func TestTrainRejectsBadFlagsBeforeReading(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing.jsonl")
+	for want, args := range map[string][]string{
+		"-cache-words":             {"-algorithm", "bpe", "-pretok", "unicode-v1", "-cache-words", "-1"},
+		"-stage2-max-piece-runes":  {"-algorithm", "bpe", "-pretok", "unicode-v1", "-stage1-vocab", "280", "-vocab", "300", "-stage2-max-piece-runes", "0"},
+		`unknown algorithm "word"`: {"-algorithm", "word"},
+		"-pretok requires":         {"-pretok", "unicode-v1"},
+	} {
+		err := run(append([]string{"train", "-input", missing}, args...))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v: got %v, want %q", args, err, want)
+		}
+	}
+}
+
+func TestTrainDefaultOutputNamesAlgorithmAndVocabulary(t *testing.T) {
+	dir := t.TempDir()
+	record := "{\"text\":\"ami bangla boli\",\"bucket\":\"banglish\",\"group\":\"g\",\"source\":\"test\",\"split\":\"train\"}\n"
+	if err := os.WriteFile(filepath.Join(dir, "train.jsonl"), []byte(record), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	for algorithm, extra := range map[string][]string{
+		"bpe":     nil,
+		"unigram": {"-seed-size", "300"},
+	} {
+		args := append([]string{"train", "-algorithm", algorithm, "-vocab", "272", "-mixture", "auto", "-input", "train.jsonl"}, extra...)
+		if err := run(args); err != nil {
+			t.Fatalf("%s: %v", algorithm, err)
+		}
+		var meta map[string]any
+		b, err := os.ReadFile(filepath.Join("models", algorithm+"-272.json.meta.json"))
+		if err != nil || json.Unmarshal(b, &meta) != nil {
+			t.Fatalf("%s: read meta: %v", algorithm, err)
+		}
+		_, seeded := meta["seed_size"]
+		_, iterated := meta["em_iterations"]
+		if want := algorithm == "unigram"; seeded != want || iterated != want {
+			t.Errorf("%s: seed_size=%v em_iterations=%v, want %v", algorithm, seeded, iterated, want)
+		}
+	}
 }

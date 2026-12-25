@@ -12,7 +12,22 @@ import (
 	"github.com/iamaber/banglatok/tokenizer"
 )
 
-var privateText = regexp.MustCompile(`(?i)([a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}|(?:\+?880|\b0)1[3-9][0-9]{8}\b|(?:api[_-]?key|password|secret)\s*[:=]\s*\S+)`)
+// Parts of a Bangladeshi mobile number, in ASCII or Bengali digits.
+const (
+	notDigit     = `[^0-9০-৯]`
+	phoneSep     = `[\p{Pd} ]?`
+	phoneLocal   = `[0০][1১][3-9৩-৯]`                                        // 013 to 019
+	phoneForeign = `[8৮]{2}[0০]` + phoneSep + `[1১]` + phoneSep + `[3-9৩-৯]` // 880 13 to 880 19
+	phoneRest    = `(?:` + phoneSep + `[0-9০-৯]){8}` + `(?:$|` + notDigit + `)`
+)
+
+// privateText matches email addresses, mobile numbers and assigned credentials.
+// A number must not be part of a longer run of digits.
+var privateText = regexp.MustCompile(`(?i)(` +
+	`[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}` +
+	`|(?:^|` + notDigit + `)` + phoneLocal + phoneRest +
+	`|(?:^|` + notDigit + `)` + phoneForeign + phoneRest +
+	`|(?:api[_-]?key|password|secret)\s*[:=]\s*\S+)`)
 
 // acceptable reports whether normalized text s, whose Key is key, may be kept.
 func acceptable(s, key string) bool {
@@ -56,11 +71,7 @@ func prepareRecords(records []Record, st *Stats) (prepared, error) {
 	keys := make([]string, len(records))
 	byGroup := map[string]int{}
 	exact := map[string]int{}
-	type signature struct {
-		index int
-		hash  uint64
-	}
-	bands := map[uint64][]signature{}
+	near := nearIndex{}
 	for i := range records {
 		r := &records[i]
 		if r.Group == "" || r.Source == "" || r.Bucket == "" {
@@ -89,17 +100,9 @@ func prepareRecords(records []Record, st *Stats) (prepared, error) {
 		if !ok {
 			continue
 		}
-		for band := 0; band < 4; band++ {
-			k := uint64(band)<<16 | ((h >> uint(16*band)) & 65535)
-			for _, v := range bands[k] {
-				if bits.OnesCount64(h^v.hash) <= 3 {
-					if g.root(i) != g.root(v.index) {
-						st.NearLinks++
-						g.join(i, v.index)
-					}
-				}
-			}
-			bands[k] = append(bands[k], signature{i, h})
+		if j, ok := near.seed(i, h); ok && g.root(i) != g.root(j) {
+			st.NearLinks++
+			g.join(i, j)
 		}
 	}
 	priority := map[int]int{}
@@ -133,6 +136,40 @@ func prepareRecords(records []Record, st *Stats) (prepared, error) {
 		out.records = append(out.records, r)
 	}
 	return out, nil
+}
+
+type signature struct {
+	index int
+	hash  uint64
+}
+
+// nearIndex finds SimHash neighbors. It holds only seeds, the signatures that
+// had no neighbor when added, under each of their four 16-bit bands.
+type nearIndex map[uint32][]signature
+
+// seed returns the record index of the closest seed within 3 bits of h, the
+// earliest on a tie. Without one, h becomes a seed for record i. Linking each
+// record to at most one seed keeps A~B~C chains from merging A with C, at the
+// cost that two near records may end up linked to different seeds.
+func (x nearIndex) seed(i int, h uint64) (int, bool) {
+	var keys [4]uint32
+	best, distance := 0, 4
+	// Two hashes within 3 bits share at least one of the four bands.
+	for band := range keys {
+		keys[band] = uint32(band)<<16 | uint32(uint16(h>>(16*band)))
+		for _, v := range x[keys[band]] {
+			if d := bits.OnesCount64(h ^ v.hash); d < distance || (d == distance && v.index < best) {
+				best, distance = v.index, d
+			}
+		}
+	}
+	if distance <= 3 {
+		return best, true
+	}
+	for _, k := range keys {
+		x[k] = append(x[k], signature{i, h})
+	}
+	return 0, false
 }
 
 func splitFor(group string) string {

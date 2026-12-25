@@ -3,6 +3,7 @@ package corpus
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -13,6 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/iamaber/banglatok/internal/atomicfile"
 	"github.com/iamaber/banglatok/tokenizer"
 )
 
@@ -62,18 +64,13 @@ func Prepare(records []Record, out string) (Stats, error) {
 	if err := os.MkdirAll(out, 0755); err != nil {
 		return st, err
 	}
-	files := map[string]*os.File{}
-	writers := map[string]*bufio.Writer{}
+	// Encode every file before replacing any, then replace each one atomically.
+	splits := []string{"train", "validation", "test"}
+	buffers := map[string]*bytes.Buffer{}
 	encoders := map[string]*json.Encoder{}
-	for _, s := range []string{"train", "validation", "test"} {
-		f, err := os.Create(filepath.Join(out, s+".jsonl"))
-		if err != nil {
-			return st, err
-		}
-		files[s] = f
-		defer f.Close()
-		writers[s] = bufio.NewWriter(f)
-		encoders[s] = json.NewEncoder(writers[s])
+	for _, s := range splits {
+		buffers[s] = &bytes.Buffer{}
+		encoders[s] = json.NewEncoder(buffers[s])
 	}
 	st.Rejected, st.Duplicates = prepared.rejected, prepared.duplicates
 	for _, r := range prepared.records {
@@ -84,19 +81,17 @@ func Prepare(records []Record, out string) (Stats, error) {
 		st.Counts[k]++
 		st.Characters[k] += utf8.RuneCountInString(r.Text)
 	}
-	for s, w := range writers {
-		if err := w.Flush(); err != nil {
-			return st, err
-		}
-		if err := files[s].Sync(); err != nil {
-			return st, err
-		}
-	}
-	b, err := json.MarshalIndent(st, "", "  ")
+	stats, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
 		return st, err
 	}
-	err = os.WriteFile(filepath.Join(out, "stats.json"), b, 0644)
+	for _, s := range splits {
+		if err := atomicfile.Write(filepath.Join(out, s+".jsonl"), buffers[s].Bytes(), 0644); err != nil {
+			return st, err
+		}
+	}
+	// Statistics go last, so they never describe splits that were not written.
+	err = atomicfile.Write(filepath.Join(out, "stats.json"), stats, 0644)
 	return st, err
 }
 
@@ -120,28 +115,49 @@ func Read(path string, fn func(Record) error) error {
 	return s.Err()
 }
 
+// readTraining is Read for fitting: it refuses records of any other split.
+func readTraining(path string, fn func(Record) error) error {
+	return Read(path, func(r Record) error {
+		if r.Split != "train" {
+			return fmt.Errorf("refusing to fit on split %q", r.Split)
+		}
+		return fn(r)
+	})
+}
+
 // WordCounts gives each sentence equal mass within its bucket, then applies
 // explicit bucket weights. An empty mixture weights every observed bucket
 // equally. It returns the counts and the weights it applied, and never infers
 // Romanized Bangla from Latin script.
 func WordCounts(path string, mixture map[string]float64) (map[string]float64, map[string]float64, error) {
+	return mixtureCounts(path, mixture, func(_ []string, text string) []string {
+		return strings.Fields(text)
+	})
+}
+
+// mixtureCounts is WordCounts over the units that split appends to its first
+// argument from a normalized sentence. Units over 64 runes are not counted.
+func mixtureCounts(path string, mixture map[string]float64, split func([]string, string) []string) (map[string]float64, map[string]float64, error) {
 	perBucket := map[string]map[string]float64{}
 	sentences := map[string]int{}
-	err := Read(path, func(r Record) error {
-		if r.Split != "train" {
-			return fmt.Errorf("refusing to fit on split %q", r.Split)
+	var units []string
+	err := readTraining(path, func(r Record) error {
+		norm := tokenizer.Normalize(r.Text)
+		if norm == "" {
+			return nil
+		}
+		units = split(units[:0], norm)
+		if len(units) == 0 {
+			return nil
 		}
 		if perBucket[r.Bucket] == nil {
 			perBucket[r.Bucket] = map[string]float64{}
 		}
-		words := strings.Fields(tokenizer.Normalize(r.Text))
-		if len(words) == 0 {
-			return nil
-		}
 		sentences[r.Bucket]++
-		for _, w := range words {
-			if utf8.RuneCountInString(w) <= 64 {
-				perBucket[r.Bucket][w] += 1 / float64(len(words))
+		inv := 1 / float64(len(units))
+		for _, u := range units {
+			if utf8.RuneCountInString(u) <= 64 {
+				perBucket[r.Bucket][u] += inv
 			}
 		}
 		return nil
@@ -196,48 +212,19 @@ func PreTokenCounts(path, preTokenizer string, mixture map[string]float64) (map[
 	if !tokenizer.ValidPreTokenizer(preTokenizer) {
 		return nil, nil, nil, fmt.Errorf("unknown pre-tokenizer %q", preTokenizer)
 	}
-	perBucket := map[string]map[string]float64{}
 	rawCounts := map[string]int{}
-	sentences := map[string]int{}
-	var chunks []string
-	err := Read(path, func(r Record) error {
-		if r.Split != "train" {
-			return fmt.Errorf("refusing to fit on split %q", r.Split)
-		}
-		if perBucket[r.Bucket] == nil {
-			perBucket[r.Bucket] = map[string]float64{}
-		}
-		norm := tokenizer.Normalize(r.Text)
-		if norm == "" {
-			return nil
-		}
-		chunks = chunks[:0]
-		tokenizer.PreTokenize(preTokenizer, norm, func(hasSpace bool, tok string) {
+	counts, mixture, err := mixtureCounts(path, mixture, func(chunks []string, text string) []string {
+		tokenizer.PreTokenize(preTokenizer, text, func(hasSpace bool, tok string) {
 			if hasSpace {
-				chunks = append(chunks, " "+tok)
-			} else {
-				chunks = append(chunks, tok)
+				tok = " " + tok
 			}
+			if len(tok) <= 1024 {
+				rawCounts[tok]++
+			}
+			chunks = append(chunks, tok)
 		})
-		if len(chunks) == 0 {
-			return nil
-		}
-		sentences[r.Bucket]++
-		inv := 1 / float64(len(chunks))
-		for _, c := range chunks {
-			if len(c) <= 1024 {
-				rawCounts[c]++
-			}
-			if utf8.RuneCountInString(c) <= 64 {
-				perBucket[r.Bucket][c] += inv
-			}
-		}
-		return nil
+		return chunks
 	})
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	counts, mixture, err := combineBuckets(perBucket, sentences, mixture)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -252,41 +239,28 @@ func WeightedStage1Sequences(path string, stage1 *tokenizer.Tokenizer, mixture m
 		maxWindow = 64
 	}
 	bucketCounts := map[string]int{}
-	err := Read(path, func(r Record) error {
-		if r.Split != "train" {
-			return fmt.Errorf("refusing to fit on split %q", r.Split)
-		}
-		if tokenizer.Normalize(r.Text) != "" {
-			bucketCounts[r.Bucket]++
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
 	var out []tokenizer.WeightedTokens
-	var buf []int
-	err = Read(path, func(r Record) error {
-		weight, ok := mixture[r.Bucket]
-		if !ok || weight <= 0 || bucketCounts[r.Bucket] == 0 {
-			return nil
-		}
+	// A window's weight divides by its bucket's record count, known only after
+	// the last record: until then Weight holds the record's token count.
+	var buckets []string
+	var buf, seg []int
+	err := readTraining(path, func(r Record) error {
 		norm := tokenizer.Normalize(r.Text)
 		if norm == "" {
 			return nil
 		}
-		buf = stage1.AppendEncode(buf[:0], norm)
-		if len(buf) < 2 {
+		bucketCounts[r.Bucket]++
+		if weight, ok := mixture[r.Bucket]; !ok || weight <= 0 {
 			return nil
 		}
-		w := weight * 1e6 / float64(bucketCounts[r.Bucket]) / float64(len(buf))
-		var seg []int
+		buf = stage1.AppendEncode(buf[:0], norm)
 		flush := func() {
 			if len(seg) >= 2 {
 				out = append(out, tokenizer.WeightedTokens{
 					IDs:    append([]int(nil), seg...),
-					Weight: w,
+					Weight: float64(len(buf)),
 				})
+				buckets = append(buckets, r.Bucket)
 			}
 			seg = seg[:0]
 		}
@@ -305,6 +279,9 @@ func WeightedStage1Sequences(path string, stage1 *tokenizer.Tokenizer, mixture m
 	})
 	if err != nil {
 		return nil, err
+	}
+	for i, bucket := range buckets {
+		out[i].Weight = mixture[bucket] * 1e6 / float64(bucketCounts[bucket]) / out[i].Weight
 	}
 	return out, nil
 }

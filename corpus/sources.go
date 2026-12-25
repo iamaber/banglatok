@@ -104,7 +104,8 @@ func LoadSources(raw string) ([]Record, error) {
 				}
 				kept := 0
 				for _, p := range strings.Split(row.Text, "\n") {
-					if len(strings.Fields(p)) < 8 {
+					// Lists of names, dates or numbers carry no Bangla.
+					if len(strings.Fields(p)) < 8 || !hasLetter(p, unicode.Bengali) {
 						continue
 					}
 					records = append(records, Record{p, "bangla", "wikipedia-bn-20231101", "wiki-bn:" + row.ID, row.URL + "; Wikipedia contributors; CC BY-SA 3.0 / GFDL", ""})
@@ -165,15 +166,13 @@ type wikiRow struct {
 	Text string `parquet:"text"`
 }
 
+// mixed reports whether s has both Bengali and Latin letters.
 func mixed(s string) bool {
-	bn, latin := false, false
-	for _, r := range s {
-		if unicode.In(r, unicode.Bengali) {
-			bn = true
-		}
-		if unicode.In(r, unicode.Latin) {
-			latin = true
-		}
-	}
-	return bn && latin
+	return hasLetter(s, unicode.Bengali) && hasLetter(s, unicode.Latin)
+}
+
+// hasLetter reports whether s has a letter of script. Digits, signs and
+// punctuation that a script's block also holds do not count.
+func hasLetter(s string, script *unicode.RangeTable) bool {
+	return strings.ContainsFunc(s, func(r rune) bool { return unicode.IsLetter(r) && unicode.Is(script, r) })
 }

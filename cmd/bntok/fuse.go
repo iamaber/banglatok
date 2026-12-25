@@ -73,9 +73,7 @@ func fuse(f *flag.FlagSet, args []string) error {
 			}
 		}
 		for _, w := range strings.Fields(normText) {
-			if len(w) <= 1024 {
-				words[w]++
-			}
+			words[w]++
 		}
 		return nil
 	})
@@ -97,25 +95,7 @@ func fuse(f *flag.FlagSet, args []string) error {
 	if maxFusion := *budget - baseVocab; len(ranked) > maxFusion {
 		ranked = ranked[:maxFusion]
 	}
-	pieceSet := make(map[string]struct{}, len(base.Pieces))
-	for _, p := range base.Pieces {
-		pieceSet[p.Text] = struct{}{}
-	}
-	cacheCandidates := make([]string, 0, len(words))
-	for w := range words {
-		if _, ok := pieceSet[w]; !ok {
-			cacheCandidates = append(cacheCandidates, w)
-		}
-	}
-	sort.Slice(cacheCandidates, func(i, j int) bool {
-		if words[cacheCandidates[i]] != words[cacheCandidates[j]] {
-			return words[cacheCandidates[i]] > words[cacheCandidates[j]]
-		}
-		return cacheCandidates[i] < cacheCandidates[j]
-	})
-	if len(cacheCandidates) > *cacheLimit {
-		cacheCandidates = cacheCandidates[:*cacheLimit]
-	}
+	cacheCandidates := selectCacheWords(base.Pieces, words, *cacheLimit)
 	fused := base
 	fused.Version = 2
 	fused.SpaceFusion = ranked

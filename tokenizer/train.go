@@ -31,15 +31,7 @@ func Train(counts map[string]float64, c TrainConfig) (Model, error) {
 	if len(words) == 0 {
 		return Model{}, fmt.Errorf("empty training corpus")
 	}
-	seeds := map[string]float64{}
-	for _, w := range words {
-		r := []rune(w.text)
-		for i := range r {
-			for n := 1; n <= c.MaxPieceRunes && i+n <= len(r); n++ {
-				seeds[string(r[i:i+n])] += w.count
-			}
-		}
-	}
+	seeds := seedCounts(words, c.MaxPieceRunes)
 	if len(seeds) < c.VocabSize-PieceOffset {
 		return Model{}, fmt.Errorf("only %d candidate pieces: insufficient corpus for vocabulary %d", len(seeds), c.VocabSize)
 	}
@@ -51,23 +43,7 @@ func Train(counts map[string]float64, c TrainConfig) (Model, error) {
 	for s, f := range seeds {
 		pieces = append(pieces, Piece{s, f})
 	}
-	prune := func(n int) {
-		sort.Slice(pieces, func(i, j int) bool {
-			a, b := pieces[i], pieces[j]
-			if chars[a.Text] != chars[b.Text] {
-				return chars[a.Text]
-			}
-			if a.Score != b.Score {
-				return a.Score > b.Score
-			}
-			return a.Text < b.Text
-		})
-		if n < len(pieces) {
-			pieces = pieces[:n]
-		}
-		sort.Slice(pieces, func(i, j int) bool { return pieces[i].Text < pieces[j].Text })
-	}
-	prune(c.SeedSize - PieceOffset)
+	pieces = prunePieces(pieces, chars, c.SeedSize-PieceOffset)
 	normalize := func() {
 		total := 0.0
 		for _, p := range pieces {
@@ -106,8 +82,51 @@ func Train(counts map[string]float64, c TrainConfig) (Model, error) {
 			pieces[i].Score = expected[i]
 		}
 		n := max(target, int(float64(len(pieces))*0.8))
-		prune(n)
+		pieces = prunePieces(pieces, chars, n)
 		normalize()
 	}
 	return Model{Version: 1, Algorithm: "unigram", Normalization: Normalization, Pieces: pieces}, nil
+}
+
+// seedCounts returns the weighted count of every substring of up to maxRunes
+// runes. The keys share the words' memory.
+func seedCounts(words []word, maxRunes int) map[string]float64 {
+	seeds := map[string]float64{}
+	var bounds []int // byte offset of each rune, then the word's length
+	for _, w := range words {
+		bounds = bounds[:0]
+		for i := range w.text {
+			bounds = append(bounds, i)
+		}
+		bounds = append(bounds, len(w.text))
+		for i := range len(bounds) - 1 {
+			for n := 1; n <= maxRunes && i+n < len(bounds); n++ {
+				seeds[w.text[bounds[i]:bounds[i+n]]] += w.count
+			}
+		}
+	}
+	return seeds
+}
+
+// prunePieces keeps every mandatory piece plus the highest-scoring others, up to
+// n pieces in all, and returns them sorted by text. n must be at least the
+// number of mandatory pieces. It reorders and reuses pieces.
+func prunePieces(pieces []Piece, mandatory map[string]bool, n int) []Piece {
+	kept := 0
+	for i, p := range pieces {
+		if mandatory[p.Text] {
+			pieces[kept], pieces[i] = p, pieces[kept]
+			kept++
+		}
+	}
+	rest := pieces[kept:]
+	sort.Slice(rest, func(i, j int) bool {
+		if rest[i].Score != rest[j].Score {
+			return rest[i].Score > rest[j].Score
+		}
+		return rest[i].Text < rest[j].Text
+	})
+	pieces = pieces[:min(n, len(pieces))]
+	sort.Slice(pieces, func(i, j int) bool { return pieces[i].Text < pieces[j].Text })
+	return pieces
 }

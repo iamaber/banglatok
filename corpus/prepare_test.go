@@ -2,6 +2,7 @@ package corpus
 
 import (
 	"fmt"
+	"math/bits"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -161,5 +162,140 @@ func TestPrepareOutputBaseline(t *testing.T) {
 		Characters: map[string]int{"test/bangla": 20, "test/english": 136, "train/english": 20, "validation/english": 30}}
 	if !reflect.DeepEqual(st, expectedStats) {
 		t.Fatalf("stats differ: %+v", st)
+	}
+}
+
+func TestPrivateText(t *testing.T) {
+	for _, s := range []string{
+		"01712345678",
+		"Call 01712345678 now",
+		"Call 01712-345678 now",
+		"Call 01712 345678 now",
+		"Call 017-1234-5678 now",
+		"Call 0171 234 5678 now",
+		"Call 01712\u2013345678 now",
+		"8801712345678",
+		"+8801712345678",
+		"+880 1712 345678",
+		"+880-1712-345678",
+		"+88 01712-345678",
+		"+880 01712345678",
+		"a5+8801712345678",
+		"ফোন ০১৭১২৩৪৫৬৭৮ নম্বরে",
+		"ফোন ০১৭১২-৩৪৫৬৭৮।",
+		"ফোন:০১৯১২ ৩৪৫৬৭৮",
+		"+৮৮০১৭১২৩৪৫৬৭৮",
+		"+৮৮০ ১৭১২ ৩৪৫৬৭৮",
+		"৮৮০১৩১২৩৪৫৬৭৮এ",
+		"mail me at person@example.com",
+		"password = notasecret",
+	} {
+		if !privateText.MatchString(s) {
+			t.Errorf("not detected: %q", s)
+		}
+	}
+	for _, s := range []string{
+		"01212345678 has no mobile operator code",
+		"০১২১২৩৪৫৬৭৮",
+		"0171234567 is one digit short",
+		"017123456789 is one digit long",
+		"০১৭১২৩৪৫৬৭৮৯",
+		"101712345678",
+		"১০১৭১২৩৪৫৬৭৮",
+		"98801712345678",
+		"৯৮৮০১৭১২৩৪৫৬৭৮",
+		"01712--345678",
+		"scores: 0 15 20 25 30 35",
+		"between 2017 and 2018, 1,700,000 people",
+		"১৯৭১ সালের ২৬ মার্চ",
+	} {
+		if privateText.MatchString(s) {
+			t.Errorf("false positive: %q", s)
+		}
+	}
+}
+
+// a~b and b~c are within 3 SimHash bits of each other; a and c are not.
+func TestPrepareNearDuplicatesDoNotChain(t *testing.T) {
+	const (
+		a = "river morning garden letter window market school family teacher village station journey weather holiday kitchen picture"
+		b = "river morning garden letter window market school family w2530 village station journey weather holiday kitchen picture"
+		c = "river morning w152 letter window market school family w2530 village station journey weather holiday kitchen picture"
+	)
+	distance := func(x, y string) int {
+		hx, _ := simhash(x)
+		hy, _ := simhash(y)
+		return bits.OnesCount64(hx ^ hy)
+	}
+	if distance(a, b) > 3 || distance(b, c) > 3 || distance(a, c) <= 3 {
+		t.Fatalf("fixture is not a chain: %d %d %d", distance(a, b), distance(b, c), distance(a, c))
+	}
+	for _, order := range [][]string{{a, b, c}, {a, c, b}, {b, a, c}, {b, c, a}, {c, a, b}, {c, b, a}} {
+		var records []Record
+		for _, text := range order {
+			records = append(records, Record{Text: text, Bucket: "english", Source: "fixture", Group: text})
+		}
+		var st Stats
+		got, err := prepareRecords(records, &st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		groups := map[string]string{}
+		for _, r := range got.records {
+			groups[r.Text] = r.Group
+		}
+		// With b first it is the seed of both; otherwise b joins only one side.
+		if order[0] == b {
+			if st.NearLinks != 2 || groups[a] != groups[c] {
+				t.Errorf("seed b must hold both neighbors: links=%d groups=%v", st.NearLinks, groups)
+			}
+		} else if st.NearLinks != 1 || groups[a] == groups[c] {
+			t.Errorf("order %.20q: chain merged a and c: links=%d", order, st.NearLinks)
+		}
+	}
+}
+
+// An explicit group or an exact duplicate still links its records transitively.
+func TestPrepareKeepsExplicitTransitivity(t *testing.T) {
+	var st Stats
+	got, err := prepareRecords([]Record{
+		{Text: "first sentence of the pair", Bucket: "english", Source: "fixture", Group: "c", Split: "test"},
+		{Text: "shared sentence text", Bucket: "english", Source: "fixture", Group: "c"},
+		{Text: "SHARED SENTENCE TEXT!", Bucket: "english", Source: "fixture", Group: "b"},
+		{Text: "last sentence of the pair", Bucket: "english", Source: "fixture", Group: "b"},
+	}, &st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range got.records {
+		if r.Group != "b" || r.Split != "test" {
+			t.Errorf("not linked: %+v", r)
+		}
+	}
+}
+
+// Replacing a file, unlike truncating it, leaves its other hard links intact.
+func TestPrepareReplacesOutputsAtomically(t *testing.T) {
+	out, old := t.TempDir(), t.TempDir()
+	names := []string{"train.jsonl", "validation.jsonl", "test.jsonl", "stats.json"}
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(out, name), []byte("old"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Link(filepath.Join(out, name), filepath.Join(old, name)); err != nil {
+			t.Skip("hard links unsupported:", err)
+		}
+	}
+	if _, err := Prepare(preparationFixture(), out); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if b, err := os.ReadFile(filepath.Join(old, name)); err != nil || string(b) != "old" {
+			t.Errorf("%s was written in place: %q, %v", name, b, err)
+		}
+	}
+	entries, err := os.ReadDir(out)
+	if err != nil || len(entries) != len(names) {
+		t.Errorf("temporary files left behind: %v, %v", entries, err)
 	}
 }
