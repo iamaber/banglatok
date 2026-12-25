@@ -96,7 +96,6 @@ func PreTokenize(mode, norm string, emit func(hasSpace bool, token string)) {
 	})
 }
 
-// preTokenize is PreTokenize that stops once emit returns false.
 func preTokenize(mode, norm string, emit func(hasSpace bool, token string) bool) {
 	if len(norm) == 0 {
 		return
@@ -177,7 +176,7 @@ func preTokenize(mode, norm string, emit func(hasSpace bool, token string) bool)
 			hasSpace = false
 			continue
 		}
-		// Fast path: Bengali block (U+0980..U+09FF is 0xE0 0xA6/0xA7 0x80..0xBF).
+		// UTF-8 for U+0980..U+09FF is 0xE0 0xA6..0xA7 0x80..0xBF.
 		if b == 0xE0 && i+2 < n && (norm[i+1] == 0xA6 || norm[i+1] == 0xA7) {
 			if norm[i+1] == 0xA7 && norm[i+2]-0xA6 <= 9 {
 				i += 3
@@ -256,8 +255,6 @@ func PieceIsWordOnly(text string) bool {
 	return true
 }
 
-// IsStage2TrailingPunct reports whether r is a sentence or clause punctuation
-// mark that portable Stage-2 training may attach to the end of a word.
 func IsStage2TrailingPunct(r rune) bool {
 	switch r {
 	case '।', '.', ',', '?', '!':
@@ -267,9 +264,8 @@ func IsStage2TrailingPunct(r rune) bool {
 	}
 }
 
-// PieceIsStrictWordOnly reports whether text is a non-empty sequence of
-// unicode-v1 word atoms (optionally preceded by a single space), with ZWJ/ZWNJ
-// joiners allowed only as continuations of a Bengali run.
+// PieceIsStrictWordOnly reports whether text is unicode-v1 word atoms after an optional space,
+// with ZWJ/ZWNJ allowed only as continuations of a Bengali run.
 func PieceIsStrictWordOnly(text string) bool {
 	if len(text) > 0 && text[0] == ' ' {
 		text = text[1:]
@@ -305,10 +301,7 @@ func PieceIsStrictWordOnly(text string) bool {
 	return tokenLen > 0
 }
 
-// PieceIsWordOrTrailingPunct reports whether text is a strict word-only piece,
-// a single bare trailing punctuation rune, or a strict word-only piece
-// immediately followed by a single trailing punctuation rune (with no space
-// before the punctuation).
+// PieceIsWordOrTrailingPunct also accepts a word piece and one punctuation rune with no space.
 func PieceIsWordOrTrailingPunct(text string) (ok bool, hasPunct bool) {
 	if len(text) == 0 {
 		return false, false
@@ -327,8 +320,7 @@ func PieceIsWordOrTrailingPunct(text string) (ok bool, hasPunct bool) {
 	return PieceIsStrictWordOnly(text), false
 }
 
-// Stage2AllowWordPunct reports whether merging left+right preserves the
-// portable unicode-v1 word+trailing-punctuation boundary shared with
+// Stage2AllowWordPunct keeps the unicode-v1 word+trailing-punctuation boundary that must match
 // Hugging Face export.
 func Stage2AllowWordPunct(left, right string) bool {
 	if !PieceIsStrictWordOnly(left) {

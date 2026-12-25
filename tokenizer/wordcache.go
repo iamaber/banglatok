@@ -9,19 +9,16 @@ import (
 )
 
 type wordCache struct {
-	seed  [3]uint64
-	slots []wordSlot
-	shift uint
-	words string
-	ids   []uint32
-	// stage2Flags are the model's Stage-2 flags by token ID, if it has any.
+	seed        [3]uint64
+	slots       []wordSlot
+	shift       uint
+	words       string
+	ids         []uint32
 	stage2Flags []uint8
 }
 
-// wordSlot.count holds the ID count in its low 11 bits; a cached word has at
-// most 1024 bytes and every ID covers at least one byte. For a one-ID word,
-// bits 11 and 12 copy that ID's Stage-2 flags so the encoder needs no second
-// load, and the top bit records an NFC boundary before the word.
+// count: ID count in the low 11 bits (words are at most 1024 bytes), then a one-ID word's Stage-2
+// flags in bits 11-12 to save a load; the top bit records an NFC boundary before the word.
 const (
 	slotCountMask      uint16 = 1<<11 - 1
 	slotStage2Shift           = 11
@@ -36,8 +33,6 @@ type wordSlot struct {
 	count  uint16
 }
 
-// newWordCache sizes a cache for the given number of words of text, whose
-// IDs will be in ids. stage2Flags may be nil.
 func newWordCache(text string, words int, ids []uint32, stage2Flags []uint8) *wordCache {
 	bits := uint(3)
 	for 1<<bits < 2*words {
@@ -53,8 +48,6 @@ func newWordCache(text string, words int, ids []uint32, stage2Flags []uint8) *wo
 	}
 }
 
-// add indexes text[offset:offset+length], whose IDs are wordIDs, starting at
-// c.ids[start]. A repeated word keeps its last IDs.
 func (c *wordCache) add(offset, length uint32, wordIDs []uint32, start uint32) {
 	w := c.words[offset : offset+length]
 	slotIDs := start
@@ -185,7 +178,6 @@ func load32Spaced(s string) uint32 {
 	return uint32(' ') | uint32(s[0])<<8 | uint32(s[1])<<16 | uint32(s[2])<<24
 }
 
-// find returns nil for a miss or a nil cache.
 func (c *wordCache) find(w string) *wordSlot {
 	if c == nil || len(w) > 1024 {
 		return nil

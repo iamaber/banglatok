@@ -12,10 +12,7 @@ import (
 	"syscall"
 )
 
-// Write replaces path with data through a temporary file in the same
-// directory. If path is a symlink, its target is replaced so the link remains
-// intact. An existing file keeps its permissions and security descriptor; a new
-// one gets perm filtered by the umask, as os.WriteFile would.
+// Write atomically replaces path (or its symlink target), keeping existing mode/DACL.
 func Write(path string, data []byte, perm fs.FileMode) error {
 	return writeFile(path, data, perm, nil)
 }
@@ -106,8 +103,7 @@ func resolveTarget(path string) (string, error) {
 	return "", &os.PathError{Op: "lstat", Path: path, Err: syscall.ELOOP}
 }
 
-// create opens a new temporary file with perm; unlike os.CreateTemp, whose
-// mode is always 0600, the umask decides the final permissions.
+// Avoids os.CreateTemp's hardcoded 0600 so umask decides new file permissions.
 func create(dir string, perm fs.FileMode) (*os.File, error) {
 	for {
 		name := filepath.Join(dir, ".bntok-tmp-"+strconv.FormatUint(rand.Uint64(), 36))

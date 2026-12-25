@@ -8,7 +8,6 @@ import (
 	"github.com/iamaber/banglatok/tokenizer"
 )
 
-// encodeTexts encodes texts through EncodeBatch without a layout.
 func encodeTexts(r *Registry, handle uint64, texts []string, threads int) ([][]int, error) {
 	text, lengths := byteLengths(texts)
 	batch, err := r.EncodeBatch(handle, text, lengths, threads, Layout{})
@@ -69,8 +68,6 @@ func TestEncodeOne(t *testing.T) {
 	}
 }
 
-// Arbitrary text and byte lengths must yield either ErrBatchLengths or
-// exactly one ID list per text, matching direct encoding.
 func FuzzEncodeBatch(f *testing.F) {
 	f.Add("ab", []byte{1, 1})
 	f.Add("আমি 🙂", []byte{6, 0, 8})

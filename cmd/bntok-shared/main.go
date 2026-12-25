@@ -39,9 +39,7 @@ const (
 	decodeInvalidUTF8 = -6
 )
 
-// bntok_encode_into encodes one UTF-8 text into a caller-owned uint32 buffer.
-// It returns the ID count; a count above capacity means retry with that size.
-// Input and output memory are only used during the call.
+// Returns ID count (> capacity means retry); caller retains input/output memory.
 //
 //export bntok_encode_into
 func bntok_encode_into(handle C.ulonglong, data *C.char, length C.int, out *C.uint32_t, capacity C.int) C.longlong {
@@ -57,9 +55,7 @@ func bntok_encode_into(handle C.ulonglong, data *C.char, length C.int, out *C.ui
 	return C.longlong(n)
 }
 
-// bntok_encode_one encodes one UTF-8 text in a single pass. IDs go to out when
-// capacity is large enough, otherwise to a malloc'd *allocated that the caller
-// frees with bntok_free. Input and output memory are only used during the call.
+// Uses out if it fits, else sets *allocated (free with bntok_free).
 //
 //export bntok_encode_one
 func bntok_encode_one(handle C.ulonglong, data *C.char, length C.int, out *C.uint32_t, capacity C.int, allocated **C.uint32_t) C.longlong {
@@ -128,13 +124,7 @@ func batchErrorStatus(err error) C.longlong {
 	}
 }
 
-// bntok_encode_batch encodes count consecutive texts of data, given as byte
-// lengths, with up to threads workers (every CPU when threads <= 0), and
-// shapes the rows as native.Layout describes. It overwrites lengths with each
-// row's unpadded length and returns the number of IDs written, or a negative
-// status. IDs go to out when capacity is large enough, otherwise to a malloc'd
-// *allocated that the caller frees with bntok_free. Memory is only used during
-// the call.
+// Overwrites lengths with row lengths; uses out or *allocated (free with bntok_free).
 //
 //export bntok_encode_batch
 func bntok_encode_batch(handle C.ulonglong, data *C.char, length C.int, lengths *C.uint32_t, count C.int, threads C.int,
@@ -202,10 +192,6 @@ func bntok_encode_pair_batch(
 	return C.longlong(size)
 }
 
-// bntok_widen_batch converts count rows of width IDs, padded as the encode
-// batch functions pad them, into caller-owned int64 input IDs and attention mask
-// of count*width values each. rowLengths holds each row's unpadded length.
-//
 //export bntok_widen_batch
 func bntok_widen_batch(ids *C.uint32_t, rowLengths *C.uint32_t, count C.int, width C.int, leftPad C.int, threads C.int,
 	outIDs *C.int64_t, outMask *C.int64_t) C.longlong {
@@ -341,10 +327,7 @@ func bntok_decode_batch(handle C.ulonglong, ids *C.uint32_t, totalIDs C.int, len
 	return C.longlong(size)
 }
 
-// bntok_normalize applies tokenizer.Normalize to one UTF-8 text and returns the
-// result's byte length. The result goes to out when capacity is large enough,
-// otherwise to a malloc'd *allocated that the caller frees with bntok_free.
-// Input and output memory are only used during the call.
+// Uses out if it fits, else sets *allocated (free with bntok_free).
 //
 //export bntok_normalize
 func bntok_normalize(data *C.char, length C.longlong, out *C.char, capacity C.longlong, allocated **C.char) C.longlong {

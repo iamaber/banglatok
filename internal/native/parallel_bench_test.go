@@ -5,9 +5,7 @@ import (
 	"testing"
 )
 
-// BenchmarkEncodeBatch sweeps batch sizes across minChunkBytes,
-// minWorkerBytes and minParallelBytes so the thresholds can be rechecked:
-// below minParallelBytes, threads=all should match threads=1.
+// Sweeps across parallel thresholds; below minParallelBytes threads=all should match 1.
 func BenchmarkEncodeBatch(b *testing.B) {
 	model := bundledModel(b)
 	const text = "আমি ভালো আছি। ami valo asi meetingটা 🙂"

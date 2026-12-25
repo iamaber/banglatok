@@ -87,8 +87,7 @@ func evaluate(f *flag.FlagSet, args []string) error {
 		for _, id := range ids {
 			m.used[id] = true
 		}
-		// Version 3 pieces are counted as emitted; earlier versions count the
-		// base IDs under any fused ones. Each counts once, as a space or not.
+		// v3 counts emitted pieces directly; v1/v2 expand fused IDs to base IDs.
 		units := ids
 		if t.Version() != 3 {
 			if units, err = t.Expand(ids); err != nil {

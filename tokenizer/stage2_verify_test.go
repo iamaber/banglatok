@@ -23,8 +23,7 @@ func buildRefStage2Map(m Model) map[[2]int]refMergeRule {
 	return ranks
 }
 
-// refGlobalStage2BPE is an independent plain-map reference implementation of
-// global Stage-2 BPE over the entire stream without barrier partitioning.
+// An independent oracle: it must not share the production code's barrier partitioning.
 func refGlobalStage2BPE(ranks map[[2]int]refMergeRule, ids []int) []int {
 	cur := append([]int(nil), ids...)
 	for len(cur) >= 2 {
@@ -58,38 +57,39 @@ func refGlobalStage2BPE(ranks map[[2]int]refMergeRule, ids []int) []int {
 }
 
 func baseStage1Model(includeCompounds bool) (Model, map[string]int) {
+	// Tests use piece indexes: 6-10 are " a" " b" " c" " d" " x"; 11-13 are " a b" " a b c" " b c".
 	pieces := []Piece{
-		{Text: " "}, // 0
-		{Text: "a"}, // 1
-		{Text: "b"}, // 2
-		{Text: "c"}, // 3
-		{Text: "d"}, // 4
-		{Text: "x"}, // 5
+		{Text: " "},
+		{Text: "a"},
+		{Text: "b"},
+		{Text: "c"},
+		{Text: "d"},
+		{Text: "x"},
 	}
 	merges := []Merge{
-		{Left: 0, Right: 1, Result: 6},  // " a" (6)
-		{Left: 0, Right: 2, Result: 7},  // " b" (7)
-		{Left: 0, Right: 3, Result: 8},  // " c" (8)
-		{Left: 0, Right: 4, Result: 9},  // " d" (9)
-		{Left: 0, Right: 5, Result: 10}, // " x" (10)
+		{Left: 0, Right: 1, Result: 6},
+		{Left: 0, Right: 2, Result: 7},
+		{Left: 0, Right: 3, Result: 8},
+		{Left: 0, Right: 4, Result: 9},
+		{Left: 0, Right: 5, Result: 10},
 	}
 	pieces = append(pieces,
-		Piece{Text: " a"}, // 6
-		Piece{Text: " b"}, // 7
-		Piece{Text: " c"}, // 8
-		Piece{Text: " d"}, // 9
-		Piece{Text: " x"}, // 10
+		Piece{Text: " a"},
+		Piece{Text: " b"},
+		Piece{Text: " c"},
+		Piece{Text: " d"},
+		Piece{Text: " x"},
 	)
 	if includeCompounds {
 		merges = append(merges,
-			Merge{Left: 6, Right: 7, Result: 11},  // " a b" (11)
-			Merge{Left: 11, Right: 8, Result: 12}, // " a b c" (12)
-			Merge{Left: 7, Right: 8, Result: 13},  // " b c" (13)
+			Merge{Left: 6, Right: 7, Result: 11},
+			Merge{Left: 11, Right: 8, Result: 12},
+			Merge{Left: 7, Right: 8, Result: 13},
 		)
 		pieces = append(pieces,
-			Piece{Text: " a b"},   // 11
-			Piece{Text: " a b c"}, // 12
-			Piece{Text: " b c"},   // 13
+			Piece{Text: " a b"},
+			Piece{Text: " a b c"},
+			Piece{Text: " b c"},
 		)
 	}
 	index := make(map[string]int, len(pieces))
@@ -165,15 +165,9 @@ func allStreamsOver(alphabet []int, minLen, maxLen int) [][]int {
 	return streams
 }
 
-// TestVerifyStage2BarriersAllDAGsAndStreams exhaustively verifies applyStage2BPE
-// against global reference Stage-2 BPE over:
-//   - all depth-1 and depth-2 Stage-2 merge DAGs on 3 base tokens (144 DAGs) x
-//     all streams len 2..4 over 5 tokens (3 base + 1 uninvolved + 1 byte) and len 5 over 4 tokens,
-//   - all depth-3 Stage-2 merge DAGs on 3 base tokens (3,105 DAGs) x all streams len 2..4 over 4 tokens,
-//   - all non-topological multi-pass Stage-2 chains forcing >=2 fixed-point passes.
 func TestVerifyStage2BarriersAllDAGsAndStreams(t *testing.T) {
 	baseM, baseIdx := baseStage1Model(false)
-	baseCandidates := []int{6, 7, 8} // " a", " b", " c"
+	baseCandidates := []int{6, 7, 8}
 
 	streams4Len24 := allStreamsOver([]int{PieceOffset + 6, PieceOffset + 7, PieceOffset + 8, PieceOffset + 10}, 2, 4)
 	streams5Len24 := allStreamsOver([]int{PieceOffset + 6, PieceOffset + 7, PieceOffset + 8, PieceOffset + 10, ByteOffset + '!'}, 2, 4)
@@ -282,47 +276,45 @@ func makeAdversarialStage2Models(t *testing.T) []struct {
 		m    Model
 	}
 
-	// 1. 3-hop non-topological left-spine chain (forces 3 reverse passes for s2StartRight)
+	// Consumers precede producers, forcing 3 reverse passes for s2StartRight.
 	{
 		m, idx := baseStage1Model(true)
-		appendStage2Merge(&m, idx, 9, 12)  // (" d", " a b c")
-		appendStage2Merge(&m, idx, 11, 8)  // (" a b", " c") -> " a b c"
-		appendStage2Merge(&m, idx, 6, 7)   // (" a", " b") -> " a b"
-		appendStage2Merge(&m, idx, 10, 11) // (" x", " a b") -> " x a b"
+		appendStage2Merge(&m, idx, 9, 12)
+		appendStage2Merge(&m, idx, 11, 8)
+		appendStage2Merge(&m, idx, 6, 7)
+		appendStage2Merge(&m, idx, 10, 11)
 		out = append(out, struct {
 			name string
 			m    Model
 		}{"left_spine_multipass", m})
 	}
 
-	// 2. 3-hop non-topological right-spine chain (forces 3 reverse passes for s2EndLeft)
+	// Consumers precede producers, forcing 3 reverse passes for s2EndLeft.
 	{
 		m, idx := baseStage1Model(true)
-		appendStage2Merge(&m, idx, 12, 9) // (" a b c", " d")
-		appendStage2Merge(&m, idx, 6, 13) // (" a", " b c") -> " a b c"
-		appendStage2Merge(&m, idx, 7, 8)  // (" b", " c") -> " b c"
+		appendStage2Merge(&m, idx, 12, 9)
+		appendStage2Merge(&m, idx, 6, 13)
+		appendStage2Merge(&m, idx, 7, 8)
 		out = append(out, struct {
 			name string
 			m    Model
 		}{"right_spine_multipass", m})
 	}
 
-	// 3. Diamond / shared-result + competing ranks
 	{
 		m, idx := baseStage1Model(false)
-		rAB, _ := appendStage2Merge(&m, idx, 6, 7) // " a b"
-		rBC, _ := appendStage2Merge(&m, idx, 7, 8) // " b c"
-		appendStage2Merge(&m, idx, 6, rBC)         // (" a", " b c") -> " a b c"
-		appendStage2Merge(&m, idx, rAB, 8)         // (" a b", " c") -> " a b c"
-		rCD, _ := appendStage2Merge(&m, idx, 8, 9) // " c d"
-		appendStage2Merge(&m, idx, rAB, rCD)       // " a b c d"
+		rAB, _ := appendStage2Merge(&m, idx, 6, 7)
+		rBC, _ := appendStage2Merge(&m, idx, 7, 8)
+		appendStage2Merge(&m, idx, 6, rBC)
+		appendStage2Merge(&m, idx, rAB, 8)
+		rCD, _ := appendStage2Merge(&m, idx, 8, 9)
+		appendStage2Merge(&m, idx, rAB, rCD)
 		out = append(out, struct {
 			name string
 			m    Model
 		}{"diamond_competing", m})
 	}
 
-	// 4. Self-merge chain: (" a"," a")->" a a", (" a a"," a")->..., (" a a"," a a")->...
 	{
 		m, idx := baseStage1Model(false)
 		aa, _ := appendStage2Merge(&m, idx, 6, 6)
@@ -338,10 +330,6 @@ func makeAdversarialStage2Models(t *testing.T) []struct {
 	return out
 }
 
-// TestVerifyStage2BarriersStreamingChunksAndEarlyStop exhaustively verifies
-// advanceStage2 + finishStage2 across every chunk partition of streams len 1..5
-// (and regular chunk splits of len 6), with non-zero destination prefix and
-// every early-stop limit 1..len(ref)+1.
 func TestVerifyStage2BarriersStreamingChunksAndEarlyStop(t *testing.T) {
 	models := makeAdversarialStage2Models(t)
 	streams15 := allStreamsOver([]int{PieceOffset + 6, PieceOffset + 7, PieceOffset + 8, PieceOffset + 9, PieceOffset + 10}, 1, 5)
@@ -409,7 +397,6 @@ func TestVerifyStage2BarriersStreamingChunksAndEarlyStop(t *testing.T) {
 				}
 			}
 
-			// Len 6: all-singles (mask=0x1f), pairs (0b01010), triples (0b00100)
 			for _, stream := range streams6 {
 				want := refGlobalStage2BPE(ranks, stream)
 				for _, mask := range []int{0x1f, 0x0a, 0x04} {
@@ -433,11 +420,6 @@ func TestVerifyStage2BarriersStreamingChunksAndEarlyStop(t *testing.T) {
 	}
 }
 
-// TestVerifyStage2BarriersEndToEndV3Paths exercises the full Encode,
-// AppendEncode, AppendEncodeLimit, appendV3IfNormalized (inline single-token,
-// multi-token cache, uncached, trailing space, non-normalized fallback), and
-// appendV3 paths against independent global Stage-2 BPE for both PreTokenizer
-// modes.
 func TestVerifyStage2BarriersEndToEndV3Paths(t *testing.T) {
 	baseModels := makeAdversarialStage2Models(t)
 	words := []string{"a", "b", "c", "d", "x", "aa", "a!", "!a"}
@@ -460,7 +442,6 @@ func TestVerifyStage2BarriersEndToEndV3Paths(t *testing.T) {
 	for l := 1; l <= 3; l++ {
 		buildTexts(0, l, "")
 	}
-	// Also test length-4 combinations over the 6 core tokens (including "!a").
 	coreWords := []string{"a", "b", "c", "d", "aa", "!a"}
 	var buildCore4 func(depth int, cur string)
 	buildCore4 = func(depth int, cur string) {
@@ -499,8 +480,7 @@ func TestVerifyStage2BarriersEndToEndV3Paths(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/%s", mode, base.name), func(t *testing.T) {
 				m := base.m
 				m.PreTokenizer = mode
-				// Add a multi-token cached word (" aa") to cover cnt > 1 cache hits
-				// alongside cnt == 1 cache hits and cache misses ("!").
+				// Cached " aa" covers multi-ID cache hits, beside single-ID hits and misses ("!").
 				m.CacheWords = []string{" aa", "aa"}
 				raw, err := json.Marshal(m)
 				if err != nil {
@@ -517,7 +497,6 @@ func TestVerifyStage2BarriersEndToEndV3Paths(t *testing.T) {
 					if !slices.Equal(got, want) {
 						t.Fatalf("Encode(%q) mismatch:\ngot =%v\nwant=%v", text, got, want)
 					}
-					// Check early-stop limits + ASCII whitespace and NFC fallback forms
 					for _, variant := range []string{text, text + " ", text + "  x", text + "\tx", text + "\nx", text + "\rx", text + " e\u0301"} {
 						wantVar := refV3GlobalEncode(tok, m, variant)
 						if gotVar := tok.Encode(variant); !slices.Equal(gotVar, wantVar) {
@@ -541,9 +520,6 @@ func TestVerifyStage2BarriersEndToEndV3Paths(t *testing.T) {
 	}
 }
 
-// TestVerifyStage2Barriers64BitMergeTable exercises the 64-bit mergeTable path
-// in flushStage2Island and applyBPETableRange (which routes 64-bit tables to
-// appendBPELongRange) against global Stage-2 BPE.
 func TestVerifyStage2Barriers64BitMergeTable(t *testing.T) {
 	models := makeAdversarialStage2Models(t)
 	streams := allStreamsOver([]int{PieceOffset + 6, PieceOffset + 7, PieceOffset + 8, PieceOffset + 9, PieceOffset + 10}, 2, 5)
@@ -554,7 +530,7 @@ func TestVerifyStage2Barriers64BitMergeTable(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// Rebuild stage2Ranks using vocabSize > 65536 to force 64-bit slots.
+			// A vocabulary size above 65536 forces 64-bit slots.
 			s2 := tc.m.Merges[tc.m.Stage1Merges:]
 			tok.stage2Ranks = newMergeTable(len(s2), 70000, 70000)
 			if len(tok.stage2Ranks.slots32) != 0 {

@@ -104,7 +104,6 @@ func TestLoadDetectsFormatByMagic(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load JSON with .bntok suffix: %v", err)
 	}
-	// Compile from a .json copy, rename compiled sidecar to .dat, and verify Load reads it.
 	jsonPath := filepath.Join(dir, "model.json")
 	if err := m.Save(jsonPath); err != nil {
 		t.Fatal(err)
@@ -164,9 +163,8 @@ func TestCompiledRejectsDamage(t *testing.T) {
 		check("truncate", good[:n], source)
 	}
 	check("trailing", append(bytes.Clone(good), 0), source)
-	// A JSON edit, even one that keeps the model, makes the sidecar stale.
 	check("stale", good, append(bytes.Clone(source), ' '))
-	// A rehashed payload that disagrees with the encoder is also rejected.
+	// Flip the last cached ID and rehash, so the checksum cannot catch it.
 	forged := bytes.Clone(good)
 	forged[len(forged)-4*cachedWordCount(t, m)-8] ^= 1
 	sum := sha256.Sum256(forged[compiledHeader:])
@@ -174,7 +172,6 @@ func TestCompiledRejectsDamage(t *testing.T) {
 	check("forged", forged, source)
 }
 
-// The shipped sidecars must be exactly what this code compiles.
 func TestBundledCompiledCurrent(t *testing.T) {
 	for _, path := range bundledModels {
 		source, err := os.ReadFile(path)
@@ -223,8 +220,6 @@ func FuzzCompiledPayload(f *testing.F) {
 	})
 }
 
-// cachedWordCount is the number of words a compiled m caches: its pieces
-// that are valid cache chunks, then its cache words.
 func cachedWordCount(t *testing.T, m Model) int {
 	t.Helper()
 	p, err := packModel(m, true)
@@ -235,8 +230,6 @@ func cachedWordCount(t *testing.T, m Model) int {
 	return n + len(m.CacheWords)
 }
 
-// The decoder copies everything it keeps out of its read buffer, so the
-// compiled file's bytes are never retained.
 func TestDecodeCompiledDetachesPayload(t *testing.T) {
 	singleWord := Model{
 		Version:       3,

@@ -11,8 +11,6 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// x/text truncates composition keys to uint16 and inserts U+034F after 30
-// non-starters; Normalize must give real NFC in both cases.
 func TestNormalizeExactNFC(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{"\U00020041\u0301", "\U00020041\u0301"},
@@ -54,8 +52,7 @@ func TestNormalizeExactNFC(t *testing.T) {
 	}
 }
 
-// nfcExact must agree with x/text wherever x/text is exact: BMP text whose
-// mark runs stay below the stream-safe limit.
+// x/text is a valid oracle only for BMP text with mark runs below the stream-safe limit.
 func TestNFCExactMatchesXText(t *testing.T) {
 	var pool []rune
 	for _, span := range [][2]rune{
@@ -81,8 +78,6 @@ func TestNFCExactMatchesXText(t *testing.T) {
 	}
 }
 
-// getSupplementaryComposites must match the active x/text tables across Go
-// versions and compose every listed pair cleanly.
 func TestSupplementaryComposites(t *testing.T) {
 	composites := getSupplementaryComposites()
 	if len(composites) < 13 {
@@ -117,8 +112,6 @@ func TestSupplementaryComposites(t *testing.T) {
 	}
 }
 
-// The init table skips the full check for runes without a decomposition;
-// recompute every listed rune and pair from x/text.
 func TestNFCFlagsAndComposingPairs(t *testing.T) {
 	var maybe, listed []rune
 	for _, span := range fastRanges {

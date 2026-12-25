@@ -19,7 +19,6 @@ type Download struct {
 	Bytes  int64  `json:"bytes"`
 }
 
-// VerifyManifest checks every required raw file without network access.
 func VerifyManifest(manifest, root string) error {
 	entries, err := readManifest(manifest)
 	if err != nil {
@@ -36,7 +35,6 @@ func VerifyManifest(manifest, root string) error {
 	return nil
 }
 
-// Fetch validates cached and newly downloaded files against a frozen manifest.
 func Fetch(manifest, root string) error {
 	entries, err := readManifest(manifest)
 	if err != nil {

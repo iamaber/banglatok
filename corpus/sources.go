@@ -15,7 +15,6 @@ import (
 	"github.com/parquet-go/parquet-go"
 )
 
-// LoadSources reads the frozen local downloads without making network requests.
 func LoadSources(raw string) ([]Record, error) {
 	var records []Record
 	for _, split := range []string{"train", "validation", "test"} {
@@ -97,14 +96,12 @@ func LoadSources(raw string) ([]Record, error) {
 		for {
 			n, err := r.Read(batch)
 			for _, row := range batch[:n] {
-				// Deterministic 20% article sample, first 10 substantial paragraphs.
 				h := sha256.Sum256([]byte(row.ID))
 				if h[0]%5 != 0 {
 					continue
 				}
 				kept := 0
 				for _, p := range strings.Split(row.Text, "\n") {
-					// Lists of names, dates or numbers carry no Bangla.
 					if len(strings.Fields(p)) < 8 || !hasLetter(p, unicode.Bengali) {
 						continue
 					}
@@ -130,8 +127,6 @@ func LoadSources(raw string) ([]Record, error) {
 	return records, nil
 }
 
-// readBanglaTLit passes the header and then each row of raw/banglatlit/{split}.csv
-// to the callbacks, stopping at the first error.
 func readBanglaTLit(raw, split string, header, row func([]string) error) error {
 	f, err := os.Open(filepath.Join(raw, "banglatlit", split+".csv"))
 	if err != nil {
@@ -166,13 +161,10 @@ type wikiRow struct {
 	Text string `parquet:"text"`
 }
 
-// mixed reports whether s has both Bengali and Latin letters.
 func mixed(s string) bool {
 	return hasLetter(s, unicode.Bengali) && hasLetter(s, unicode.Latin)
 }
 
-// hasLetter reports whether s has a letter of script. Digits, signs and
-// punctuation that a script's block also holds do not count.
 func hasLetter(s string, script *unicode.RangeTable) bool {
 	return strings.ContainsFunc(s, func(r rune) bool { return unicode.IsLetter(r) && unicode.Is(script, r) })
 }

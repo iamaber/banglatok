@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 )
 
-// Audit checks canonical text and connected-group disjointness in saved splits.
 func Audit(dir string) (map[string]any, error) {
 	keys := map[string]string{}
 	groups := map[string]string{}

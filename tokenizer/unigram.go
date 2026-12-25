@@ -67,7 +67,6 @@ func (t *Tokenizer) appendUnigram(ids []int, s string, states []viterbiState) []
 		states[i].score = math.Inf(-1)
 	}
 	for i := 0; i < len(s); i++ {
-		// Byte fallback competes only at a low fixed score. It guarantees coverage.
 		if v := states[i].score + unigramByteFallbackScore; v > states[i+1].score {
 			states[i+1] = viterbiState{v, i, ByteOffset + int(s[i])}
 		}
@@ -124,10 +123,8 @@ func (t *Tokenizer) appendUnigramSample(ids []int, s string, alpha float64, rng 
 	return ids
 }
 
-// trieMatch is one piece, id, spanning bytes [start, end) of a word.
 type trieMatch struct{ start, end, id int32 }
 
-// unigramExpectation computes one EM E-step against the immutable model scores.
 // Corpus order and floating-point addition order are part of reproducible training.
 func (t *Tokenizer) unigramExpectation(words []word) ([]float64, float64) {
 	pieces := t.model.Pieces
@@ -160,8 +157,6 @@ func (t *Tokenizer) unigramExpectation(words []word) ([]float64, float64) {
 		}
 		alpha[0] = 0
 		beta[len(w.text)] = 0
-		// Walk the trie once per word, then replay the matches, which are
-		// ordered by start and then by end, for all three passes.
 		found = found[:0]
 		for i := range w.text {
 			t.matches(w.text, i, func(end, id int) { found = append(found, trieMatch{int32(i), int32(end), int32(id)}) })
@@ -169,8 +164,7 @@ func (t *Tokenizer) unigramExpectation(words []word) ([]float64, float64) {
 		for _, m := range found {
 			alpha[m.end] = logAdd(alpha[m.end], alpha[m.start]+pieces[m.id].Score)
 		}
-		// The backward pass takes starts in descending order, and each start's
-		// matches in ascending order.
+		// Starts descend but each start's matches ascend, preserving float addition order.
 		for hi := len(found); hi > 0; {
 			i := found[hi-1].start
 			lo := hi - 1

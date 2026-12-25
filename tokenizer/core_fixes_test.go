@@ -21,8 +21,6 @@ func loadBundled58k(t *testing.T) *Tokenizer {
 	return tok
 }
 
-// texts with a non-normalized fragment after, inside or before normalized runs,
-// so the fast path stops at different points.
 func restartTexts() []string {
 	frags := []string{
 		"আমি বাংলায় গান গাই।", "ami bangla boli", "meetingটা কখন?", "e\u0301", "cafe\u0301",
@@ -38,8 +36,6 @@ func restartTexts() []string {
 	return texts
 }
 
-// Resuming after a late non-normalized token must give the same IDs as
-// normalizing the whole text, for every limit and with a non-empty dst.
 func TestPartialRestartMatchesFullNormalize(t *testing.T) {
 	leadspace, err := TrainBPEv3(map[string]float64{" আমি": 9, " বাংলায়": 7, " গান": 5, "ami": 4, " bangla": 3, " boli": 3}, PreTokenizerLeadSpace, PieceOffset+36, 8, nil)
 	if err != nil {
@@ -104,7 +100,6 @@ func TestDecodeErrorsWrapSentinels(t *testing.T) {
 	if _, err := tok.Decode([]int{ByteOffset + 0xe0}); !errors.Is(err, ErrInvalidUTF8) {
 		t.Fatalf("Decode(lone lead byte) = %v, want ErrInvalidUTF8", err)
 	}
-	// DecodedLen agrees with AppendDecodeLimit on random sequences.
 	rng := rand.New(rand.NewPCG(3, 4))
 	for range 2000 {
 		ids := make([]uint32, rng.IntN(12))
@@ -140,8 +135,6 @@ func itoa(v int) string {
 	return itoa(v/10) + string(rune('0'+v%10))
 }
 
-// Slots copy their single ID's Stage-2 flags; the runtime keeps neither
-// cache words nor BPE pieces or merges as Model values.
 func TestCompactRuntimeState(t *testing.T) {
 	tok := loadBundled58k(t)
 	if tok.model.Pieces != nil || tok.model.Merges != nil || tok.model.CacheWords != nil {
@@ -200,8 +193,6 @@ func TestTrainSuperBPEStage2RejectsBadInput(t *testing.T) {
 	}
 }
 
-// MinCharCount leaves rare characters out of the alphabet; they encode as
-// bytes, never merge, and decode losslessly.
 func TestTrainBPEv3MinCharCount(t *testing.T) {
 	counts := map[string]float64{
 		" আমি": 40, " বাংলায়": 30, " গান": 20, " ami": 20, " bangla": 10, "।": 10,
@@ -244,7 +235,6 @@ func TestTrainBPEv3MinCharCount(t *testing.T) {
 			t.Fatalf("%q: round trip %q, %v", text, got, err)
 		}
 	}
-	// "ж" (two UTF-8 bytes) after the space piece encodes as raw bytes.
 	if ids := tok.Encode("ж"); len(ids) != 3 || ids[1] >= PieceOffset || ids[2] >= PieceOffset {
 		t.Fatalf("left-out ж encoded as %v", ids)
 	}
@@ -253,7 +243,6 @@ func TestTrainBPEv3MinCharCount(t *testing.T) {
 	}
 }
 
-// boxedPairHeap is the container/heap form pairHeap replaced.
 type boxedPairHeap []pairItem
 
 func (h boxedPairHeap) Len() int           { return len(h) }
@@ -268,8 +257,7 @@ func TestPairHeapMatchesContainerHeap(t *testing.T) {
 	boxed := &boxedPairHeap{}
 	for step := range 20000 {
 		if rng.IntN(3) > 0 || len(typed) == 0 {
-			// Few distinct counts and pairs force ties, including equal keys
-			// with different revisions.
+			// Few distinct counts and pairs force ties, including equal keys with different revisions.
 			item := pairItem{[2]int{rng.IntN(4), rng.IntN(4)}, float64(rng.IntN(5)), step}
 			typed.push(item)
 			heap.Push(boxed, item)

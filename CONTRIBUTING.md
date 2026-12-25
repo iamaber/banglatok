@@ -21,8 +21,6 @@ mypy --strict src/banglatok
 
 With plain pip, replace `uv venv` with `python -m venv` and `uv pip` with `python -m pip`.
 
-`ty check` type-checks the whole checkout, including `tools/` and `benchmarks/`. CI does not run it.
-
 The Python tests use the installed Go shared library. Reinstall with `uv pip install --reinstall .` after changing Go or Python package code so the tests use the new build.
 
 Format changed Go files with `gofmt`. Use the standard library and existing APIs before adding dependencies or abstractions. For behavior changes, add a focused regression test that calls the native library.

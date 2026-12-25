@@ -62,8 +62,6 @@ func TestWritePreservesProtectedDACLOnWindows(t *testing.T) {
 		t.Fatalf("GetSecurityDescriptorControl: %v", err)
 	}
 
-	// Extract the DACL from sd via GetSecurityDescriptorDacl is unnecessary if we
-	// query the target after setting via SetNamedSecurityInfoW with our parsed DACL.
 	targetUTF16, err := syscall.UTF16PtrFromString(target)
 	if err != nil {
 		t.Fatal(err)

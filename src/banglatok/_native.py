@@ -57,7 +57,6 @@ _LONGER_THAN_ANY_ROW = _MAX_PAYLOAD + 1
 
 
 def as_index(value: object) -> int | None:
-    """value as an int if it is an integer (NumPy's included) but not a bool, else None."""
     if type(value) is int:
         return value
     if isinstance(value, bool) or str(getattr(value, "dtype", "")) in ("bool", "torch.bool"):
@@ -581,7 +580,6 @@ class NativeHandle:
         ids_out: int,
         mask_out: int,
     ) -> None:
-        """Write padded uint32 IDs and their attention mask as int64 into caller buffers."""
         status: int = self._widen_batch(
             ids_ptr,
             row_lengths.buffer_info()[0],

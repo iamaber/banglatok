@@ -143,7 +143,6 @@ func TestEvaluateCountsV3SpaceAndFallbackTokens(t *testing.T) {
 		t.Fatalf("incorrect v3 fallback metrics: %+v", fb)
 	}
 	w := result.Buckets["words"]
-	// Spaces inside a word piece do not also make it a space token.
 	if w.Tokens != 2 || w.SpaceTokens != 0 || w.FallbackTokens != 0 || w.Fertility != 2.0/3.0 || w.SequenceTokensPerWord != 2.0/3.0 {
 		t.Fatalf("incorrect v3 word/multiword metrics: %+v", w)
 	}

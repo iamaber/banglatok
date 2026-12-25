@@ -46,11 +46,10 @@ type trieNode struct {
 
 // Tokenizer is immutable after construction and safe for concurrent Encode calls.
 type Tokenizer struct {
-	// model holds the contract fields and SpaceFusion. Only Unigram keeps
-	// Pieces, for scores; merges and cache words are not retained.
+	// Scalar fields and SpaceFusion only; Pieces is kept just for Unigram scores.
 	model           Model
-	text            string   // piece texts in ID order, then cache words
-	offsets         []uint32 // piece i is text[offsets[i]:offsets[i+1]]
+	text            string
+	offsets         []uint32
 	merges          int
 	trieNodes       []trieNode
 	trieEdgeBytes   []byte
@@ -66,22 +65,18 @@ type Tokenizer struct {
 	maxPieceBytes   int
 }
 
-// mergeRule is a Merge as piece indexes: left, right, result.
 type mergeRule [3]uint32
 
-// packedModel holds a model's variable-size data in the runtime layout.
 type packedModel struct {
-	text      string    // piece texts in ID order, then cache words
-	offsets   []uint32  // piece i is text[offsets[i]:offsets[i+1]]
-	cacheEnds []uint32  // cache word j ends at text[cacheEnds[j]]
+	text      string // piece texts in ID order, then cache words
+	offsets   []uint32
+	cacheEnds []uint32
 	scores    []float64 // nil when every score is zero
 	merges    []mergeRule
 }
 
 func (p *packedModel) piece(i int) string { return p.text[p.offsets[i]:p.offsets[i+1]] }
 
-// packModel copies m into the runtime layout, including cache words when
-// withCache is set.
 func packModel(m Model, withCache bool) (*packedModel, error) {
 	size := 0
 	for _, piece := range m.Pieces {
@@ -132,15 +127,12 @@ func New(m Model) (*Tokenizer, error) {
 	return newOwned(m)
 }
 
-// newOwned builds a tokenizer from m without a word cache. It keeps
-// m.SpaceFusion, so callers pass a slice they own.
+// newOwned retains m.SpaceFusion without copying, so callers must pass a slice they own.
 func newOwned(m Model) (*Tokenizer, error) {
 	t, _, err := buildModel(m, false)
 	return t, err
 }
 
-// buildModel validates m and packs it, with its cache words when withCache
-// is set.
 func buildModel(m Model, withCache bool) (*Tokenizer, *packedModel, error) {
 	if err := checkContract(m, len(m.Pieces), len(m.Merges)); err != nil {
 		return nil, nil, err
@@ -158,8 +150,6 @@ func buildModel(m Model, withCache bool) (*Tokenizer, *packedModel, error) {
 	return t, p, err
 }
 
-// checkContract validates m's scalar fields and space fusion for a model with
-// the given numbers of pieces and merges.
 func checkContract(m Model, pieces, merges int) error {
 	if uint64(pieces)+uint64(len(m.SpaceFusion)) > math.MaxUint32-PieceOffset {
 		return fmt.Errorf("vocabulary exceeds 32-bit token IDs")
@@ -183,8 +173,7 @@ func checkContract(m Model, pieces, merges int) error {
 	return nil
 }
 
-// newTokenizer indexes a model whose variable-size data is in p. It reads
-// only the scalar fields and SpaceFusion of m, and takes ownership of p.
+// newTokenizer takes ownership of p and reads only m's scalar fields and SpaceFusion.
 func newTokenizer(m Model, p *packedModel) (*Tokenizer, error) {
 	n := len(p.offsets) - 1
 	t := &Tokenizer{
@@ -210,8 +199,7 @@ func newTokenizer(m Model, p *packedModel) (*Tokenizer, error) {
 			t.spaceFusion[id] = base + i
 		}
 	}
-	// BPE needs a duplicate check; Unigram's trie build has its own. An
-	// open-addressing set of piece indexes is far smaller than a string map.
+	// Unigram's trie build rejects duplicates itself; for BPE an index set is far smaller than a map.
 	var seen []int32
 	var seed maphash.Seed
 	if m.Algorithm == "bpe" {
@@ -266,7 +254,6 @@ func newTokenizer(m Model, p *packedModel) (*Tokenizer, error) {
 	return t, nil
 }
 
-// piece returns the text of piece i (token ID PieceOffset+i).
 func (t *Tokenizer) piece(i int) string { return t.text[t.offsets[i]:t.offsets[i+1]] }
 
 func (t *Tokenizer) pieceCount() int { return len(t.offsets) - 1 }
@@ -334,9 +321,8 @@ func (t *Tokenizer) initUnigramTrie() error {
 	return nil
 }
 
-// Load reads a JSON or compiled .bntok model. It uses the file's magic bytes
-// to identify the format. For a JSON model, a matching compiled file at
-// CompiledPath(path) avoids parsing JSON and segmenting cached words.
+// Load reads a JSON or compiled model, detected by magic bytes. A JSON path uses a matching
+// compiled file at CompiledPath(path) instead of parsing.
 func Load(path string) (*Tokenizer, error) {
 	if hasCompiledMagic(path) {
 		return loadCompiledFile(path)
@@ -354,8 +340,6 @@ func Load(path string) (*Tokenizer, error) {
 	return t, err
 }
 
-// loadJSON also returns the model and the cache IDs and per-word ends for
-// compilation.
 func loadJSON(source []byte) (*Tokenizer, Model, cacheIDs, error) {
 	var m Model
 	if err := json.Unmarshal(source, &m); err != nil {
@@ -384,12 +368,9 @@ func loadJSON(source []byte) (*Tokenizer, Model, cacheIDs, error) {
 	return t, m, out, nil
 }
 
-// cacheIDs are the IDs of every cached word, concatenated, and where each
-// word's IDs end.
 type cacheIDs struct{ ids, ends []uint32 }
 
-// encodeCacheWord segments one cached word without the cache: Stage-1 BPE
-// for version 3, the full encoder otherwise.
+// Version 3 caches Stage-1 IDs only; Stage 2 merges across words at encode time.
 func (t *Tokenizer) encodeCacheWord(dst []int, word string) []int {
 	if t.model.Version == 3 {
 		return t.appendBPE(dst, word)
@@ -397,7 +378,6 @@ func (t *Tokenizer) encodeCacheWord(dst []int, word string) []int {
 	return t.AppendEncode(dst, word)
 }
 
-// cacheablePieces marks the pieces that are cached words and counts them.
 func (p *packedModel) cacheablePieces(version int) ([]uint64, int) {
 	n := len(p.offsets) - 1
 	valid, count := make([]uint64, (n+63)/64), 0
@@ -410,8 +390,6 @@ func (p *packedModel) cacheablePieces(version int) ([]uint64, int) {
 	return valid, count
 }
 
-// eachCacheWord visits the cached words in order, the pieces marked in valid
-// and then the cache words, until visit returns false.
 func (p *packedModel) eachCacheWord(valid []uint64, visit func(offset, length uint32) bool) {
 	n := len(p.offsets) - 1
 	for i := range n {
@@ -456,19 +434,16 @@ func (m Model) Save(path string) error {
 	return atomicfile.Write(path, b, 0644)
 }
 
-// Encode returns deterministic IDs. Version 2 can fuse a space with the first
-// token of the following word; literal markers and special-token strings round-trip.
+// Encode is deterministic; marker and special-token strings in text round-trip literally.
 func (t *Tokenizer) Encode(text string) []int {
 	return t.AppendEncodeLimit(nil, text, 0)
 }
 
-// AppendEncode appends the IDs of text to dst so callers can reuse buffers.
 func (t *Tokenizer) AppendEncode(dst []int, text string) []int {
 	return t.AppendEncodeLimit(dst, text, 0)
 }
 
-// AppendEncodeLimit appends up to limit IDs from Encode(text) to dst.
-// A nonpositive limit appends all IDs.
+// AppendEncodeLimit appends at most limit IDs of Encode(text); limit <= 0 appends all.
 func (t *Tokenizer) AppendEncodeLimit(dst []int, text string, limit int) []int {
 	limit = max(limit, 0)
 	if dst == nil {
@@ -509,18 +484,13 @@ func hasNFCBoundaryBefore(s string) bool {
 	return nfcFlags(r)&nfcBoundaryBefore != 0
 }
 
-// v3Run marks where the current whitespace-delimited run began: its byte
-// offset, len(ids) at that point, and whether every ID before it was final.
 type v3Run struct {
 	start, ids int
 	final      bool
 }
 
-// resumeV3 decides where the slow path takes over after the fast path fails
-// on the token at start. Normalize never joins text across whitespace, so
-// when whitespace precedes the token the slow path continues from it with the
-// current state. Otherwise it restarts at the beginning of the token's run if
-// the IDs before the run were final, or else at the beginning of text.
+// Normalize never joins text across whitespace, so the slow path resumes at the failing token if
+// whitespace precedes it, else at its run's start if earlier IDs are final, else at 0.
 func resumeV3(ids []int, first, pending, start int, hasSpace bool, run v3Run) ([]int, int, int, bool) {
 	if hasSpace {
 		return ids, pending, start, false
@@ -531,10 +501,6 @@ func resumeV3(ids []int, first, pending, start int, hasSpace bool, run v3Run) ([
 	return ids[:first], first, 0, false
 }
 
-// appendV3IfNormalized encodes text without normalizing it while every token
-// is provably unchanged by Normalize. If it meets one that may change, it
-// returns done=false with the IDs and Stage-2 pending index from which
-// appendV3From continues with Normalize(text[resume:]).
 func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) (ids []int, pending, resume int, done bool) {
 	n := len(text)
 	ids, first := dst, len(dst)
@@ -609,7 +575,6 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) (ids
 					return ids[:first+limit], pending, 0, true
 				}
 			}
-			// A single trailing space normalizes away.
 			i = min(end+1, n)
 		}
 		if useStage2 {
@@ -637,8 +602,7 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) (ids
 		}
 		triviallyNorm := false
 		if b < utf8.RuneSelf {
-			// Every ASCII byte other than the whitespace above is listed as
-			// NFC on its own with boundaries on both sides.
+			// Every other ASCII byte is NFC on its own with boundaries on both sides.
 			i++
 			triviallyNorm = true
 			if (b|0x20)-'a' < 26 {
@@ -824,15 +788,12 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) (ids
 	return ids, pending, 0, true
 }
 
-// appendV3 encodes already-normalized text.
 func (t *Tokenizer) appendV3(dst []int, norm string, limit int) []int {
 	return t.appendV3From(dst, len(dst), len(dst), norm, limit)
 }
 
-// appendV3From appends the IDs of normalized text norm, which follows
-// whitespace, to ids. IDs before first belong to the caller; IDs from pending
-// on are an open Stage-2 island. It stops pre-tokenizing once limit IDs are
-// final.
+// appendV3From requires norm to follow whitespace. ids[:first] belong to the caller and
+// ids[pending:] are an open Stage-2 island.
 func (t *Tokenizer) appendV3From(ids []int, first, pending int, norm string, limit int) []int {
 	cache := t.cache
 	useStage2 := t.model.Stage1Merges > 0
@@ -876,10 +837,8 @@ func (t *Tokenizer) appendV3From(ids []int, first, pending int, norm string, lim
 	return ids
 }
 
-// appendIfNormalized encodes words without normalizing them while each is
-// provably unchanged by Normalize. If one may change, it returns done=false
-// with the IDs so far; appendNormalized continues with
-// Normalize(s[resume:]), since Normalize never joins text across a space.
+// Normalize never joins text across a space, so when done is false the caller can continue with
+// appendNormalized on Normalize(s[resume:]).
 func (t *Tokenizer) appendIfNormalized(dst []int, s string, scratch *[]viterbiState, limit int) (ids []int, resume int, done bool) {
 	ids, first := dst, len(dst)
 	for pos := 0; pos < len(s); {
@@ -896,7 +855,6 @@ func (t *Tokenizer) appendIfNormalized(dst []int, s string, scratch *[]viterbiSt
 		if limit > 0 && len(ids)-first >= limit {
 			return ids[:first+limit], 0, true
 		}
-		// A single trailing space normalizes away.
 		pos += n + 1
 	}
 	return ids, 0, true
@@ -916,8 +874,6 @@ func indexSpace(s string) int {
 	return n
 }
 
-// appendNormalized appends the IDs of normalized s to ids, where IDs before
-// first belong to the caller.
 func (t *Tokenizer) appendNormalized(ids []int, first int, s string, scratch *[]viterbiState, limit int) []int {
 	for len(s) > 0 {
 		w, rest, _ := strings.Cut(s, " ")
@@ -987,20 +943,15 @@ func (t *Tokenizer) Vocabulary() (pieces []string, spaceFusion []int) {
 	return pieces, append([]int(nil), t.model.SpaceFusion...)
 }
 
-// Algorithm reports "unigram" or "bpe".
 func (t *Tokenizer) Algorithm() string { return t.model.Algorithm }
 
-// Version reports the model format version (1, 2, or 3).
 func (t *Tokenizer) Version() int { return t.model.Version }
 
-// PreTokenizer reports the v3 pre-tokenizer mode, or "" for v1/v2.
 func (t *Tokenizer) PreTokenizer() string { return t.model.PreTokenizer }
 
-// Stage1Merges reports the Stage-1 merge boundary for v3 SuperBPE models, or 0.
 func (t *Tokenizer) Stage1Merges() int { return t.model.Stage1Merges }
 
-// Merges returns a copy of the BPE merge rules in rank order; Unigram has none.
-// It rebuilds them from the merge tables, which hold every rule once.
+// Merges returns a copy of the BPE merge rules in rank order.
 func (t *Tokenizer) Merges() []Merge {
 	if t.merges == 0 {
 		return nil
@@ -1014,17 +965,13 @@ func (t *Tokenizer) Merges() []Merge {
 	return merges
 }
 
-// ErrInvalidTokenID indicates a reserved or out-of-range token ID during decode.
 var ErrInvalidTokenID = errors.New("invalid or reserved token ID")
 
-// ErrInvalidUTF8 indicates a decoded byte sequence is not valid UTF-8.
 var ErrInvalidUTF8 = errors.New("token sequence is not valid UTF-8")
 
-// ErrDecodeSize indicates a decoded sequence exceeds the caller's byte budget.
 var ErrDecodeSize = errors.New("decoded batch is too large")
 
-// Decode rejects reserved or invalid IDs instead of dropping text without an
-// error. Errors wrap ErrInvalidTokenID or ErrInvalidUTF8.
+// Decode rejects bad input instead of dropping text; errors wrap ErrInvalidTokenID or ErrInvalidUTF8.
 func (t *Tokenizer) Decode(ids []int) (string, error) {
 	b, _, err := appendDecoded(t, nil, ids, false, math.MaxInt, false)
 	if err != nil {
@@ -1033,28 +980,22 @@ func (t *Tokenizer) Decode(ids []int) (string, error) {
 	return unsafe.String(unsafe.SliceData(b), len(b)), nil
 }
 
-// DecodedLen computes the exact UTF-8 byte length of ids without allocating.
-// It returns ErrDecodeSize if the decoded text would exceed limit.
 func (t *Tokenizer) DecodedLen(ids []uint32, skipSpecial bool, limit int) (int, error) {
 	_, n, err := appendDecoded(t, nil, ids, skipSpecial, limit, true)
 	return n, err
 }
 
-// AppendDecode appends decoded UTF-8 bytes for uint32 token IDs to dst.
-// Reserved control IDs (< ByteOffset) are skipped when skipSpecial is true.
+// AppendDecode skips reserved control IDs (< ByteOffset) only when skipSpecial is true.
 func (t *Tokenizer) AppendDecode(dst []byte, ids []uint32, skipSpecial bool) ([]byte, error) {
 	return t.AppendDecodeLimit(dst, ids, skipSpecial, math.MaxInt)
 }
 
-// AppendDecodeLimit decodes ids in a single pass. It returns ErrDecodeSize
-// before appending more than limit bytes.
+// AppendDecodeLimit returns ErrDecodeSize rather than append more than limit bytes.
 func (t *Tokenizer) AppendDecodeLimit(dst []byte, ids []uint32, skipSpecial bool, limit int) ([]byte, error) {
 	dst, _, err := appendDecoded(t, dst, ids, skipSpecial, limit, false)
 	return dst, err
 }
 
-// byteText holds every byte value at its own offset, so byte token IDs decode
-// to one-byte substrings.
 var byteText = func() string {
 	var b [256]byte
 	for i := range b {
@@ -1063,9 +1004,8 @@ var byteText = func() string {
 	return string(b[:])
 }()
 
-// appendDecoded is the one decoder. Version 3 drops the leading space of the
-// first token. With measure set it only counts bytes and skips the UTF-8
-// check. On error it returns dst unchanged.
+// appendDecoded drops version 3's leading space from the first token and returns dst unchanged on
+// error. With measure set it only counts bytes and skips the UTF-8 check.
 func appendDecoded[T int | uint32](t *Tokenizer, dst []byte, ids []T, skipSpecial bool, limit int, measure bool) ([]byte, int, error) {
 	if limit < 0 {
 		return dst, 0, ErrDecodeSize
@@ -1122,7 +1062,6 @@ func appendDecoded[T int | uint32](t *Tokenizer, dst []byte, ids []T, skipSpecia
 	return dst, written, nil
 }
 
-// MaxDecodedBytesPerID returns an upper bound on decoded UTF-8 bytes per token ID.
 func (t *Tokenizer) MaxDecodedBytesPerID() int {
 	return t.maxPieceBytes
 }
@@ -1131,8 +1070,7 @@ func (t *Tokenizer) VocabSize() int {
 	return PieceOffset + t.pieceCount() + len(t.model.SpaceFusion)
 }
 
-// Expand returns base token IDs, undoing space fusion without decoding text.
-// It rejects reserved or out-of-range IDs; Decode checks UTF-8 validity.
+// Expand undoes space fusion, returning base token IDs; it does not check UTF-8 validity.
 func (t *Tokenizer) Expand(ids []int) ([]int, error) {
 	base := PieceOffset + t.pieceCount()
 	result := make([]int, 0, len(ids))

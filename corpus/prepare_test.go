@@ -215,7 +215,6 @@ func TestPrivateText(t *testing.T) {
 	}
 }
 
-// a~b and b~c are within 3 SimHash bits of each other; a and c are not.
 func TestPrepareNearDuplicatesDoNotChain(t *testing.T) {
 	const (
 		a = "river morning garden letter window market school family teacher village station journey weather holiday kitchen picture"
@@ -244,7 +243,6 @@ func TestPrepareNearDuplicatesDoNotChain(t *testing.T) {
 		for _, r := range got.records {
 			groups[r.Text] = r.Group
 		}
-		// With b first it is the seed of both; otherwise b joins only one side.
 		if order[0] == b {
 			if st.NearLinks != 2 || groups[a] != groups[c] {
 				t.Errorf("seed b must hold both neighbors: links=%d groups=%v", st.NearLinks, groups)
@@ -255,7 +253,6 @@ func TestPrepareNearDuplicatesDoNotChain(t *testing.T) {
 	}
 }
 
-// An explicit group or an exact duplicate still links its records transitively.
 func TestPrepareKeepsExplicitTransitivity(t *testing.T) {
 	var st Stats
 	got, err := prepareRecords([]Record{
@@ -274,7 +271,6 @@ func TestPrepareKeepsExplicitTransitivity(t *testing.T) {
 	}
 }
 
-// Replacing a file, unlike truncating it, leaves its other hard links intact.
 func TestPrepareReplacesOutputsAtomically(t *testing.T) {
 	out, old := t.TempDir(), t.TempDir()
 	names := []string{"train.jsonl", "validation.jsonl", "test.jsonl", "stats.json"}

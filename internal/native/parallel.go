@@ -44,8 +44,6 @@ func encodeChunks(model *tokenizer.Tokenizer, texts []string, counts []int, thre
 	return chunks, workers
 }
 
-// parallelFor runs task(0) to task(n-1) on up to workers goroutines, the caller
-// among them.
 func parallelFor(n, workers int, task func(int)) {
 	workers = min(workers, n)
 	if workers <= 1 {

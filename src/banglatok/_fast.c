@@ -46,7 +46,6 @@ static void *bntok_dlsym(bntok_lib_t lib, const char *sym) {
 }
 #endif
 
-/* Negative statuses returned by cmd/bntok-shared that need their own message. */
 enum {
     BNTOK_CLOSED = -1,
     BNTOK_TOO_LARGE = -4,
@@ -658,7 +657,6 @@ static int check_list_len(
     return 0;
 }
 
-/* Appends the expected_len IDs of seq to dst, which has room for them. */
 static int parse_id_seq(
     PyObject *seq, int is_list, Py_ssize_t expected_len, uint32_t *dst, size_t *pos_io,
     int *saw_overflow) {
@@ -689,9 +687,6 @@ static int parse_id_seq(
     return 0;
 }
 
-/* Decodes nrows rows of token IDs, each a list or tuple. batch holds the rows
- * and the result is a list of str; when batch is NULL, single is the only row
- * and the result is its str. Returns NotImplemented for other row types. */
 static PyObject *decode_rows(
     unsigned long long handle, PyObject *batch, PyObject *single, Py_ssize_t nrows,
     int skip_special, int threads) {
@@ -905,7 +900,6 @@ static PyObject *fast_normalize(PyObject *Py_UNUSED(self), PyObject *text_obj) {
     return result;
 }
 
-/* One row of (start, end) tuples from count uint32 pairs. */
 static PyObject *build_offset_row(const char *pairs, Py_ssize_t count) {
     PyObject *row = PyList_New(count);
     if (!row) {
@@ -927,8 +921,6 @@ static PyObject *build_offset_row(const char *pairs, Py_ssize_t count) {
     return row;
 }
 
-/* Builds each row's (start, end) tuples from uint32 pairs in row order. Rows are
- * width tokens long when padded, else as long as their uint32 row_lengths say. */
 static PyObject *fast_build_offset_lists(PyObject *Py_UNUSED(self), PyObject *args) {
     const char *pairs = NULL;
     const char *row_lengths = NULL;

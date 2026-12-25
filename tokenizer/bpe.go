@@ -212,7 +212,6 @@ func (m *mergeTable) find(key uint64) uint64 {
 	}
 }
 
-// each visits every merge as token IDs and its rank.
 func (m *mergeTable) each(visit func(left, right, rank, result int)) {
 	for _, s := range m.slots32 {
 		if s.key != 0 {
@@ -602,8 +601,7 @@ type pairItem struct {
 	revision int
 }
 
-// pairHeap is a binary max-heap by count, then by pair, with the same sift
-// steps as container/heap but without boxing each item in an interface.
+// Same sift steps as container/heap, so tied items pop in the same order.
 type pairHeap []pairItem
 
 func (h pairHeap) less(i, j int) bool {
@@ -652,8 +650,7 @@ func (h *pairHeap) pop() pairItem {
 	return s[n]
 }
 
-// TrainBPE updates only words affected by a merge. Corpus weights, normalization,
-// word boundaries, all observed characters and fallback match the Unigram run.
+// TrainBPE shares Train's normalization, corpus weights, characters and byte fallback.
 func TrainBPE(counts map[string]float64, vocab, maxPieceRunes int, log io.Writer) (Model, error) {
 	m := Model{Version: 1, Algorithm: "bpe", Normalization: Normalization}
 	if vocab <= PieceOffset || maxPieceRunes < 1 {
@@ -667,36 +664,27 @@ func TrainBPE(counts map[string]float64, vocab, maxPieceRunes int, log io.Writer
 	return m, err
 }
 
-// WeightedTokens is a sequence of Stage-1 piece indexes (0-based into Model.Pieces)
-// with a training weight, used for Stage-2 cross-word SuperBPE training.
+// WeightedTokens.IDs are 0-based indexes into Model.Pieces, not token IDs.
 type WeightedTokens struct {
 	IDs    []int
 	Weight float64
 }
 
-// TrainBPEv3 trains a Version 3 BPE model with native leading-space pieces
-// under the given pre-tokenizer ("leadspace" or "unicode-v1").
 func TrainBPEv3(counts map[string]float64, preTokenizer string, vocab, maxPieceRunes int, log io.Writer) (Model, error) {
 	return TrainBPEv3Config(counts, BPEConfig{PreTokenizer: preTokenizer, VocabSize: vocab, MaxPieceRunes: maxPieceRunes, Log: log})
 }
 
-// BPEConfig configures TrainBPEv3Config.
 type BPEConfig struct {
-	PreTokenizer  string // "leadspace" or "unicode-v1"
+	PreTokenizer  string
 	VocabSize     int
 	MaxPieceRunes int
-	// MinCharCount, when positive, leaves out of the base alphabet every
-	// character whose count is below it, except ASCII, the Bengali block, the
-	// dandas and ZWNJ/ZWJ. When RawCounts is provided, counts come from
-	// RawCounts rather than mixture-scaled weights. A left-out character
-	// encodes as its UTF-8 bytes and never takes part in a merge.
+	// MinCharCount > 0 drops rarer characters (by RawCounts, else by weight), except ASCII, Bengali,
+	// dandas and ZWNJ/ZWJ; dropped ones encode as UTF-8 bytes and never merge.
 	MinCharCount int
 	RawCounts    map[string]int
 	Log          io.Writer
 }
 
-// TrainBPEv3Config trains a Version 3 BPE model like TrainBPEv3, with the
-// options in cfg.
 func TrainBPEv3Config(counts map[string]float64, cfg BPEConfig) (Model, error) {
 	m := Model{Version: 3, Algorithm: "bpe", Normalization: Normalization, PreTokenizer: cfg.PreTokenizer}
 	if !ValidPreTokenizer(cfg.PreTokenizer) || cfg.VocabSize <= PieceOffset || cfg.MaxPieceRunes < 1 || cfg.MinCharCount < 0 {
@@ -710,7 +698,6 @@ func TrainBPEv3Config(counts map[string]float64, cfg BPEConfig) (Model, error) {
 	return m, err
 }
 
-// trainBPE seeds m with the alphabet of input and runs the merges.
 func trainBPE(m *Model, input trainingInput, vocab, maxPieceRunes, minCharCount int, rawCounts map[string]int, log io.Writer) error {
 	alphabet := input.alphabet()
 	if minCharCount > 0 {
@@ -731,7 +718,7 @@ func trainBPE(m *Model, input trainingInput, vocab, maxPieceRunes, minCharCount 
 		for _, r := range w.text {
 			id, ok := index[string(r)]
 			if !ok {
-				id = -1 // a left-out character: byte fallback, no merges
+				id = -1
 			}
 			words[i] = append(words[i], id)
 		}
@@ -743,8 +730,6 @@ func trainBPE(m *Model, input trainingInput, vocab, maxPieceRunes, minCharCount 
 	return runBPEMerges(m, index, words, freq, vocab, maxPieceRunes, allow, log)
 }
 
-// frequentCharacters keeps the characters of alphabet whose weighted count in
-// input reaches minCount, and always ASCII, Bengali, dandas and ZWNJ/ZWJ.
 func frequentCharacters(input trainingInput, alphabet []string, minCount float64, rawCounts map[string]int) []string {
 	counts := make(map[rune]float64, len(alphabet))
 	for _, w := range input.words {
@@ -767,7 +752,6 @@ func frequentCharacters(input trainingInput, alphabet []string, minCount float64
 	return kept
 }
 
-// Stage2Mode controls which cross-chunk merges Stage-2 SuperBPE training allows.
 type Stage2Mode int
 
 const (
@@ -776,9 +760,6 @@ const (
 	Stage2WordPunct
 )
 
-// TrainSuperBPEStage2 extends a Version 3 Stage-1 BPE model with cross-word
-// Stage-2 merges up to vocab. When wordOnly is true, merges involving
-// punctuation, symbols, or digits are skipped.
 func TrainSuperBPEStage2(stage1 Model, weighted []WeightedTokens, vocab, maxPieceRunes int, wordOnly bool, log io.Writer) (Model, error) {
 	mode := Stage2Unrestricted
 	if wordOnly {
@@ -787,8 +768,6 @@ func TrainSuperBPEStage2(stage1 Model, weighted []WeightedTokens, vocab, maxPiec
 	return TrainSuperBPEStage2Mode(stage1, weighted, vocab, maxPieceRunes, mode, log)
 }
 
-// TrainSuperBPEStage2Mode extends a Version 3 Stage-1 BPE model with cross-word
-// Stage-2 merges under the given boundary mode.
 func TrainSuperBPEStage2Mode(stage1 Model, weighted []WeightedTokens, vocab, maxPieceRunes int, mode Stage2Mode, log io.Writer) (Model, error) {
 	if stage1.Version != 3 || stage1.Algorithm != "bpe" {
 		return Model{}, fmt.Errorf("stage 2 requires a version 3 BPE stage 1 model")

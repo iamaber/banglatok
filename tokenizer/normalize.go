@@ -15,9 +15,8 @@ import (
 
 const Normalization = "nfc-whitespace-v1"
 
-// Normalize applies NFC, trims whitespace and collapses Unicode whitespace.
-// It preserves case, joiners, punctuation, accents and spelling variants.
-// Invalid UTF-8 is replaced with U+FFFD before normalization.
+// Normalize applies NFC, trims and collapses Unicode whitespace and replaces invalid UTF-8 with
+// U+FFFD. It preserves case, joiners, punctuation, accents and spelling variants.
 func Normalize(s string) string {
 	if alreadyNormalized(s) {
 		return s
@@ -37,12 +36,8 @@ func Normalize(s string) string {
 	return strings.TrimSuffix(s, " ")
 }
 
-// nfc returns the canonical composition of valid UTF-8 s. x/text is exact for
-// most text, but three of its shortcuts are not NFC: it keys composition pairs
-// by uint16, so U+20041 U+0301 becomes U+00C1; its stream-safe mode inserts
-// U+034F after 30 non-starters; and it lets a mark compose across a class-zero
-// rune that combines backward, so "a\u0B57\u0308" becomes "\u00E4\u0B57".
-// Text that could hit any of them goes through nfcExact instead.
+// x/text is not exact NFC: it truncates pair keys to uint16 (U+20041 U+0301 gives U+00C1), inserts
+// U+034F after 30 non-starters and composes across a backward-combining starter (a U+0B57 U+0308).
 func nfc(s string) string {
 	if needsExactNFC(s) {
 		return nfcExact(s)
@@ -50,12 +45,8 @@ func nfc(s string) string {
 	return norm.NFC.String(s)
 }
 
-// needsExactNFC reports whether x/text might not produce NFC for s: s has a
-// supplementary rune, a class-zero rune without a boundary before it is
-// followed by another rune without one, or a run of runes without a boundary
-// is long enough for x/text to insert U+034F. A rune decomposes to at most two
-// non-starters and a starter carries at most three, so runs shorter than 13
-// stay below x/text's limit of 30.
+// A rune decomposes to at most two non-starters and a starter carries at most three, so runs of
+// runes without a boundary that are shorter than 13 stay below x/text's limit of 30.
 func needsExactNFC(s string) bool {
 	run, afterMaybe := 0, false
 	for i := 0; i < len(s); {
@@ -86,7 +77,6 @@ type cccRune struct {
 	ccc uint8
 }
 
-// Hangul syllables compose algorithmically (Unicode section 3.12).
 const (
 	hangulSBase  = 0xac00
 	hangulLBase  = 0x1100
@@ -98,9 +88,6 @@ const (
 	hangulSCount = 19 * hangulNCount
 )
 
-// nfcExact implements UAX #15 directly: full canonical decomposition, an
-// unbounded stable sort of non-starters by combining class, then canonical
-// composition with the last unblocked starter.
 func nfcExact(s string) string {
 	runes := make([]cccRune, 0, len(s))
 	var buf [utf8.UTFMax]byte
@@ -164,9 +151,7 @@ var (
 	supplementaryComposites [][3]rune
 )
 
-// getSupplementaryComposites derives every canonical composition involving a
-// supplementary rune from the active x/text tables so normalization stays in
-// sync across Go and Unicode versions.
+// Derived from the active x/text tables, not hardcoded, to stay in step with its Unicode version.
 func getSupplementaryComposites() [][3]rune {
 	supplementaryOnce.Do(func() {
 		var buf [utf8.UTFMax]byte
@@ -188,7 +173,6 @@ func getSupplementaryComposites() [][3]rune {
 	return supplementaryComposites
 }
 
-// composePair returns the primary composite of starter a and b, or -1.
 func composePair(a, b rune) rune {
 	if l, v := a-hangulLBase, b-hangulVBase; l >= 0 && l < 19 && v >= 0 && v < hangulVCount {
 		return hangulSBase + (l*hangulVCount+v)*hangulTCount
@@ -217,8 +201,7 @@ func composePair(a, b rune) rune {
 	return -1
 }
 
-// Per-rune NFC facts for the scripts this tokenizer targets. A rune is listed
-// only if NFC leaves it unchanged on its own.
+// A rune is listed only if NFC leaves it unchanged on its own.
 const (
 	nfcListed = 1 << iota
 	nfcBoundaryBefore
@@ -228,9 +211,8 @@ const (
 	nfcStarterMaybe
 )
 
-// fastRanges are ASCII, Bengali, danda, joiners, punctuation, symbols and
-// emoji. ASCII whitespace other than U+0020 is left unlisted; none of the
-// other ranges contains Unicode whitespace.
+// ASCII whitespace other than U+0020 is left unlisted; none of the other ranges contains Unicode
+// whitespace.
 var fastRanges = [][2]rune{
 	{0x00, 0x7f}, {0x0964, 0x0965}, {0x0980, 0x09ff}, {0x200c, 0x200d}, {0x2010, 0x2027},
 	{0x2030, 0x205e}, {0x20a0, 0x20c0}, {0x2100, 0x27bf}, {0xfe00, 0xfe0f}, {0x1f000, 0x1faff},
@@ -241,7 +223,6 @@ type nfcSegment struct {
 	flags []uint8
 }
 
-// nfcLowLimit bounds the directly indexed table; rarer ranges use segments.
 const nfcLowLimit = 0x2800
 
 var (
@@ -249,9 +230,8 @@ var (
 	nfcSegments []nfcSegment
 )
 
-// composingPairs holds every pair of runes with nfcFlags whose second rune is a
-// starter that composes with the first. TestNFCFlagsAndComposingPairs
-// recomputes it from x/text.
+// composingPairs holds every listed pair whose second rune is a starter that composes with the
+// first. TestNFCFlagsAndComposingPairs recomputes it from x/text.
 var composingPairs = [...][2]rune{{0x09c7, 0x09be}, {0x09c7, 0x09d7}}
 
 func init() { buildNFCFlags() }
@@ -271,8 +251,7 @@ func buildNFCFlags() {
 			}
 			text := utf8.AppendRune(buf[:0], r)
 			p := norm.NFC.Properties(text)
-			// A rune without a decomposition is NFC on its own; the few
-			// with one need the full check.
+			// A rune without a decomposition is NFC on its own, so IsNormal runs only for the rest.
 			if p.Decomposition() != nil && !norm.NFC.IsNormal(text) {
 				continue
 			}
@@ -311,17 +290,10 @@ func composes(a, b rune) bool {
 	return false
 }
 
-// alreadyNormalized proves, without allocating, that Normalize(s) == s for
-// common Bangla/English/Banglish text. False means "unknown", not "changes".
-// NFC cannot change a string of listed runes when every adjacent pair has a
-// normalization boundary between them. Marks with nonzero combining classes
-// have no boundary on either side, so any pair that could reorder fails. A
-// class-zero rune without a boundary before can only compose with the rune
-// immediately before it, which composingPairs answers exactly.
+// False means unknown, not changed. Listed runes with a boundary between each pair cannot change;
+// a class-zero rune without one composes only with its predecessor (see composingPairs).
 func alreadyNormalized(s string) bool { return scanNormalized(s, true) }
 
-// alreadyNormalizedNoSpace is alreadyNormalized for a non-empty chunk without
-// ASCII spaces.
 func alreadyNormalizedNoSpace(s string) bool { return s != "" && scanNormalized(s, false) }
 
 func scanNormalized(s string, spaces bool) bool {
@@ -351,10 +323,6 @@ func scanNormalized(s string, spaces bool) bool {
 	return previous != ' '
 }
 
-// isNormalizedNoSpaceChunk reports whether tok (which must be non-empty and
-// contain no ASCII space) is unchanged by Normalize. When requireBoundaryBefore
-// is true, it also verifies that tok begins with an NFC boundary so appending
-// it to an already-normalized prefix cannot compose or reorder across the join.
 func isNormalizedNoSpaceChunk(tok string, requireBoundaryBefore bool) bool {
 	if alreadyNormalizedNoSpace(tok) {
 		return !requireBoundaryBefore || hasNFCBoundaryBefore(tok)
@@ -376,8 +344,6 @@ func isNormalizedNoSpaceChunk(tok string, requireBoundaryBefore bool) bool {
 	return true
 }
 
-// decodeThreeBytes decodes a valid three-byte UTF-8 rune, such as Bengali,
-// at the start of s; it reports false for anything else.
 func decodeThreeBytes(s string) (rune, bool) {
 	if len(s) < 3 || s[0]&0xf0 != 0xe0 || s[1]&0xc0 != 0x80 || s[2]&0xc0 != 0x80 {
 		return 0, false

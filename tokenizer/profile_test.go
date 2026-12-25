@@ -70,7 +70,6 @@ func loadValidation(b *testing.B) (*Tokenizer, []string, int64) {
 	return tok, texts, bytes
 }
 
-// BenchmarkLoad measures cold model construction from BNTOK_MODEL.
 func BenchmarkLoad(b *testing.B) {
 	model := os.Getenv("BNTOK_MODEL")
 	if model == "" {

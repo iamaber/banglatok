@@ -15,10 +15,8 @@ type TrainConfig struct {
 	Log           io.Writer
 }
 
-// Train fits a Unigram language model with forward-backward EM and iterative
-// expected-count pruning. This is not SentencePiece's loss-based pruning recipe,
-// so the project does not advertise its JSON models as SentencePiece compatible.
-// Counts may be fractional, which permits a documented sentence-weighted mixture.
+// Train uses expected-count pruning, not SentencePiece's loss-based recipe, so its JSON models are
+// not SentencePiece compatible. Fractional counts permit a sentence-weighted mixture.
 func Train(counts map[string]float64, c TrainConfig) (Model, error) {
 	if c.VocabSize <= PieceOffset || c.SeedSize < c.VocabSize || c.MaxPieceRunes < 1 || c.EMIterations < 1 {
 		return Model{}, fmt.Errorf("invalid training configuration")
@@ -88,11 +86,9 @@ func Train(counts map[string]float64, c TrainConfig) (Model, error) {
 	return Model{Version: 1, Algorithm: "unigram", Normalization: Normalization, Pieces: pieces}, nil
 }
 
-// seedCounts returns the weighted count of every substring of up to maxRunes
-// runes. The keys share the words' memory.
 func seedCounts(words []word, maxRunes int) map[string]float64 {
 	seeds := map[string]float64{}
-	var bounds []int // byte offset of each rune, then the word's length
+	var bounds []int
 	for _, w := range words {
 		bounds = bounds[:0]
 		for i := range w.text {
@@ -108,9 +104,7 @@ func seedCounts(words []word, maxRunes int) map[string]float64 {
 	return seeds
 }
 
-// prunePieces keeps every mandatory piece plus the highest-scoring others, up to
-// n pieces in all, and returns them sorted by text. n must be at least the
-// number of mandatory pieces. It reorders and reuses pieces.
+// prunePieces reorders and reuses pieces; n must be at least the number of mandatory ones.
 func prunePieces(pieces []Piece, mandatory map[string]bool, n int) []Piece {
 	kept := 0
 	for i, p := range pieces {
