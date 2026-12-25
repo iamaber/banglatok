@@ -663,7 +663,7 @@ func TrainBPE(counts map[string]float64, vocab, maxPieceRunes int, log io.Writer
 	if !valid {
 		return m, fmt.Errorf("invalid word")
 	}
-	err := trainBPE(&m, input, vocab, maxPieceRunes, 0, log)
+	err := trainBPE(&m, input, vocab, maxPieceRunes, 0, nil, log)
 	return m, err
 }
 
@@ -686,10 +686,12 @@ type BPEConfig struct {
 	VocabSize     int
 	MaxPieceRunes int
 	// MinCharCount, when positive, leaves out of the base alphabet every
-	// character whose weighted count is below it, except ASCII, the Bengali
-	// block, the dandas and ZWNJ/ZWJ. A left-out character encodes as its
-	// UTF-8 bytes and never takes part in a merge.
+	// character whose count is below it, except ASCII, the Bengali block, the
+	// dandas and ZWNJ/ZWJ. When RawCounts is provided, counts come from
+	// RawCounts rather than mixture-scaled weights. A left-out character
+	// encodes as its UTF-8 bytes and never takes part in a merge.
 	MinCharCount int
+	RawCounts    map[string]int
 	Log          io.Writer
 }
 
@@ -704,15 +706,15 @@ func TrainBPEv3Config(counts map[string]float64, cfg BPEConfig) (Model, error) {
 	if !valid {
 		return m, fmt.Errorf("invalid v3 training chunk")
 	}
-	err := trainBPE(&m, input, cfg.VocabSize, cfg.MaxPieceRunes, cfg.MinCharCount, cfg.Log)
+	err := trainBPE(&m, input, cfg.VocabSize, cfg.MaxPieceRunes, cfg.MinCharCount, cfg.RawCounts, cfg.Log)
 	return m, err
 }
 
 // trainBPE seeds m with the alphabet of input and runs the merges.
-func trainBPE(m *Model, input trainingInput, vocab, maxPieceRunes, minCharCount int, log io.Writer) error {
+func trainBPE(m *Model, input trainingInput, vocab, maxPieceRunes, minCharCount int, rawCounts map[string]int, log io.Writer) error {
 	alphabet := input.alphabet()
 	if minCharCount > 0 {
-		alphabet = frequentCharacters(input, alphabet, float64(minCharCount))
+		alphabet = frequentCharacters(input, alphabet, float64(minCharCount), rawCounts)
 	}
 	if len(alphabet)+PieceOffset > vocab {
 		return fmt.Errorf("vocabulary too small")
@@ -743,11 +745,15 @@ func trainBPE(m *Model, input trainingInput, vocab, maxPieceRunes, minCharCount 
 
 // frequentCharacters keeps the characters of alphabet whose weighted count in
 // input reaches minCount, and always ASCII, Bengali, dandas and ZWNJ/ZWJ.
-func frequentCharacters(input trainingInput, alphabet []string, minCount float64) []string {
+func frequentCharacters(input trainingInput, alphabet []string, minCount float64, rawCounts map[string]int) []string {
 	counts := make(map[rune]float64, len(alphabet))
 	for _, w := range input.words {
+		weight := w.count
+		if rawCounts != nil {
+			weight = float64(rawCounts[w.text])
+		}
 		for _, r := range w.text {
-			counts[r] += w.count
+			counts[r] += weight
 		}
 	}
 	kept := alphabet[:0:0]

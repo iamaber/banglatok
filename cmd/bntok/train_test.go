@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -263,6 +264,8 @@ func TestTrainRejectsBadFlagsBeforeReading(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing.jsonl")
 	for want, args := range map[string][]string{
 		"-cache-words":             {"-algorithm", "bpe", "-pretok", "unicode-v1", "-cache-words", "-1"},
+		"-min-char-count (-1)":     {"-algorithm", "bpe", "-pretok", "unicode-v1", "-min-char-count", "-1"},
+		"-min-char-count requires": {"-algorithm", "bpe", "-min-char-count", "5"},
 		"-stage2-max-piece-runes":  {"-algorithm", "bpe", "-pretok", "unicode-v1", "-stage1-vocab", "280", "-vocab", "300", "-stage2-max-piece-runes", "0"},
 		`unknown algorithm "word"`: {"-algorithm", "word"},
 		"-pretok requires":         {"-pretok", "unicode-v1"},
@@ -299,5 +302,51 @@ func TestTrainDefaultOutputNamesAlgorithmAndVocabulary(t *testing.T) {
 		if want := algorithm == "unigram"; seeded != want || iterated != want {
 			t.Errorf("%s: seed_size=%v em_iterations=%v, want %v", algorithm, seeded, iterated, want)
 		}
+	}
+}
+
+func TestTrainMinCharCountDropsRareForeignChars(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "train.jsonl")
+	var b strings.Builder
+	for i := range 20 {
+		fmt.Fprintf(&b, "{\"text\":\"আমি বাংলা বলি %d\",\"bucket\":\"bangla\",\"group\":\"g%d\",\"source\":\"test\",\"split\":\"train\"}\n", i, i)
+	}
+	b.WriteString("{\"text\":\"আমি 漢字 বলি\",\"bucket\":\"bangla\",\"group\":\"rare\",\"source\":\"test\",\"split\":\"train\"}\n")
+	if err := os.WriteFile(path, []byte(b.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "v3-minchar.json")
+	if err := run([]string{
+		"train", "-algorithm", "bpe", "-pretok", "unicode-v1",
+		"-vocab", "290", "-min-char-count", "10", "-mixture", "auto",
+		"-input", path, "-out", out,
+	}); err != nil {
+		t.Fatalf("train with -min-char-count: %v", err)
+	}
+	var m tokenizer.Model
+	if raw, err := os.ReadFile(out); err != nil || json.Unmarshal(raw, &m) != nil {
+		t.Fatalf("read model: %v", err)
+	}
+	for _, p := range m.Pieces {
+		if strings.ContainsAny(p.Text, "漢字") {
+			t.Fatalf("rare foreign character %q should not be in vocabulary", p.Text)
+		}
+	}
+	var meta map[string]any
+	if raw, err := os.ReadFile(out + ".meta.json"); err != nil || json.Unmarshal(raw, &meta) != nil {
+		t.Fatalf("read meta: %v", err)
+	}
+	if meta["min_char_count"] != float64(10) {
+		t.Fatalf("meta min_char_count = %v, want 10", meta["min_char_count"])
+	}
+	tok, err := tokenizer.New(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const sample = "আমি 漢字 বলি"
+	got, err := tok.Decode(tok.Encode(sample))
+	if err != nil || got != sample {
+		t.Fatalf("round-trip %q -> %q (%v)", sample, got, err)
 	}
 }

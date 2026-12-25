@@ -33,6 +33,7 @@ func train(f *flag.FlagSet, args []string) error {
 	stage2Length := f.Int("stage2-max-piece-runes", 24, "maximum piece length in runes for stage-2 SuperBPE merges")
 	stage2WordOnly := f.Bool("stage2-word-only", false, "restrict stage-2 SuperBPE merges to letter/word pieces only (no punctuation/digits)")
 	stage2WordPunct := f.Bool("stage2-word-punct", false, "allow stage-2 SuperBPE merges over words plus a single trailing sentence punctuation mark (।.,?!)")
+	minCharCount := f.Int("min-char-count", 0, "minimum weighted count for rare non-ASCII/non-Bengali base characters in v3 BPE (0 keeps all)")
 	cacheLimit := f.Int("cache-words", 64000, "maximum cached training chunks for v3 models")
 	if err := f.Parse(args); err != nil {
 		return err
@@ -42,6 +43,12 @@ func train(f *flag.FlagSet, args []string) error {
 	}
 	if *pretok != "" && *algorithm != "bpe" {
 		return fmt.Errorf("-pretok requires -algorithm bpe")
+	}
+	if *minCharCount < 0 {
+		return fmt.Errorf("-min-char-count (%d) must not be negative", *minCharCount)
+	}
+	if *minCharCount > 0 && *pretok == "" {
+		return fmt.Errorf("-min-char-count requires -pretok")
 	}
 	if *cacheLimit < 0 {
 		return fmt.Errorf("-cache-words (%d) must not be negative", *cacheLimit)
@@ -105,7 +112,14 @@ func train(f *flag.FlagSet, args []string) error {
 		if *stage1Vocab > 0 {
 			s1Vocab = *stage1Vocab
 		}
-		m, err = tokenizer.TrainBPEv3(counts, *pretok, s1Vocab, *length, os.Stderr)
+		m, err = tokenizer.TrainBPEv3Config(counts, tokenizer.BPEConfig{
+			PreTokenizer:  *pretok,
+			VocabSize:     s1Vocab,
+			MaxPieceRunes: *length,
+			MinCharCount:  *minCharCount,
+			RawCounts:     rawCounts,
+			Log:           os.Stderr,
+		})
 		if err != nil {
 			return err
 		}
@@ -186,6 +200,9 @@ func train(f *flag.FlagSet, args []string) error {
 		metaFields["stage1_merges"] = m.Stage1Merges
 		metaFields["cache_words"] = len(m.CacheWords)
 		metaFields["cache_words_limit"] = *cacheLimit
+		if *minCharCount > 0 {
+			metaFields["min_char_count"] = *minCharCount
+		}
 	}
 	if useStage2 {
 		metaFields["stage1_vocab"] = *stage1Vocab

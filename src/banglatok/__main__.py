@@ -4,8 +4,19 @@ import json
 import os
 import sys
 from collections.abc import Iterator, Sequence
+from typing import Protocol
 
 from . import DEFAULT_MODEL, Tokenizer, available_models
+
+
+class _SupportsWrite(Protocol):
+    def write(self, s: str, /) -> object: ...
+
+
+class _ArgumentParser(argparse.ArgumentParser):
+    def _print_message(self, message: str, file: _SupportsWrite | None = None) -> None:
+        if message:
+            (sys.stderr if file is None else file).write(message)
 
 
 class _VersionAction(argparse.Action):
@@ -79,7 +90,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _run(argv: Sequence[str] | None) -> int:
-    parser = argparse.ArgumentParser(
+    parser = _ArgumentParser(
         prog="banglatok",
         description="Tokenize Bangla, English and Banglish text. Reads standard input "
         "line by line when no text is given.",

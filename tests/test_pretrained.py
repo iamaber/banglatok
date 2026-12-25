@@ -158,7 +158,17 @@ class HuggingFaceExportTests(unittest.TestCase):
     def test_exported_tokenizer_matches_native_ids(self) -> None:
         from tokenizers import Tokenizer as HFTokenizer
 
-        texts = [*STRESS, " a\u00a0\u2003b\u3000c\n", "x\u2028y\u2029z", "ami 🙂 বাংলা"]
+        texts = [
+            *STRESS,
+            " a\u00a0\u2003b\u3000c\n",
+            "x\u2028y\u2029z",
+            "ami 🙂 বাংলা",
+            "\U00020041\u0301",
+            "\U000209c7\u09be",
+            "ভাল" + "\u09be" * 31,
+            "ক" + "\u09cd" * 30 + "\u09bc",
+            "a\u0b57\u0308",
+        ]
         for name in available_models():
             with (
                 self.subTest(model=name),
