@@ -3,6 +3,7 @@ package native
 import (
 	"errors"
 	"math"
+	"slices"
 
 	"github.com/iamaber/banglatok/tokenizer"
 )
@@ -10,6 +11,8 @@ import (
 const (
 	bosID = 2
 	eosID = 3
+	// minRowsParallelIDs is the smallest output copied by more than one worker.
+	minRowsParallelIDs = 1 << 16
 )
 
 // ErrBatchLengths reports byte lengths that do not partition the text.
@@ -29,15 +32,42 @@ type Layout struct {
 	LeftPad   bool
 }
 
+// controls is the number of control IDs in a row: <s> </s> around a text, or
+// <s> </s> </s> </s> around and between a pair.
+func (l Layout) controls(pair bool) int {
+	switch {
+	case !l.Special:
+		return 0
+	case pair:
+		return 4
+	default:
+		return 2
+	}
+}
+
+func (l Layout) valid(pair bool) bool {
+	if l.MaxLength < 0 || (l.MaxLength > 0 && l.MaxLength < max(1, l.controls(pair))) || l.Width < -1 {
+		return false
+	}
+	return l.Width <= 0 || (l.MaxLength > 0 && l.MaxLength <= l.Width)
+}
+
 // Batch holds encoded IDs until Write copies them out in Layout order.
 type Batch struct {
-	chunks  []chunk
-	counts  []int
+	chunks []chunk
+	// parts[i] holds the IDs row i keeps. A pair batch keeps the second text of
+	// row i in parts[rows+i].
+	parts   [][]int
+	rows    int
+	pair    bool
 	layout  Layout
 	workers int
 	width   int
 	size    int
 }
+
+// PairBatch is a Batch of text pairs.
+type PairBatch struct{ Batch }
 
 // EncodeBatch splits text into len(lengths) texts of lengths[i] bytes and
 // encodes them with up to threads workers. text may alias caller-owned memory
@@ -47,7 +77,7 @@ func (r *Registry) EncodeBatch(handle uint64, text string, lengths []uint32, thr
 	if err != nil {
 		return nil, err
 	}
-	if !layout.valid() {
+	if !layout.valid(false) {
 		return nil, ErrLayout
 	}
 	texts, ok := splitBytes(text, lengths)
@@ -76,64 +106,69 @@ func (r *Registry) CountBatch(handle uint64, text string, lengths []uint32, thre
 }
 
 func encodeBatch(model *tokenizer.Tokenizer, texts []string, threads int, layout Layout) (*Batch, error) {
-	b := &Batch{counts: make([]int, len(texts)), layout: layout}
-	limit := 0
-	if layout.MaxLength > 0 {
-		reserve := 0
-		if layout.Special {
-			reserve = 2
-		}
-		limit = layout.MaxLength - reserve
-		if limit == 0 {
-			texts = make([]string, len(texts))
-		}
+	b := &Batch{rows: len(texts), layout: layout, workers: 1}
+	b.encode(model, texts, threads)
+	if err := b.shape(); err != nil {
+		return nil, err
 	}
-	b.chunks, b.workers = encodeChunks(model, texts, b.counts, threads, limit)
-	size := 0
-	for i := range b.counts {
-		n := b.row(i)
-		size += n
-		b.width = max(b.width, n)
-	}
-	switch {
-	case layout.Width > 0:
-		b.width = layout.Width
-		fallthrough
-	case layout.Width < 0:
-		if b.width > 0 && len(texts) > math.MaxInt32/b.width {
-			b.Release()
-			return nil, ErrBatchSize
-		}
-		size = len(texts) * b.width
-	}
-	if size > math.MaxInt32 {
-		b.Release()
-		return nil, ErrBatchSize
-	}
-	b.size = size
 	return b, nil
 }
 
-func (l Layout) valid() bool {
-	least := 1
-	if l.Special {
-		least = 2
+// encode fills parts with each text's IDs. With MaxLength set it stops each text
+// at the returned budget, the IDs a row keeps besides its controls.
+func (b *Batch) encode(model *tokenizer.Tokenizer, texts []string, threads int) (budget int) {
+	b.parts = make([][]int, len(texts))
+	if b.layout.MaxLength > 0 {
+		budget = b.layout.MaxLength - b.layout.controls(b.pair)
+		if budget == 0 {
+			return 0 // the controls fill every row
+		}
 	}
-	if l.MaxLength < 0 || (l.MaxLength > 0 && l.MaxLength < least) || l.Width < -1 {
-		return false
+	counts := make([]int, len(texts))
+	b.chunks, b.workers = encodeChunks(model, texts, counts, threads, budget)
+	for _, c := range b.chunks {
+		ids := c.ids
+		for i := c.first; i < c.last; i++ {
+			n := counts[i]
+			b.parts[i], ids = ids[:n:n], ids[n:]
+		}
 	}
-	return l.Width <= 0 || (l.MaxLength > 0 && l.MaxLength <= l.Width)
+	return budget
 }
 
-func (b *Batch) row(i int) int {
-	n, reserve := b.counts[i], 0
-	if b.layout.Special {
-		reserve = 2
+// shape computes the padded width and output size, releasing the batch if the
+// output would be too large.
+func (b *Batch) shape() error {
+	size := 0
+	for i := range b.rows {
+		n := b.rowLen(i)
+		size += n
+		b.width = max(b.width, n)
 	}
-	if b.layout.MaxLength > 0 {
-		n = min(n, b.layout.MaxLength-reserve)
+	if b.layout.Width != 0 {
+		if b.layout.Width > 0 {
+			b.width = b.layout.Width
+		}
+		if b.width > 0 && b.rows > math.MaxInt32/b.width {
+			b.Release()
+			return ErrBatchSize
+		}
+		size = b.rows * b.width
 	}
-	return n + reserve
+	if size > math.MaxInt32 {
+		b.Release()
+		return ErrBatchSize
+	}
+	b.size = size
+	return nil
+}
+
+func (b *Batch) rowLen(i int) int {
+	n := len(b.parts[i]) + b.layout.controls(b.pair)
+	if b.pair {
+		n += len(b.parts[b.rows+i])
+	}
+	return n
 }
 
 // Size is the number of IDs Write needs, padding included.
@@ -141,85 +176,115 @@ func (b *Batch) Size() int { return b.size }
 
 // Write fills out (len >= Size) with the rows and rows[i] with the unpadded
 // length of row i, then releases the batch.
-func (b *Batch) Write(out []uint32, rows []uint32) {
+func (b *Batch) Write(out []uint32, rows []uint32) { b.write(out, rows, nil) }
+
+// Write is Batch.Write, also filling firstLengths[i], when non-nil, with the
+// IDs row i keeps from its first text.
+func (p *PairBatch) Write(out []uint32, rows []uint32, firstLengths []uint32) {
+	p.write(out, rows, firstLengths)
+}
+
+func (b *Batch) write(out, rows, firstLengths []uint32) {
 	var starts []int
 	if b.layout.Width == 0 {
-		starts = make([]int, len(b.counts))
-		offset := 0
-		for i := range b.counts {
-			n := b.row(i)
-			rows[i] = uint32(n)
+		starts = make([]int, b.rows)
+	}
+	offset := 0
+	for i := range b.rows {
+		n := b.rowLen(i)
+		rows[i] = uint32(n)
+		if firstLengths != nil {
+			firstLengths[i] = uint32(len(b.parts[i]))
+		}
+		if starts != nil {
 			starts[i] = offset
 			offset += n
 		}
-	} else {
-		for i := range b.counts {
-			rows[i] = uint32(b.row(i))
-		}
 	}
-	write := func(c *chunk) {
-		ids := c.ids
-		for i := c.first; i < c.last; i++ {
-			raw := ids[:b.counts[i]]
-			ids = ids[len(raw):]
-			n := int(rows[i])
-			rowStart := i * b.width
-			if b.layout.Width == 0 {
-				rowStart = starts[i]
-			}
-			destStart := rowStart
-			if b.layout.Width != 0 && b.layout.LeftPad {
-				pad := b.width - n
-				clear(out[destStart : destStart+pad])
-				destStart += pad
-			}
-			row := out[destStart:]
+	forRows(b.rows, b.size, b.workers, func(i int) {
+		n := int(rows[i])
+		var row []uint32
+		switch {
+		case b.layout.Width == 0:
+			row = out[starts[i] : starts[i]+n]
+		case b.layout.LeftPad:
+			padded := out[i*b.width : (i+1)*b.width]
+			clear(padded[:b.width-n])
+			row = padded[b.width-n:]
+		default:
+			padded := out[i*b.width : (i+1)*b.width]
+			clear(padded[n:])
+			row = padded[:n]
+		}
+		pos := 0
+		control := func(id uint32) {
 			if b.layout.Special {
-				row[0], row[n-1] = bosID, eosID
-				raw = raw[:n-2]
-				row = row[1:]
-			} else {
-				raw = raw[:n]
-			}
-			for j, id := range raw {
-				row[j] = uint32(id)
-			}
-			if b.layout.Width != 0 && !b.layout.LeftPad {
-				clear(out[rowStart+n : rowStart+b.width])
+				row[pos] = id
+				pos++
 			}
 		}
-	}
-	parallelFor(len(b.chunks), b.workers, func(i int) { write(&b.chunks[i]) })
+		control(bosID)
+		pos += copyIDs(row[pos:], b.parts[i])
+		control(eosID)
+		if b.pair {
+			control(eosID)
+			pos += copyIDs(row[pos:], b.parts[b.rows+i])
+			control(eosID)
+		}
+	})
 	b.Release()
 }
 
 // Release returns scratch buffers; the Batch must not be used afterwards.
 func (b *Batch) Release() {
 	releaseChunks(b.chunks)
-	b.chunks = nil
+	b.chunks, b.parts = nil, nil
 }
 
-type PairBatch struct {
-	chunks  []chunk
-	slices  [][]int
-	keptA   []int
-	keptB   []int
-	count   int
-	layout  Layout
-	workers int
-	width   int
-	size    int
+// forRows calls row for each of n rows holding ids IDs in total, splitting
+// large outputs across workers.
+func forRows(n, ids, workers int, row func(int)) {
+	if ids < minRowsParallelIDs {
+		workers = 1
+	}
+	grain := max(1, n/(4*workers))
+	parallelFor((n+grain-1)/grain, workers, func(c int) {
+		for i := c * grain; i < min(n, (c+1)*grain); i++ {
+			row(i)
+		}
+	})
 }
 
-func (l Layout) validPair() bool {
-	least := 1
-	if l.Special {
-		least = 4
+// WidenBatch converts len(rows) rows of width IDs, padded as Write pads them,
+// into int64 input IDs and their attention mask. The mask is 1 over the rows[i]
+// real IDs of row i and 0 over its padding.
+func WidenBatch(ids, rows []uint32, width int, leftPad bool, threads int, outIDs, mask []int64) error {
+	if width < 0 || len(ids) != len(rows)*width || len(outIDs) < len(ids) || len(mask) < len(ids) {
+		return ErrLayout
 	}
-	if l.MaxLength < 0 || (l.MaxLength > 0 && l.MaxLength < least) || l.Width < -1 {
-		return false
+	for _, n := range rows {
+		if uint64(n) > uint64(width) {
+			return ErrBatchLengths
+		}
 	}
-	return l.Width <= 0 || (l.MaxLength > 0 && l.MaxLength <= l.Width)
+	forRows(len(rows), len(ids), Threads(threads), func(i int) {
+		start := i * width
+		wide := outIDs[start : start+width]
+		for j, id := range ids[start : start+width] {
+			wide[j] = int64(id)
+		}
+		n, pad := int(rows[i]), 0
+		if leftPad {
+			pad = width - n
+		}
+		row := mask[start : start+width]
+		clear(row)
+		ones := row[pad : pad+n]
+		for j := range ones {
+			ones[j] = 1
+		}
+	})
+	return nil
 }
 
 // truncatePairLengths matches longest_first in Hugging Face tokenizers: only the
@@ -247,7 +312,7 @@ func (r *Registry) EncodePairBatch(
 	if err != nil {
 		return nil, err
 	}
-	if !layout.validPair() {
+	if !layout.valid(true) {
 		return nil, ErrLayout
 	}
 	if len(lengthsA) != len(lengthsB) {
@@ -266,185 +331,23 @@ func (r *Registry) EncodePairBatch(
 
 func encodePairBatch(model *tokenizer.Tokenizer, textsA, textsB []string, threads int, layout Layout) (*PairBatch, error) {
 	count := len(textsA)
-	b := &PairBatch{
-		keptA:  make([]int, count),
-		keptB:  make([]int, count),
-		count:  count,
-		layout: layout,
-	}
-	if count == 0 {
-		if layout.Width > 0 {
-			b.width = layout.Width
-		}
-		return b, nil
-	}
-	reserve := 0
-	if layout.Special {
-		reserve = 4
-	}
-	limit := 0
-	zeroBudget := false
-	if layout.MaxLength > 0 {
-		limit = layout.MaxLength - reserve
-		if limit == 0 {
-			zeroBudget = true
-		}
-	}
-	if !zeroBudget {
-		allTexts := make([]string, 2*count)
-		copy(allTexts, textsA)
-		copy(allTexts[count:], textsB)
-		allCounts := make([]int, 2*count)
-		b.chunks, b.workers = encodeChunks(model, allTexts, allCounts, threads, limit)
-		b.slices = make([][]int, 2*count)
-		for i := range b.chunks {
-			ids := b.chunks[i].ids
-			for k := b.chunks[i].first; k < b.chunks[i].last; k++ {
-				n := allCounts[k]
-				b.slices[k] = ids[:n]
-				ids = ids[n:]
-			}
-		}
+	b := &PairBatch{Batch{rows: count, pair: true, layout: layout, workers: 1}}
+	if budget := b.encode(model, slices.Concat(textsA, textsB), threads); budget > 0 {
 		parallelFor(count, b.workers, func(i int) {
-			la, lb := allCounts[i], allCounts[count+i]
-			if limit > 0 {
-				if limit%2 == 1 && la == limit && lb == limit {
-					// Encoding stopped at the limit, which hides the longer text.
-					la, lb = len(model.Encode(textsA[i])), len(model.Encode(textsB[i]))
-				}
-				la, lb = truncatePairLengths(la, lb, limit)
+			first, second := b.parts[i], b.parts[count+i]
+			la, lb := len(first), len(second)
+			if budget%2 == 1 && la == budget && lb == budget {
+				// Encoding stopped at the budget, which hides the longer text.
+				la, lb = len(model.Encode(textsA[i])), len(model.Encode(textsB[i]))
 			}
-			b.keptA[i] = la
-			b.keptB[i] = lb
+			la, lb = truncatePairLengths(la, lb, budget)
+			b.parts[i], b.parts[count+i] = first[:la], second[:lb]
 		})
-	} else {
-		b.workers = 1
 	}
-
-	size := 0
-	for i := range count {
-		n := b.keptA[i] + b.keptB[i] + reserve
-		size += n
-		b.width = max(b.width, n)
+	if err := b.shape(); err != nil {
+		return nil, err
 	}
-	switch {
-	case layout.Width > 0:
-		b.width = layout.Width
-		fallthrough
-	case layout.Width < 0:
-		if b.width > 0 && count > math.MaxInt32/b.width {
-			b.Release()
-			return nil, ErrBatchSize
-		}
-		size = count * b.width
-	}
-	if size > math.MaxInt32 {
-		b.Release()
-		return nil, ErrBatchSize
-	}
-	b.size = size
 	return b, nil
-}
-
-func (b *PairBatch) Size() int { return b.size }
-
-func (b *PairBatch) Write(out []uint32, rows []uint32, firstLengths []uint32) {
-	reserve := 0
-	if b.layout.Special {
-		reserve = 4
-	}
-	var starts []int
-	if b.layout.Width == 0 {
-		starts = make([]int, b.count)
-		offset := 0
-		for i := range b.count {
-			n := b.keptA[i] + b.keptB[i] + reserve
-			rows[i] = uint32(n)
-			if firstLengths != nil {
-				firstLengths[i] = uint32(b.keptA[i])
-			}
-			starts[i] = offset
-			offset += n
-		}
-	} else {
-		for i := range b.count {
-			rows[i] = uint32(b.keptA[i] + b.keptB[i] + reserve)
-			if firstLengths != nil {
-				firstLengths[i] = uint32(b.keptA[i])
-			}
-		}
-	}
-
-	writeRange := func(first, last int) {
-		for i := first; i < last; i++ {
-			n := int(rows[i])
-			rowStart := i * b.width
-			if b.layout.Width == 0 {
-				rowStart = starts[i]
-			}
-			destStart := rowStart
-			if b.layout.Width != 0 && b.layout.LeftPad {
-				pad := b.width - n
-				clear(out[destStart : destStart+pad])
-				destStart += pad
-			}
-			row := out[destStart:]
-			la, lb := b.keptA[i], b.keptB[i]
-			var rawA, rawB []int
-			if b.slices != nil {
-				rawA = b.slices[i][:la]
-				rawB = b.slices[b.count+i][:lb]
-			}
-			pos := 0
-			if b.layout.Special {
-				row[pos] = bosID
-				pos++
-				for _, id := range rawA {
-					row[pos] = uint32(id)
-					pos++
-				}
-				row[pos] = eosID
-				row[pos+1] = eosID
-				pos += 2
-				for _, id := range rawB {
-					row[pos] = uint32(id)
-					pos++
-				}
-				row[pos] = eosID
-			} else {
-				for _, id := range rawA {
-					row[pos] = uint32(id)
-					pos++
-				}
-				for _, id := range rawB {
-					row[pos] = uint32(id)
-					pos++
-				}
-			}
-			if b.layout.Width != 0 && !b.layout.LeftPad {
-				clear(out[rowStart+n : rowStart+b.width])
-			}
-		}
-	}
-
-	if b.workers <= 1 || b.count < 256 {
-		writeRange(0, b.count)
-	} else {
-		chunkSize := max(b.count/(4*b.workers), 64)
-		numChunks := (b.count + chunkSize - 1) / chunkSize
-		parallelFor(numChunks, b.workers, func(c int) {
-			first := c * chunkSize
-			last := min(first+chunkSize, b.count)
-			writeRange(first, last)
-		})
-	}
-	b.Release()
-}
-
-func (b *PairBatch) Release() {
-	releaseChunks(b.chunks)
-	b.chunks = nil
-	b.slices = nil
 }
 
 func splitBytes(text string, lengths []uint32) ([]string, bool) {

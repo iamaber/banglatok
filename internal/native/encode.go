@@ -30,10 +30,17 @@ func (e Encoded) Len() int { return len(e.ids) }
 // Write copies the encoded IDs into dst (which must have length at least Len())
 // and releases the pooled scratch buffer.
 func (e Encoded) Write(dst []uint32) {
-	for i, id := range e.ids {
+	copyIDs(dst, e.ids)
+	release(e.buffer, e.ids)
+}
+
+// copyIDs narrows the tokenizer's int IDs into dst and returns how many it wrote.
+func copyIDs(dst []uint32, ids []int) int {
+	dst = dst[:len(ids)]
+	for i, id := range ids {
 		dst[i] = uint32(id)
 	}
-	release(e.buffer, e.ids)
+	return len(ids)
 }
 
 // Release returns the pooled scratch buffer without copying the IDs.
@@ -69,9 +76,7 @@ func (r *Registry) EncodeInto(handle uint64, text string, out []uint32) (int, er
 	buffer := scratch.Get().(*[]int)
 	ids := model.AppendEncode((*buffer)[:0], text)
 	if len(ids) <= len(out) {
-		for i, id := range ids {
-			out[i] = uint32(id)
-		}
+		copyIDs(out, ids)
 	}
 	release(buffer, ids)
 	return len(ids), nil

@@ -5,12 +5,12 @@ import os
 import sys
 import threading
 from array import array
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from typing import Any, Literal, cast, overload
 
 from . import _native
 from ._hf import _PIECE_OFFSET, tokenizer_config, tokenizer_json
-from ._native import NativeHandle
+from ._native import NativeHandle, as_index
 from ._native import normalize as _normalize
 from ._native import threads as _threads
 
@@ -82,6 +82,9 @@ def _torch_to_u32_buffer(tensor: Any) -> tuple[Any, int, int]:
     total = int(t.numel())
     if total == 0:
         return t, 0, 0
+    if dtype_name.startswith("torch.uint"):
+        # torch has no min or max for uint16 and wider; an oversized uint64 turns negative.
+        t = t.long()
     if int(t.min().item()) < 0:
         raise ValueError("invalid or reserved token ID")
     max_val = int(t.max().item())
@@ -136,11 +139,43 @@ def _pack_1d_buffer(ids: Sequence[int]) -> tuple[Any, int, int, list[Any] | None
     except TypeError:
         raise TypeError("token IDs must be integers") from None
     except OverflowError:
-        if _seq_contains_bool(values):
-            raise TypeError("token IDs must be integers") from None
         raise ValueError("invalid or reserved token ID") from None
     n = len(packed)
     return packed, packed.buffer_info()[0] if n else 0, n, values
+
+
+def _require_integer_ids(rows: Iterable[Any]) -> None:
+    """Raise TypeError if any ID in rows is not an integer.
+
+    _fast.c reports a non-integer before an out-of-range ID, wherever each one is,
+    so the Python path calls this before passing on a range error.
+    """
+    for row in rows:
+        values = row.tolist() if hasattr(row, "tolist") else row
+        if isinstance(values, (str, bytes, bytearray)) or any(as_index(v) is None for v in values):
+            raise TypeError("token IDs must be integers") from None
+
+
+def _tensor_ops(kind: str) -> tuple[Callable[[tuple[int, ...], str], Any], Callable[[Any], int]]:
+    """Return ``empty(shape, dtype)`` and ``address(array)`` for NumPy or PyTorch."""
+    if kind == "np":
+        try:
+            numpy = importlib.import_module("numpy")
+        except ImportError:
+            raise ImportError("return_tensors='np' requires NumPy: pip install numpy") from None
+        return (
+            lambda shape, dtype: numpy.empty(shape, dtype=dtype),
+            lambda array_: int(array_.ctypes.data),
+        )
+    try:
+        torch = importlib.import_module("torch")
+    except ImportError:
+        raise ImportError("return_tensors='pt' requires PyTorch: pip install torch") from None
+    return (
+        # Native code writes through the pointer, so a default accelerator must not apply.
+        lambda shape, dtype: torch.empty(shape, dtype=getattr(torch, dtype), device="cpu"),
+        lambda tensor: int(tensor.data_ptr()),
+    )
 
 
 def _text(value: str) -> str:
@@ -223,6 +258,11 @@ class Tokenizer:
         if not isinstance(path, str) or "\0" in path:
             raise ValueError("model_path must be a string path without NUL characters")
         self._native = NativeHandle(path)
+        # How pickle reloads this tokenizer in another process.
+        self._reload: tuple[Callable[[str], Tokenizer], str] = (
+            type(self),
+            path if os.path.isabs(path) else os.path.join(os.getcwd(), path),
+        )
         self._vocab_lock = threading.Lock()
         self._tokens: list[str] | None = None
         self._ids: dict[str, int] | None = None
@@ -233,10 +273,13 @@ class Tokenizer:
         names = available_models()
         if name not in names:
             raise ValueError(f"unknown model {name!r}; available: {', '.join(names)}")
-        compiled = os.path.join(_PRETRAINED, f"{name}.bntok")
-        if os.path.isfile(compiled):
-            return cls(compiled)
-        return cls(os.path.join(_PRETRAINED, f"{name}.json"))
+        path = os.path.join(_PRETRAINED, f"{name}.bntok")
+        if not os.path.isfile(path):
+            path = os.path.join(_PRETRAINED, f"{name}.json")
+        tokenizer = cls(path)
+        # By name, so that a process with another install location can load it.
+        tokenizer._reload = (cls.from_pretrained, name)
+        return tokenizer
 
     @property
     def vocab_size(self) -> int:
@@ -307,10 +350,13 @@ class Tokenizer:
         skip = bool(skip_special_tokens)
         if _native._FAST is not None and isinstance(ids, (list, tuple)):
             return cast(str, _native._FAST.decode_one(self._native._handle, ids, skip))
-        owner, ptr, count, py_values = _pack_1d_buffer(ids)
-        if skip and py_values is not None and _seq_contains_bool(py_values):
-            raise TypeError("token IDs must be integers")
+        if isinstance(ids, Iterator):
+            ids = list(ids)  # _require_integer_ids may need a second pass
+        owner: Any = None
         try:
+            owner, ptr, count, py_values = _pack_1d_buffer(ids)
+            if skip and py_values is not None and _seq_contains_bool(py_values):
+                raise TypeError("token IDs must be integers")
             return self._native.decode_rows(
                 ptr,
                 count,
@@ -319,8 +365,7 @@ class Tokenizer:
                 threads=1,
             )[0]
         except (ValueError, MemoryError):
-            if py_values is not None and _seq_contains_bool(py_values):
-                raise TypeError("token IDs must be integers") from None
+            _require_integer_ids([ids])
             raise
         finally:
             del owner
@@ -382,7 +427,7 @@ class Tokenizer:
             if fast_decoded is not NotImplemented:
                 return cast(list[str], fast_decoded)
 
-        rows = batch if type(batch) is list else list(batch)
+        rows = list(batch)
         if not rows:
             return []
         flat = array("I")
@@ -391,33 +436,33 @@ class Tokenizer:
         extend = flat.extend
         append_len = lengths.append
         append_py = py_rows.append
-        for row in rows:
-            if type(row) is list:
-                try:
-                    extend(row)
-                except TypeError:
-                    raise TypeError("token IDs must be integers") from None
-                except OverflowError:
-                    if _seq_contains_bool(row) or (py_rows and _rows_contain_bool(py_rows)):
-                        raise TypeError("token IDs must be integers") from None
-                    raise ValueError("invalid or reserved token ID") from None
-                append_len(len(row))
-                append_py(row)
-            elif isinstance(row, array) and row.typecode == "I":
-                extend(row)
-                append_len(len(row))
-            else:
-                owner_row, row_ptr, row_count, py_vals = _pack_1d_buffer(row)
-                if isinstance(owner_row, array):
-                    extend(owner_row)
-                elif row_count:
-                    flat.frombytes((ctypes.c_char * (4 * row_count)).from_address(row_ptr))
-                append_len(row_count)
-                if py_vals is not None:
-                    append_py(py_vals)
-        if skip and py_rows and _rows_contain_bool(py_rows):
-            raise TypeError("token IDs must be integers")
         try:
+            for i, row in enumerate(rows):
+                if type(row) is list:
+                    try:
+                        extend(row)
+                    except TypeError:
+                        raise TypeError("token IDs must be integers") from None
+                    except OverflowError:
+                        raise ValueError("invalid or reserved token ID") from None
+                    append_len(len(row))
+                    append_py(row)
+                elif isinstance(row, array) and row.typecode == "I":
+                    extend(row)
+                    append_len(len(row))
+                else:
+                    if isinstance(row, Iterator):
+                        rows[i] = row = list(row)
+                    owner_row, row_ptr, row_count, py_vals = _pack_1d_buffer(row)
+                    if isinstance(owner_row, array):
+                        extend(owner_row)
+                    elif row_count:
+                        flat.frombytes((ctypes.c_char * (4 * row_count)).from_address(row_ptr))
+                    append_len(row_count)
+                    if py_vals is not None:
+                        append_py(py_vals)
+            if skip and py_rows and _rows_contain_bool(py_rows):
+                raise TypeError("token IDs must be integers")
             return self._native.decode_rows(
                 flat.buffer_info()[0] if len(flat) else 0,
                 len(flat),
@@ -426,8 +471,7 @@ class Tokenizer:
                 threads=threads,
             )
         except (ValueError, MemoryError):
-            if py_rows and _rows_contain_bool(py_rows):
-                raise TypeError("token IDs must be integers") from None
+            _require_integer_ids(rows)
             raise
 
     def tokenize(self, text: str) -> list[str]:
@@ -442,12 +486,13 @@ class Tokenizer:
         the space byte is ``" "``, other fallback bytes are ``"<0xNN>"`` and
         control IDs are ``<pad>``, ``<unk>``, ``<s>`` and ``</s>``.
         """
-        if type(token_id) is not int:
+        index = as_index(token_id)
+        if index is None:
             raise TypeError("token ID must be an integer")
         tokens = self._vocabulary()
-        if not 0 <= token_id < len(tokens):
-            raise ValueError(f"token ID {token_id} is outside 0..{len(tokens) - 1}")
-        return tokens[token_id]
+        if not 0 <= index < len(tokens):
+            raise ValueError(f"token ID {index} is outside 0..{len(tokens) - 1}")
+        return tokens[index]
 
     def token_to_id(self, token: str) -> int | None:
         """Look up an ID by token text. Prefer learned pieces over byte names."""
@@ -556,32 +601,41 @@ class Tokenizer:
         control and pad tokens).
         """
         single = isinstance(texts, str)
-        if padding not in (False, True, "longest", "max_length"):
+        if not (
+            isinstance(padding, bool)
+            or (isinstance(padding, str) and padding in ("longest", "max_length"))
+        ):
             raise ValueError("padding must be False, True, 'longest' or 'max_length'")
         if padding_side not in ("right", "left"):
             raise ValueError("padding_side must be 'right' or 'left'")
         special = bool(add_special_tokens)
         min_len = (4 if text_pair is not None else 2) if special else 1
-        if max_length is not None and (type(max_length) is not int or max_length < min_len):
-            raise ValueError("max_length is too small")
+        if max_length is not None:
+            length = as_index(max_length)
+            if length is None or length < min_len:
+                raise ValueError("max_length is too small")
+            max_length = length
         if padding == "max_length" and max_length is None:
             raise ValueError("padding='max_length' requires max_length")
         if return_tensors not in (None, "np", "pt"):
             raise ValueError("return_tensors must be None, 'np' or 'pt'")
-        numpy: Any = None
-        torch: Any = None
-        if return_tensors == "np":
-            try:
-                numpy = importlib.import_module("numpy")
-            except ImportError:
-                raise ImportError("return_tensors='np' requires NumPy: pip install numpy") from None
-        elif return_tensors == "pt":
-            try:
-                torch = importlib.import_module("torch")
-            except ImportError:
-                raise ImportError(
-                    "return_tensors='pt' requires PyTorch: pip install torch"
-                ) from None
+        if return_tensors is not None:
+            empty, address = _tensor_ops(return_tensors)
+        if (
+            type(texts) is str
+            and text_pair is None
+            and return_tensors is None
+            and padding is False
+            and max_length is None
+            and not return_offsets_mapping
+        ):
+            # One text needs no batch packing or layout: encode it and add the controls.
+            self._native.check_open()
+            _threads(num_threads)  # validated as for a batch; one text runs on one thread
+            ids = self._native.encode_one(texts)
+            if special:
+                ids = [BOS_ID, *ids, EOS_ID]
+            return {"input_ids": ids, "attention_mask": [1] * len(ids)}
         left_pad = padding_side == "left"
         width = 0
         if padding == "max_length":
@@ -601,95 +655,40 @@ class Tokenizer:
             count = len(row_lengths)
             stride = len(ids_view) // count if count else 0
             native_width = stride if padded else 0
-            if numpy is not None:
-                lengths_np = numpy.frombuffer(row_lengths, dtype=numpy.uint32)
-                if not padded and count and lengths_np.min() != lengths_np.max():
+            if return_tensors is not None:
+                if not padded and count and row_lengths.count(row_lengths[0]) != count:
                     raise ValueError(
-                        "return_tensors='np' needs padding when sequence lengths differ"
+                        f"return_tensors={return_tensors!r} needs padding when sequence "
+                        "lengths differ"
                     )
-                values = (
-                    numpy.frombuffer(ids_view, dtype=numpy.uint32)
-                    .reshape(count, stride)
-                    .astype(numpy.int64)
+                values = empty((count, stride), "int64")
+                mask = empty((count, stride), "int64")
+                self._native.widen_into(
+                    ids_ptr,
+                    row_lengths,
+                    stride,
+                    left_pad=left_pad,
+                    threads=resolved_threads,
+                    ids_out=address(values),
+                    mask_out=address(mask),
                 )
-                if left_pad:
-                    mask = numpy.arange(stride, dtype=numpy.uint32) >= (
-                        stride - lengths_np[:, None]
-                    )
-                else:
-                    mask = numpy.arange(stride, dtype=numpy.uint32) < lengths_np[:, None]
-                result: dict[str, Any] = {
-                    "input_ids": values,
-                    "attention_mask": mask.astype(numpy.int64),
-                }
+                result: dict[str, Any] = {"input_ids": values, "attention_mask": mask}
                 if return_offsets:
-                    if len(ids_view) == 0:
-                        result["offset_mapping"] = numpy.empty(
-                            (count, stride, 2), dtype=numpy.int64
-                        )
-                    else:
-                        off_i32 = numpy.empty((count, stride, 2), dtype=numpy.int32)
-                        self._native.offsets_into(
-                            ids_ptr,
-                            len(ids_view),
-                            row_lengths,
-                            split_lengths,
-                            width=native_width,
-                            left_pad=left_pad,
-                            special=special,
-                            threads=resolved_threads,
-                            out_ptr=int(off_i32.ctypes.data),
-                        )
-                        result["offset_mapping"] = off_i32.astype(numpy.int64)
-                return result
-
-            if torch is not None:
-                if not padded and count:
-                    first_len = row_lengths[0]
-                    if any(n != first_len for n in row_lengths):
-                        raise ValueError(
-                            "return_tensors='pt' needs padding when sequence lengths differ"
-                        )
-                if len(ids_view) == 0:
-                    values = torch.empty((count, stride), dtype=torch.int64)
-                else:
-                    values = (
-                        torch.frombuffer(ids_view.cast("B"), dtype=torch.int32)
-                        .reshape(count, stride)
-                        .to(torch.int64)
+                    pairs = empty((count, stride, 2), "int32")
+                    self._native.offsets_into(
+                        ids_ptr,
+                        len(ids_view),
+                        row_lengths,
+                        split_lengths,
+                        width=native_width,
+                        left_pad=left_pad,
+                        special=special,
+                        threads=resolved_threads,
+                        out_ptr=address(pairs),
                     )
-                if count == 0 or stride == 0:
-                    mask = torch.empty((count, stride), dtype=torch.int64)
-                else:
-                    lengths_t = torch.frombuffer(row_lengths, dtype=torch.int32).to(torch.int64)
-                    if left_pad:
-                        mask = (
-                            torch.arange(stride, dtype=torch.int64) >= (stride - lengths_t[:, None])
-                        ).to(torch.int64)
-                    else:
-                        mask = (torch.arange(stride, dtype=torch.int64) < lengths_t[:, None]).to(
-                            torch.int64
-                        )
-                result = {"input_ids": values, "attention_mask": mask}
-                if return_offsets:
-                    if len(ids_view) == 0:
-                        result["offset_mapping"] = torch.empty(
-                            (count, stride, 2), dtype=torch.int64
-                        )
-                    else:
-                        off_i32 = torch.empty((count, stride, 2), dtype=torch.int32)
-                        self._native.offsets_into(
-                            ids_ptr,
-                            len(ids_view),
-                            row_lengths,
-                            split_lengths,
-                            width=native_width,
-                            left_pad=left_pad,
-                            special=special,
-                            threads=resolved_threads,
-                            out_ptr=int(off_i32.data_ptr()),
-                        )
-                        result["offset_mapping"] = off_i32.to(torch.int64)
+                    result["offset_mapping"] = (
+                        pairs.astype("int64") if return_tensors == "np" else pairs.long()
+                    )
                 return result
 
             if padded:
@@ -796,6 +795,19 @@ class Tokenizer:
                     )
                     self._ids = ids
         return ids
+
+    def __reduce__(self) -> tuple[Callable[[str], "Tokenizer"], tuple[str]]:
+        """Pickle as the model to load, for ``spawn`` and ``forkserver`` workers."""
+        if self.closed:
+            raise RuntimeError("tokenizer is closed")
+        load, argument = self._reload
+        return load, (argument,)
+
+    def __copy__(self) -> "Tokenizer":
+        """Share the loaded model, so closing either copy closes both."""
+        clone = object.__new__(type(self))
+        clone.__dict__.update(self.__dict__)
+        return clone
 
     def close(self) -> None:
         """Release the native model. Later calls to close do nothing."""

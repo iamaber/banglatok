@@ -38,20 +38,26 @@ class _VersionAction(argparse.Action):
 
 
 def _stdin_lines_by_read() -> Iterator[list[str]]:
+    """Yield stdin's lines as they arrive, ending them at \\n, \\r\\n or \\r."""
     read1 = getattr(getattr(sys.stdin, "buffer", None), "read1", None)
     if read1 is None:
         for line in sys.stdin:
-            yield [line.rstrip("\r\n")]
+            text = line.replace("\r\n", "\n").replace("\r", "\n")
+            yield text.removesuffix("\n").split("\n")
         return
     pending = bytearray()
+    scanned = 0  # pending holds no line break before this index
     while data := read1(1 << 16):
         pending += data
+        # A final "\r" may be the first half of "\r\n", so it waits for more input.
         limit = len(pending) - 1 if pending.endswith(b"\r") else len(pending)
-        end = max(pending.rfind(b"\n", 0, limit), pending.rfind(b"\r", 0, limit))
+        end = max(pending.rfind(b"\n", scanned, limit), pending.rfind(b"\r", scanned, limit))
         if end < 0:
+            scanned = limit
             continue
         ready = bytes(pending[: end + 1])
         del pending[: end + 1]
+        scanned = limit - end - 1
         yield [line.decode("utf-8") for line in ready.splitlines()]
     if pending:
         yield [line.decode("utf-8") for line in bytes(pending).splitlines()]

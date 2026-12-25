@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import types
 import unittest
 import unittest.mock
 from concurrent.futures import ThreadPoolExecutor
@@ -23,6 +24,7 @@ from banglatok import (
     available_models,
     normalize,
 )
+from banglatok import __main__ as cli
 from banglatok.__main__ import main
 
 STRESS = [
@@ -324,6 +326,41 @@ class CommandLineTests(unittest.TestCase):
                 self.assertEqual(dec.returncode, 2)
                 self.assertEqual(dec.stdout, "ami\n")
                 self.assertIn("banglatok: cannot decode:", dec.stderr)
+
+    def test_stdin_line_splitting_across_reads(self) -> None:
+        payload = "আমি\r\nvalo\rachi\n\r\r\nlast".encode() + b"\r\n\rx\r"
+        want = [line.decode() for line in payload.splitlines()]
+
+        def split(stdin: object) -> list[str]:
+            with unittest.mock.patch("sys.stdin", stdin):
+                return [line for chunk in cli._stdin_lines_by_read() for line in chunk]
+
+        for size in (1, 2, 3, 5, 7, len(payload)):
+            with self.subTest(size=size):
+                stream = io.BytesIO(payload)
+                buffer = types.SimpleNamespace(read1=lambda _, s=stream, n=size: s.read(n))
+                self.assertEqual(split(types.SimpleNamespace(buffer=buffer)), want)
+        # A stdin without a byte buffer ends lines at the same places.
+        self.assertEqual(split(io.StringIO(payload.decode())), want)
+
+    def test_stdin_scans_a_long_line_once(self) -> None:
+        searched = []
+
+        class Counted(bytearray):
+            def rfind(self, sub: Any, start: Any = 0, end: Any = None) -> int:
+                searched.append(end - start)
+                return super().rfind(sub, start, end)
+
+        stream = io.BytesIO(b"a" * 100_000 + b"\r\nb\r")
+        buffer = types.SimpleNamespace(read1=lambda _: stream.read(64))
+        with (
+            unittest.mock.patch("sys.stdin", types.SimpleNamespace(buffer=buffer)),
+            unittest.mock.patch.object(cli, "bytearray", Counted, create=True),
+        ):
+            lines = [line for chunk in cli._stdin_lines_by_read() for line in chunk]
+        self.assertEqual(lines, ["a" * 100_000, "b"])
+        # Two searches, for "\n" and "\r", over each byte; rescanning would be about 160M.
+        self.assertLess(sum(searched), 3 * 100_000)
 
     def test_cli_defers_version_import(self) -> None:
         script = (
