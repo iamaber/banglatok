@@ -2,9 +2,11 @@
 package tokenizer
 
 import (
+	"bytes"
 	"cmp"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -157,21 +159,33 @@ func nfcExact(s string) string {
 	return string(b)
 }
 
-// supplementaryComposites lists every canonical composition involving a
-// supplementary rune in the golang.org/x/text/unicode/norm tables, ordered by
-// composite. TestSupplementaryComposites recomputes it.
-var supplementaryComposites = [...][3]rune{
-	{0x105d2, 0x0307, 0x105c9}, {0x105da, 0x0307, 0x105e4}, {0x11099, 0x110ba, 0x1109a},
-	{0x1109b, 0x110ba, 0x1109c}, {0x110a5, 0x110ba, 0x110ab}, {0x11131, 0x11127, 0x1112e},
-	{0x11132, 0x11127, 0x1112f}, {0x11347, 0x1133e, 0x1134b}, {0x11347, 0x11357, 0x1134c},
-	{0x11382, 0x113c9, 0x11383}, {0x11384, 0x113bb, 0x11385}, {0x1138b, 0x113c2, 0x1138e},
-	{0x11390, 0x113c9, 0x11391}, {0x113c2, 0x113c2, 0x113c5}, {0x113c2, 0x113b8, 0x113c7},
-	{0x113c2, 0x113c9, 0x113c8}, {0x114b9, 0x114ba, 0x114bb}, {0x114b9, 0x114b0, 0x114bc},
-	{0x114b9, 0x114bd, 0x114be}, {0x115b8, 0x115af, 0x115ba}, {0x115b9, 0x115af, 0x115bb},
-	{0x11935, 0x11930, 0x11938}, {0x1611e, 0x1611e, 0x16121}, {0x1611e, 0x16129, 0x16122},
-	{0x1611e, 0x1611f, 0x16123}, {0x16129, 0x1611f, 0x16124}, {0x1611e, 0x16120, 0x16125},
-	{0x16121, 0x1611f, 0x16126}, {0x16122, 0x1611f, 0x16127}, {0x16121, 0x16120, 0x16128},
-	{0x16d67, 0x16d67, 0x16d68}, {0x16d63, 0x16d67, 0x16d69}, {0x16d69, 0x16d67, 0x16d6a},
+var (
+	supplementaryOnce       sync.Once
+	supplementaryComposites [][3]rune
+)
+
+// getSupplementaryComposites derives every canonical composition involving a
+// supplementary rune from the active x/text tables so normalization stays in
+// sync across Go and Unicode versions.
+func getSupplementaryComposites() [][3]rune {
+	supplementaryOnce.Do(func() {
+		var buf [utf8.UTFMax]byte
+		for c := rune(0x10000); c <= utf8.MaxRune; c++ {
+			text := utf8.AppendRune(buf[:0], c)
+			d := norm.NFD.Properties(text).Decomposition()
+			if len(d) == 0 || utf8.RuneCount(d) < 2 || !bytes.Equal(norm.NFC.Bytes(text), text) {
+				continue
+			}
+			b, size := utf8.DecodeLastRune(d)
+			prefix := norm.NFC.Bytes(d[:len(d)-size])
+			a, n := utf8.DecodeRune(prefix)
+			if n != len(prefix) {
+				continue
+			}
+			supplementaryComposites = append(supplementaryComposites, [3]rune{a, b, c})
+		}
+	})
+	return supplementaryComposites
 }
 
 // composePair returns the primary composite of starter a and b, or -1.
@@ -183,7 +197,7 @@ func composePair(a, b rune) rune {
 		return a + t
 	}
 	if a > 0xffff || b > 0xffff {
-		for _, c := range supplementaryComposites {
+		for _, c := range getSupplementaryComposites() {
 			if c[0] == a && c[1] == b {
 				return c[2]
 			}

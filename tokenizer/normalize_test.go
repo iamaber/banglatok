@@ -81,10 +81,14 @@ func TestNFCExactMatchesXText(t *testing.T) {
 	}
 }
 
-// supplementaryComposites must be exactly the supplementary compositions in
-// the x/text tables.
+// getSupplementaryComposites must match the active x/text tables across Go
+// versions and compose every listed pair cleanly.
 func TestSupplementaryComposites(t *testing.T) {
-	var got [][3]rune
+	composites := getSupplementaryComposites()
+	if len(composites) < 13 {
+		t.Fatalf("expected at least 13 supplementary composites, got %d", len(composites))
+	}
+	var want [][3]rune
 	var buf [utf8.UTFMax]byte
 	for c := rune(0x10000); c <= utf8.MaxRune; c++ {
 		text := utf8.AppendRune(buf[:0], c)
@@ -92,17 +96,24 @@ func TestSupplementaryComposites(t *testing.T) {
 		if utf8.RuneCount(d) < 2 || !bytes.Equal(norm.NFC.Bytes(text), text) {
 			continue
 		}
-		// The canonical pair is the composed prefix and the last rune.
 		b, size := utf8.DecodeLastRune(d)
 		prefix := norm.NFC.Bytes(d[:len(d)-size])
 		a, n := utf8.DecodeRune(prefix)
 		if n != len(prefix) {
 			continue
 		}
-		got = append(got, [3]rune{a, b, c})
+		want = append(want, [3]rune{a, b, c})
 	}
-	if !slices.Equal(got, supplementaryComposites[:]) {
-		t.Fatalf("supplementary composites changed: %U", got)
+	if !slices.Equal(composites, want) {
+		t.Fatalf("supplementary composites = %U, want %U", composites, want)
+	}
+	for _, c := range composites {
+		if got := composePair(c[0], c[1]); got != c[2] {
+			t.Fatalf("composePair(%U, %U) = %U, want %U", c[0], c[1], got, c[2])
+		}
+		if got := Normalize(string([]rune{c[0], c[1]})); got != string(c[2]) {
+			t.Fatalf("Normalize(%U %U) = %+q, want %+q", c[0], c[1], got, string(c[2]))
+		}
 	}
 }
 
