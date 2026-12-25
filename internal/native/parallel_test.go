@@ -11,7 +11,6 @@ import (
 	"github.com/iamaber/banglatok/tokenizer"
 )
 
-// mixedBatch spans several parallel chunks, with empty, tiny and long texts.
 func mixedBatch() []string {
 	parts := []string{"", "a", "ab", "আমি ভালো আছি। ", "ami valo asi 🙂 ", "a\x00b", "meetingটা ", "\xff"}
 	var texts []string
@@ -33,7 +32,6 @@ func bundledModel(tb testing.TB) *tokenizer.Tokenizer {
 	return model
 }
 
-// testModels returns the small BPE test model and, when present, the bundled one.
 func testModels(t *testing.T) map[string]*tokenizer.Tokenizer {
 	t.Helper()
 	_, small := loadTestModel(t, "bpe")

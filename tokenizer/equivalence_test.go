@@ -30,7 +30,6 @@ func readModel(t testing.TB, path string) Model {
 	return m
 }
 
-// referenceBPE is the plain map-based merge loop the fast path must match.
 func referenceBPE(m Model, word string) []int {
 	ranks := map[[2]int]int{}
 	for rank, merge := range m.Merges {
@@ -149,8 +148,6 @@ func randomWord(rng *rand.Rand, pieces []Piece) string {
 	return strings.ReplaceAll(b.String(), " ", "")
 }
 
-// Words of every length, including runs far beyond the 64-entry stack buffer,
-// must segment exactly as the reference loop does.
 func TestBPEMatchesReference(t *testing.T) {
 	models := map[string]func(testing.TB) Model{
 		"bundled": func(tb testing.TB) Model { return readModel(tb, bundledModels[1]) },
@@ -279,8 +276,6 @@ func FuzzBPEMatchesReference(f *testing.F) {
 	})
 }
 
-// appendIfNormalized skips normalizing text made of cached words because a single
-// space keeps normalized words normalized; check that against full NFC.
 func FuzzNormalizedWordsConcatenate(f *testing.F) {
 	for _, pair := range [][2]string{{"a", "b"}, {"ক", "া"}, {"e", "́"}, {"́", "́"}, {"ে", "া"}, {"🙂", "️"}} {
 		f.Add(pair[0], pair[1])
@@ -295,7 +290,6 @@ func FuzzNormalizedWordsConcatenate(f *testing.F) {
 	})
 }
 
-// Encode verifies normalization while encoding; it must match normalizing first.
 func FuzzEncodeMatchesNormalizeFirst(f *testing.F) {
 	m := smallBPE(f)
 	m.Version, m.SpaceFusion = 2, []int{PieceOffset, PieceOffset + 1, ByteOffset + 0xe0}

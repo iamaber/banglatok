@@ -33,7 +33,7 @@ func train(f *flag.FlagSet, args []string) error {
 	stage2Length := f.Int("stage2-max-piece-runes", 24, "maximum piece length in runes for stage-2 SuperBPE merges")
 	stage2WordOnly := f.Bool("stage2-word-only", false, "restrict stage-2 SuperBPE merges to letter/word pieces only (no punctuation/digits)")
 	stage2WordPunct := f.Bool("stage2-word-punct", false, "allow stage-2 SuperBPE merges over words plus a single trailing sentence punctuation mark (।.,?!)")
-	minCharCount := f.Int("min-char-count", 0, "minimum weighted count for rare non-ASCII/non-Bengali base characters in v3 BPE (0 keeps all)")
+	minCharCount := f.Int("min-char-count", 0, "minimum raw count for rare non-ASCII/non-Bengali base characters in v3 BPE (0 keeps all)")
 	cacheLimit := f.Int("cache-words", 64000, "maximum cached training chunks for v3 models")
 	if err := f.Parse(args); err != nil {
 		return err
@@ -228,9 +228,7 @@ func validV3CacheWord(w string) bool {
 	return rest != "" && !strings.Contains(rest, " ") && rest == tokenizer.Normalize(rest)
 }
 
-// selectCacheWords returns up to limit of the most frequent counted chunks that
-// are valid cache words and not already pieces, ties in lexical order. The
-// result is never nil, so it marshals as a JSON array.
+// Always returns non-nil so empty slices marshal as [] instead of null.
 func selectCacheWords(pieces []tokenizer.Piece, counts map[string]int, limit int) []string {
 	pieceSet := make(map[string]struct{}, len(pieces))
 	for _, p := range pieces {

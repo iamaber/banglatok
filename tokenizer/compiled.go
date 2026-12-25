@@ -22,12 +22,11 @@ const compiledVersion = 1
 
 const compiledHeader = len(compiledMagic) + 4 + 2*sha256.Size
 
-// CompiledPath is the sidecar location for a JSON model path.
 func CompiledPath(path string) string {
 	return strings.TrimSuffix(path, ".json") + ".bntok"
 }
 
-// WriteCompiled writes the sidecar for the JSON model at path.
+// WriteCompiled compiles the JSON model at path into CompiledPath(path).
 func WriteCompiled(path string) error {
 	source, err := os.ReadFile(path)
 	if err != nil {
@@ -90,17 +89,15 @@ func compile(source []byte) ([]byte, error) {
 	return b, nil
 }
 
-// compiledReader streams a payload through a small buffer. Any overrun or
-// read error sets bad and yields zeros.
+// Any overrun or read error sets bad and yields zeros.
 type compiledReader struct {
 	src      io.Reader
 	buf      []byte
 	pos, end int
-	unread   int64 // payload bytes not yet read into buf
+	unread   int64
 	bad      bool
 }
 
-// left reports the payload bytes not yet consumed.
 func (r *compiledReader) left() int64 { return int64(r.end-r.pos) + r.unread }
 
 func (r *compiledReader) refill() bool {
@@ -143,8 +140,7 @@ func (r *compiledReader) u64() uint64 {
 	return uint64(r.u32()) | uint64(r.u32())<<32
 }
 
-// count reads a length whose items take at least size bytes each, so a
-// corrupt count cannot force a huge allocation.
+// count bounds a length by the bytes left, so a corrupt one cannot force a huge allocation.
 func (r *compiledReader) count(size int) int {
 	n := int64(r.u32())
 	if n > r.left()/int64(size) {
@@ -160,8 +156,6 @@ func (r *compiledReader) str() string {
 	return unsafe.String(unsafe.SliceData(b), len(b))
 }
 
-// appendStr appends the next string to text, doubling its capacity when it
-// must grow.
 func (r *compiledReader) appendStr(text []byte) []byte {
 	n := r.count(1)
 	if len(text)+n > math.MaxUint32 {
@@ -176,7 +170,6 @@ func (r *compiledReader) appendStr(text []byte) []byte {
 	return text
 }
 
-// reserve returns text with room for n more bytes.
 func reserve(text []byte, n int) []byte {
 	if cap(text)-len(text) >= n {
 		return text
@@ -228,9 +221,6 @@ func loadSidecar(path string) (*Tokenizer, error) {
 	return decodeCompiled(f, info.Size(), source)
 }
 
-// decodeCompiled reads a compiled model of size bytes from r in one pass,
-// hashing the payload concurrently. When source is non-nil, the model must
-// have been compiled from it.
 func decodeCompiled(r io.ReaderAt, size int64, source io.Reader) (*Tokenizer, error) {
 	var header [compiledHeader]byte
 	if size < int64(compiledHeader) {
@@ -327,9 +317,8 @@ func decodePayload(r *compiledReader, stage1 int) (*Tokenizer, error) {
 	}
 	p.merges = nil
 
-	// Cache words follow the piece texts in one string. The rest of the
-	// payload holds two ID counts and at least one ID and one end per word,
-	// which bounds the cache text so it needs one allocation.
+	// Each cache word also needs an ID and an end later in the payload, which bounds the cache text
+	// so it needs one allocation.
 	valid, words := p.cacheablePieces(m.Version)
 	cacheWords := r.count(4)
 	words += cacheWords
@@ -363,8 +352,6 @@ func decodePayload(r *compiledReader, stage1 int) (*Tokenizer, error) {
 	if r.count(4) != words {
 		r.bad = true
 	}
-	// Build the cache while the ends stream in, and keep a spread of words
-	// to re-encode afterwards.
 	cache := newWordCache(p.text, words, ids, t.stage2Flags)
 	type sample struct{ offset, length, start, end uint32 }
 	var samples []sample

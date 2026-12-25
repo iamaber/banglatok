@@ -29,7 +29,6 @@ def sha256(path: Path) -> str:
 
 
 def write_training_text(source: Path, target: Path) -> int:
-    """Write one normalized training record per line; return the longest in bytes."""
     longest = 0
     with source.open(encoding="utf-8") as records, target.open("w", encoding="utf-8") as stream:
         for line in records:

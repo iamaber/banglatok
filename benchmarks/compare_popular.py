@@ -30,7 +30,6 @@ from banglatok import DEFAULT_MODEL, UNK_ID, Tokenizer, available_models, normal
 
 SEED = 20261110
 
-# Hugging Face models popular for Bangla; mE5 and BGE-M3 share XLM-R's tokenizer.
 HF_MODELS = [
     ("BanglaBERT (csebuetnlp)", "csebuetnlp/banglabert"),
     ("Bangla-BERT (sagorsarker)", "sagorsarker/bangla-bert-base"),

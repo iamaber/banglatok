@@ -46,7 +46,6 @@ func TestSelectCacheWords(t *testing.T) {
 		t.Fatalf("selectCacheWords(limit=10) = %q, want %q", gotAll, wantAll)
 	}
 
-	// Empty, not nil: a fused model records "cache_words": [].
 	if gotZero := selectCacheWords(pieces, rawCounts, 0); gotZero == nil || len(gotZero) != 0 {
 		t.Fatalf("selectCacheWords(limit=0) = %#v, want empty", gotZero)
 	}

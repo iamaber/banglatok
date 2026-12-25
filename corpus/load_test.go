@@ -12,8 +12,6 @@ import (
 	"github.com/parquet-go/parquet-go"
 )
 
-// TestLoadSourcesFixtures exercises the network-fed ingest and its
-// column-to-bucket mapping with local archives.
 func TestLoadSourcesFixtures(t *testing.T) {
 	raw := t.TempDir()
 	for _, dir := range []string{"banglatlit", "tatoeba", "wikipedia"} {
@@ -39,7 +37,6 @@ func TestLoadSourcesFixtures(t *testing.T) {
 
 	id := sampledID(t)
 	for shard := 0; shard < 2; shard++ {
-		// Only the last paragraph has Bengali letters.
 		text := "a reference list of titles written only in Latin script\n" +
 			"১ ২ ৩ ৪ ৫ ৬ ৭ ৮ ।\n" +
 			"একটি বাংলা অনুচ্ছেদ যেখানে আটটির বেশি শব্দ রয়েছে"
@@ -66,13 +63,9 @@ func TestLoadSourcesFixtures(t *testing.T) {
 			t.Errorf("missing record %+v", want)
 		}
 	}
-	// Column 0 is the English side of both Tatoeba archives; the French text
-	// in column 1 must never be ingested.
 	if hasRecord(records, Record{Text: "Bonjour"}) {
 		t.Error("French column was ingested")
 	}
-	// Two BanglaTLit rows (two buckets each), two Bengali pairs (English and
-	// Bengali), one French archive (English only), and one article per shard.
 	if got := len(records); got != 11 {
 		t.Fatalf("got %d records, want 11", got)
 	}
@@ -146,8 +139,6 @@ func writeParquet(t *testing.T, path string, rows []wikiRow) {
 	}
 }
 
-// sampledID returns an article ID that passes LoadSources' deterministic
-// 20% sample (sha256(ID)[0] % 5 == 0).
 func sampledID(t *testing.T) string {
 	t.Helper()
 	for i := 0; ; i++ {

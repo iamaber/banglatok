@@ -145,11 +145,7 @@ def _pack_1d_buffer(ids: Sequence[int]) -> tuple[Any, int, int, list[Any] | None
 
 
 def _require_integer_ids(rows: Iterable[Any]) -> None:
-    """Raise TypeError if any ID in rows is not an integer.
-
-    _fast.c reports a non-integer before an out-of-range ID, wherever each one is,
-    so the Python path calls this before passing on a range error.
-    """
+    # Match _fast.c: report non-integer IDs before out-of-range errors.
     for row in rows:
         values = row.tolist() if hasattr(row, "tolist") else row
         if isinstance(values, (str, bytes, bytearray)) or any(as_index(v) is None for v in values):
@@ -157,7 +153,6 @@ def _require_integer_ids(rows: Iterable[Any]) -> None:
 
 
 def _tensor_ops(kind: str) -> tuple[Callable[[tuple[int, ...], str], Any], Callable[[Any], int]]:
-    """Return ``empty(shape, dtype)`` and ``address(array)`` for NumPy or PyTorch."""
     if kind == "np":
         try:
             numpy = importlib.import_module("numpy")
@@ -258,7 +253,6 @@ class Tokenizer:
         if not isinstance(path, str) or "\0" in path:
             raise ValueError("model_path must be a string path without NUL characters")
         self._native = NativeHandle(path)
-        # How pickle reloads this tokenizer in another process.
         self._reload: tuple[Callable[[str], Tokenizer], str] = (
             type(self),
             path if os.path.isabs(path) else os.path.join(os.getcwd(), path),
@@ -629,7 +623,6 @@ class Tokenizer:
             and max_length is None
             and not return_offsets_mapping
         ):
-            # One text needs no batch packing or layout: encode it and add the controls.
             self._native.check_open()
             _threads(num_threads)  # validated as for a batch; one text runs on one thread
             ids = self._native.encode_one(texts)

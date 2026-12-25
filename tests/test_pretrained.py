@@ -350,7 +350,6 @@ class CommandLineTests(unittest.TestCase):
                 stream = io.BytesIO(payload)
                 buffer = types.SimpleNamespace(read1=lambda _, s=stream, n=size: s.read(n))
                 self.assertEqual(split(types.SimpleNamespace(buffer=buffer)), want)
-        # A stdin without a byte buffer ends lines at the same places.
         self.assertEqual(split(io.StringIO(payload.decode())), want)
 
     def test_stdin_scans_a_long_line_once(self) -> None:

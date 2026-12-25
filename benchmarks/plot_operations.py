@@ -86,7 +86,6 @@ def chart(data: dict[str, object], theme: str = "light") -> str:
         '<text class="heading" x="24" y="34">Operations &amp; GPU pipeline (bn-bpe-58k)</text>',
     ]
 
-    # Top-right legend
     arm_cores = int(arm_env["cpu_count"])
     x86_cores = int(x86_env["cpu_count"])
     legend = [
@@ -98,12 +97,10 @@ def chart(data: dict[str, object], theme: str = "light") -> str:
         parts.append(f'<rect class="{cls}" x="{lx}" y="23" width="11" height="11" rx="2"/>')
         parts.append(f'<text class="note" x="{lx + 16}" y="33">{escape(label)}</text>')
 
-    # Vertical divider between left and right panels
     parts.append(
         f'<line x1="468" y1="54" x2="468" y2="342" stroke="{colors["divider"]}" stroke-width="1"/>'
     )
 
-    # Left panel: core operations paired bars
     parts.append(
         '<text class="title" x="24" y="72">Core operations (MB/s, higher is better)</text>'
     )
@@ -126,7 +123,6 @@ def chart(data: dict[str, object], theme: str = "light") -> str:
             f'<text class="val" x="{lx_bar + x86_w + 6:.1f}" y="{y + 29.5}">{x86_v:.1f}</text>'
         )
 
-    # Right panel top: NVIDIA L4 GPU feeding (batch 1,024)
     parts.append(
         '<text class="title" x="492" y="72">NVIDIA L4 GPU pipeline (MB/s, higher is better)</text>'
     )
@@ -162,7 +158,6 @@ def chart(data: dict[str, object], theme: str = "light") -> str:
             f"{mb_s:.1f} ({mtok_s:.1f}M tok/s)</text>"
         )
 
-    # Right panel bottom: early-stop max_length=64 on concatenated long docs (1T).
     # The bounded call reads a fraction of each document, so MB/s would mislead.
     long_docs = int(data["long_docs"])
     docs_per_mb = long_docs * 1e6 / int(data["long_docs_utf8_bytes"])
@@ -204,7 +199,6 @@ def chart(data: dict[str, object], theme: str = "light") -> str:
         "Stops after 62 content tokens (~3.6% of each 13 KB doc); full-doc MB/s not used.</text>"
     )
 
-    # Footer
     torch_v = str(x86_env.get("torch_version", "2.14")).split("+")[0]
     cuda_v = str(x86_env.get("cuda_version", "13.0"))
     parts.append(

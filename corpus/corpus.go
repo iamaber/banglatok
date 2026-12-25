@@ -36,8 +36,6 @@ type Stats struct {
 	Characters map[string]int `json:"split_bucket_characters"`
 }
 
-// Key produces a key for deduplication and split overlap checks. It ignores
-// punctuation, case and whitespace differences without changing training text.
 func Key(s string) string {
 	return keyNormalized(tokenizer.Normalize(s))
 }
@@ -52,9 +50,7 @@ func keyNormalized(s string) string {
 	return b.String()
 }
 
-// Prepare groups paired forms, article paragraphs, exact canonical duplicates,
-// and long-text SimHash neighbors before assigning splits. An official test or
-// validation assignment takes precedence over the hash for the entire group.
+// Held-out split assignments (test > validation) override the group hash.
 func Prepare(records []Record, out string) (Stats, error) {
 	st := Stats{Input: len(records), Counts: map[string]int{}, Characters: map[string]int{}}
 	prepared, err := prepareRecords(records, &st)
@@ -64,7 +60,6 @@ func Prepare(records []Record, out string) (Stats, error) {
 	if err := os.MkdirAll(out, 0755); err != nil {
 		return st, err
 	}
-	// Encode every file before replacing any, then replace each one atomically.
 	splits := []string{"train", "validation", "test"}
 	buffers := map[string]*bytes.Buffer{}
 	encoders := map[string]*json.Encoder{}
@@ -115,7 +110,6 @@ func Read(path string, fn func(Record) error) error {
 	return s.Err()
 }
 
-// readTraining is Read for fitting: it refuses records of any other split.
 func readTraining(path string, fn func(Record) error) error {
 	return Read(path, func(r Record) error {
 		if r.Split != "train" {
@@ -125,18 +119,13 @@ func readTraining(path string, fn func(Record) error) error {
 	})
 }
 
-// WordCounts gives each sentence equal mass within its bucket, then applies
-// explicit bucket weights. An empty mixture weights every observed bucket
-// equally. It returns the counts and the weights it applied, and never infers
-// Romanized Bangla from Latin script.
+// Weights sentences equally per bucket; empty mixture weights observed buckets equally.
 func WordCounts(path string, mixture map[string]float64) (map[string]float64, map[string]float64, error) {
 	return mixtureCounts(path, mixture, func(_ []string, text string) []string {
 		return strings.Fields(text)
 	})
 }
 
-// mixtureCounts is WordCounts over the units that split appends to its first
-// argument from a normalized sentence. Units over 64 runes are not counted.
 func mixtureCounts(path string, mixture map[string]float64, split func([]string, string) []string) (map[string]float64, map[string]float64, error) {
 	perBucket := map[string]map[string]float64{}
 	sentences := map[string]int{}
@@ -205,9 +194,6 @@ func combineBuckets(perBucket map[string]map[string]float64, sentences map[strin
 	return counts, mixture, nil
 }
 
-// PreTokenCounts is the version 3 equivalent of WordCounts. It splits each
-// normalized sentence with preTokenizer and attaches leading spaces. It uses
-// the same weights as WordCounts and returns raw chunk counts for CacheWords.
 func PreTokenCounts(path, preTokenizer string, mixture map[string]float64) (map[string]float64, map[string]int, map[string]float64, error) {
 	if !tokenizer.ValidPreTokenizer(preTokenizer) {
 		return nil, nil, nil, fmt.Errorf("unknown pre-tokenizer %q", preTokenizer)
@@ -231,17 +217,13 @@ func PreTokenCounts(path, preTokenizer string, mixture map[string]float64) (map[
 	return counts, rawCounts, mixture, nil
 }
 
-// WeightedStage1Sequences encodes training records with stage1. It splits the
-// output at byte fallback tokens and limits each window to maxWindow tokens.
-// It retains the bucket mixture weights for stage 2 SuperBPE training.
 func WeightedStage1Sequences(path string, stage1 *tokenizer.Tokenizer, mixture map[string]float64, maxWindow int) ([]tokenizer.WeightedTokens, error) {
 	if maxWindow < 2 {
 		maxWindow = 64
 	}
 	bucketCounts := map[string]int{}
 	var out []tokenizer.WeightedTokens
-	// A window's weight divides by its bucket's record count, known only after
-	// the last record: until then Weight holds the record's token count.
+	// Weight temporarily holds record token count until final bucket counts are known.
 	var buckets []string
 	var buf, seg []int
 	err := readTraining(path, func(r Record) error {

@@ -9,31 +9,25 @@ import (
 )
 
 const (
-	bosID = 2
-	eosID = 3
-	// minRowsParallelIDs is the smallest output copied by more than one worker.
+	bosID              = 2
+	eosID              = 3
 	minRowsParallelIDs = 1 << 16
 )
 
-// ErrBatchLengths reports byte lengths that do not partition the text.
 var ErrBatchLengths = errors.New("batch lengths do not match the text")
 
-// ErrLayout reports a Layout that Python never sends.
 var ErrLayout = errors.New("invalid batch layout")
 
-// ErrBatchSize reports output larger than the native interface can return.
 var ErrBatchSize = errors.New("encoded batch is too large")
 
-// Layout shapes output rows the way Python's Tokenizer.__call__ documents.
 type Layout struct {
-	MaxLength int  // keep at most this many IDs per row, controls included; 0 keeps all
-	Special   bool // wrap each row in <s> ... </s>
-	Width     int  // 0: unpadded rows; -1: pad to the longest row; n: pad to n
+	MaxLength int // 0 keeps all; includes control IDs
+	Special   bool
+	Width     int // 0: unpadded; -1: longest row; n: fixed width
 	LeftPad   bool
 }
 
-// controls is the number of control IDs in a row: <s> </s> around a text, or
-// <s> </s> </s> </s> around and between a pair.
+// Pair rows use <s> a </s> </s> b </s> (4); singles use <s> a </s> (2).
 func (l Layout) controls(pair bool) int {
 	switch {
 	case !l.Special:
@@ -52,11 +46,9 @@ func (l Layout) valid(pair bool) bool {
 	return l.Width <= 0 || (l.MaxLength > 0 && l.MaxLength <= l.Width)
 }
 
-// Batch holds encoded IDs until Write copies them out in Layout order.
 type Batch struct {
 	chunks []chunk
-	// parts[i] holds the IDs row i keeps. A pair batch keeps the second text of
-	// row i in parts[rows+i].
+	// Pair batches store the second text of row i in parts[rows+i].
 	parts   [][]int
 	rows    int
 	pair    bool
@@ -66,12 +58,9 @@ type Batch struct {
 	size    int
 }
 
-// PairBatch is a Batch of text pairs.
 type PairBatch struct{ Batch }
 
-// EncodeBatch splits text into len(lengths) texts of lengths[i] bytes and
-// encodes them with up to threads workers. text may alias caller-owned memory
-// until the Batch is written or released.
+// text may alias caller-owned memory until Write or Release.
 func (r *Registry) EncodeBatch(handle uint64, text string, lengths []uint32, threads int, layout Layout) (*Batch, error) {
 	model, err := r.model(handle)
 	if err != nil {
@@ -114,14 +103,12 @@ func encodeBatch(model *tokenizer.Tokenizer, texts []string, threads int, layout
 	return b, nil
 }
 
-// encode fills parts with each text's IDs. With MaxLength set it stops each text
-// at the returned budget, the IDs a row keeps besides its controls.
 func (b *Batch) encode(model *tokenizer.Tokenizer, texts []string, threads int) (budget int) {
 	b.parts = make([][]int, len(texts))
 	if b.layout.MaxLength > 0 {
 		budget = b.layout.MaxLength - b.layout.controls(b.pair)
 		if budget == 0 {
-			return 0 // the controls fill every row
+			return 0
 		}
 	}
 	counts := make([]int, len(texts))
@@ -136,8 +123,6 @@ func (b *Batch) encode(model *tokenizer.Tokenizer, texts []string, threads int) 
 	return budget
 }
 
-// shape computes the padded width and output size, releasing the batch if the
-// output would be too large.
 func (b *Batch) shape() error {
 	size := 0
 	for i := range b.rows {
@@ -171,15 +156,10 @@ func (b *Batch) rowLen(i int) int {
 	return n
 }
 
-// Size is the number of IDs Write needs, padding included.
 func (b *Batch) Size() int { return b.size }
 
-// Write fills out (len >= Size) with the rows and rows[i] with the unpadded
-// length of row i, then releases the batch.
 func (b *Batch) Write(out []uint32, rows []uint32) { b.write(out, rows, nil) }
 
-// Write is Batch.Write, also filling firstLengths[i], when non-nil, with the
-// IDs row i keeps from its first text.
 func (p *PairBatch) Write(out []uint32, rows []uint32, firstLengths []uint32) {
 	p.write(out, rows, firstLengths)
 }
@@ -235,14 +215,11 @@ func (b *Batch) write(out, rows, firstLengths []uint32) {
 	b.Release()
 }
 
-// Release returns scratch buffers; the Batch must not be used afterwards.
 func (b *Batch) Release() {
 	releaseChunks(b.chunks)
 	b.chunks, b.parts = nil, nil
 }
 
-// forRows calls row for each of n rows holding ids IDs in total, splitting
-// large outputs across workers.
 func forRows(n, ids, workers int, row func(int)) {
 	if ids < minRowsParallelIDs {
 		workers = 1
@@ -255,9 +232,6 @@ func forRows(n, ids, workers int, row func(int)) {
 	})
 }
 
-// WidenBatch converts len(rows) rows of width IDs, padded as Write pads them,
-// into int64 input IDs and their attention mask. The mask is 1 over the rows[i]
-// real IDs of row i and 0 over its padding.
 func WidenBatch(ids, rows []uint32, width int, leftPad bool, threads int, outIDs, mask []int64) error {
 	if width < 0 || len(ids) != len(rows)*width || len(outIDs) < len(ids) || len(mask) < len(ids) {
 		return ErrLayout
@@ -287,9 +261,7 @@ func WidenBatch(ids, rows []uint32, width int, leftPad bool, threads int, outIDs
 	return nil
 }
 
-// truncatePairLengths matches longest_first in Hugging Face tokenizers: only the
-// longer text shrinks until both reach half the budget. The longer text keeps the
-// spare ID of an odd budget, and the second text keeps it on a tie.
+// Matches Hugging Face longest_first; on odd-budget tie, the second text keeps the spare ID.
 func truncatePairLengths(la, lb, budget int) (int, int) {
 	if la+lb <= budget {
 		return la, lb

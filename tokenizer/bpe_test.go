@@ -77,7 +77,6 @@ func TestBPETrainDeterministic(t *testing.T) {
 }
 
 func TestBPEEncodesTrainingWordsAsTrained(t *testing.T) {
-	// "ab" is the most frequent pair, so it merges first; "abab" then outweighs "abc".
 	m, err := TrainBPE(map[string]float64{"abab": 5, "abc": 1}, PieceOffset+3+2, 12, nil)
 	if err != nil {
 		t.Fatal(err)

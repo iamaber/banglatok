@@ -154,8 +154,6 @@ func TestWeightedStage1SequencesWeights(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// english has three records, including one too short to give a window; the
-	// emoji's four byte fallbacks split its record and count toward its length.
 	english, bangla := .5*1e6/3, .25*1e6/1
 	want := []tokenizer.WeightedTokens{
 		{IDs: []int{0, 1, 0, 1}, Weight: english / 4},

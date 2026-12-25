@@ -5,10 +5,6 @@ import (
 	"path/filepath"
 )
 
-// AuditOfficial independently checks both forms of official BanglaTLit holdouts
-// against the saved training corpus, including copies imported through PT rows.
-// It returns the number of distinct holdout keys and the number of training
-// records that matched one; a nonzero overlap is also an error.
 func AuditOfficial(prepared, raw string) (int, int, error) {
 	heldout := map[string]bool{}
 	acceptHeader := func([]string) error { return nil }

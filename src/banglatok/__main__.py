@@ -49,7 +49,6 @@ class _VersionAction(argparse.Action):
 
 
 def _stdin_lines_by_read() -> Iterator[list[str]]:
-    """Yield stdin's lines as they arrive, ending them at \\n, \\r\\n or \\r."""
     read1 = getattr(getattr(sys.stdin, "buffer", None), "read1", None)
     if read1 is None:
         for line in sys.stdin:

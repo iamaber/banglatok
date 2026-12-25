@@ -19,7 +19,6 @@ func byteLengths(texts []string) (string, []uint32) {
 	return strings.Join(texts, ""), lengths
 }
 
-// shape mirrors the Python list implementation of Tokenizer.__call__.
 func shape(batch [][]int, layout Layout) (rows [][]int, width int) {
 	reserve := 0
 	if layout.Special {
@@ -122,9 +121,9 @@ func TestEncodeBatchErrors(t *testing.T) {
 		text    string
 		lengths []uint32
 	}{
-		{"ab", []uint32{1}},       // text left over
-		{"ab", []uint32{3}},       // too many bytes
-		{"ab", []uint32{1, 0, 2}}, // later text past the end
+		{"ab", []uint32{1}},
+		{"ab", []uint32{3}},
+		{"ab", []uint32{1, 0, 2}},
 		{"", []uint32{1}},
 		{"আ", []uint32{2}},
 		{"a", nil},
@@ -147,7 +146,6 @@ func TestEncodeBatchErrors(t *testing.T) {
 	if _, err := r.EncodeBatch(2, "", nil, 1, Layout{}); err == nil || err.Error() != "unknown or closed tokenizer handle" {
 		t.Fatalf("closed handle: %v", err)
 	}
-	// An empty batch has nothing to write.
 	batch, err := r.EncodeBatch(1, "", nil, 1, Layout{})
 	if err != nil || batch.Size() != 0 {
 		t.Fatal(batch, err)
@@ -221,7 +219,6 @@ func TestWidenBatch(t *testing.T) {
 	}
 }
 
-// A batch large enough for several writers must match one writer's output.
 func TestLargeBatchesMatchAcrossWorkers(t *testing.T) {
 	_, model := loadTestModel(t, "bpe")
 	r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}

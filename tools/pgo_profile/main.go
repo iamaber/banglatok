@@ -1,10 +1,4 @@
-// Command pgo_profile writes the CPU profile used for profile-guided
-// optimization of the shared library. It loads each model through the native
-// registry. It encodes single texts and profiles batch encoding, counting, and
-// decoding on a JSONL corpus. For example:
-//
-//	go run -trimpath ./tools/pgo_profile -corpus data/processed/train.jsonl \
-//	  -out cmd/bntok-shared/default.pgo src/banglatok/pretrained/*.json
+// Command pgo_profile generates the CPU profile used for PGO builds of bntok-shared.
 package main
 
 import (

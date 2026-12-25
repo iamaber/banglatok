@@ -55,8 +55,6 @@ func FuzzNormalizeEquivalent(f *testing.F) {
 	})
 }
 
-// The fast path must agree with full NFC for every listed pair and for every
-// Bengali triple, where vowel-sign composition and mark reordering live.
 func TestAlreadyNormalizedMatchesNFC(t *testing.T) {
 	var listed, bengali []rune
 	for _, span := range fastRanges {
