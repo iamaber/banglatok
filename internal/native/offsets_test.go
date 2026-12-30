@@ -69,7 +69,7 @@ func makeV3TestModel(t *testing.T) *tokenizer.Tokenizer {
 
 func TestComputeOffsetsV1V2V3(t *testing.T) {
 	v2 := makeV2FusedModel(t)
-	r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: v2}}
+	r := &Registry{models: map[uint64]*sharedModel{1: {model: v2}}}
 	base := uint32(tokenizer.PieceOffset + 2)
 	ids := []uint32{
 		bosID,
@@ -102,7 +102,7 @@ func TestComputeOffsetsV1V2V3(t *testing.T) {
 	}
 
 	v3 := makeV3TestModel(t)
-	r3 := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: v3}}
+	r3 := &Registry{models: map[uint64]*sharedModel{1: {model: v3}}}
 	for _, text := range []string{"ami ban!", "🚀 ami ban!", "ami", ""} {
 		norm := tokenizer.Normalize(text)
 		enc := v3.Encode(text)
@@ -147,7 +147,7 @@ func TestComputeOffsetsV1V2V3(t *testing.T) {
 
 func TestComputeOffsetsParallelAndErrors(t *testing.T) {
 	model := bundledModel(t)
-	r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+	r := &Registry{models: map[uint64]*sharedModel{1: {model: model}}}
 	texts := mixedBatch()[:400]
 	for _, layout := range []Layout{
 		{Special: true},
@@ -187,7 +187,7 @@ func TestComputeOffsetsParallelAndErrors(t *testing.T) {
 
 func TestEncodePairBatchAndOffsets(t *testing.T) {
 	model := bundledModel(t)
-	r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+	r := &Registry{models: map[uint64]*sharedModel{1: {model: model}}}
 	textsA := []string{"আমি ভালো আছি, তুমি কেমন আছো?", "hi", "", "বাংলা " + "বলি "}
 	textsB := []string{"ami valo asi onek", "bye", "ok", ""}
 

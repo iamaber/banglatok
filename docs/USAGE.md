@@ -250,7 +250,9 @@ if __name__ == "__main__":
         ids = pool.map(encode, ["আমি বাংলা বলি", "ami bangla boli"])
 ```
 
-`spawn` is the default on macOS and Windows, and `forkserver` on Linux from Python 3.14. On Linux with Python 3.13 or older the default is `fork`, so pass a context explicitly. Tokenizers can be pickled for `spawn` and `forkserver` workers (reloading from the model name or path in the child); creating one per worker via an initializer avoids reloading on every call.
+`spawn` is the default on macOS and Windows, and `forkserver` on Linux from Python 3.14. On Linux with Python 3.13 or older the default is `fork`, so pass a context explicitly. Tokenizers can be pickled for `spawn` and `forkserver` workers, which load the model by name or path. A worker loads it for the first task and then keeps the last two models it unpickled in memory (about 10 MB each for the bundled ones), even after `close()`. An initializer is still the fastest option, because it avoids pickling the tokenizer for every task.
+
+**Several tokenizers.** Tokenizers opened from the same unchanged model file share one copy of the model in memory, and each one closes on its own. A replaced or edited file is loaded again. A file modified less than two seconds ago is always loaded separately.
 
 ## Your own models
 
@@ -314,7 +316,7 @@ tokenized = dataset.map(tokenize, batched=True, remove_columns=["text"])
 tokenized[0]["input_ids"]     # [2, 4587, 13835, 6546, 15019, 1102, 3]
 ```
 
-For parallel mapping, `Tokenizer` can be pickled for `spawn` or `forkserver` workers, though creating one per worker via an initializer avoids reloading the model on every call (see [Threads and processes](#threads-and-processes)).
+For parallel mapping, `Tokenizer` can be pickled for `spawn` or `forkserver` workers, though creating one per worker via an initializer avoids pickling it for every call (see [Threads and processes](#threads-and-processes)).
 
 The corpus used to train the tokenizer is also available on Hugging Face:
 
@@ -412,7 +414,7 @@ Everything is importable from `banglatok`.
 | `id_to_token(id)`, `token_to_id(token)`, `get_vocab()` | Vocabulary lookups |
 | `vocab_size`, `algorithm`, `closed` | Properties |
 | `save_huggingface(directory)` | Write a Hugging Face tokenizer with identical IDs (BPE models) |
-| `close()`, `with ... as tok:` | Release the native model |
+| `close()`, `with ... as tok:` | Release the native model, once no other open tokenizer uses it |
 | `normalize(text)` | NFC plus whitespace collapse and trim |
 | `available_models()`, `DEFAULT_MODEL` | Bundled model names |
 | `PAD_ID`, `UNK_ID`, `BOS_ID`, `EOS_ID`, `SPECIAL_TOKENS` | Control-token IDs `0` to `3` and their strings |

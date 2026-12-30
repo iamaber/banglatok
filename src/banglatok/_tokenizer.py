@@ -241,6 +241,13 @@ def available_models() -> list[str]:
     return sorted(names)
 
 
+def _unpickle(load: "Callable[[str], Tokenizer]", argument: str) -> "Tokenizer":
+    # A pool worker drops the tokenizer after each task; the next task needs the model again.
+    tokenizer = load(argument)
+    tokenizer._native.keep()
+    return tokenizer
+
+
 class Tokenizer:
     """Load a tokenizer model for single or batch encoding.
 
@@ -789,21 +796,33 @@ class Tokenizer:
                     self._ids = ids
         return ids
 
-    def __reduce__(self) -> tuple[Callable[[str], "Tokenizer"], tuple[str]]:
+    def __reduce__(
+        self,
+    ) -> tuple[Callable[..., "Tokenizer"], tuple[Callable[[str], "Tokenizer"], str]]:
         """Pickle as the model to load, for ``spawn`` and ``forkserver`` workers."""
         if self.closed:
             raise RuntimeError("tokenizer is closed")
-        load, argument = self._reload
-        return load, (argument,)
+        return _unpickle, self._reload
 
     def __copy__(self) -> "Tokenizer":
-        """Share the loaded model, so closing either copy closes both."""
+        """Share the native handle, so closing either copy closes both."""
         clone = object.__new__(type(self))
         clone.__dict__.update(self.__dict__)
         return clone
 
+    def __deepcopy__(self, memo: dict[int, Any]) -> "Tokenizer":
+        """Load again, so each copy closes on its own."""
+        if self.closed:
+            raise RuntimeError("tokenizer is closed")
+        load, argument = self._reload
+        return load(argument)
+
     def close(self) -> None:
-        """Release the native model. Later calls to close do nothing."""
+        """Release the native model once no other open tokenizer uses it.
+
+        Later calls to close do nothing. A process that unpickles tokenizers keeps
+        up to two of their models loaded for the next one.
+        """
         self._native.close()
 
     def __enter__(self) -> "Tokenizer":

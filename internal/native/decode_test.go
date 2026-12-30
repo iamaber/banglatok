@@ -45,7 +45,7 @@ func decodeTexts(t *testing.T, r *Registry, handle uint64, rows [][]int, skipSpe
 
 func TestDecodeBatchRoundTripAndParallel(t *testing.T) {
 	for name, model := range testModels(t) {
-		r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+		r := &Registry{models: map[uint64]*sharedModel{1: {model: model}}}
 		texts := mixedBatch()
 		rows := make([][]int, len(texts))
 		withSpecial := make([][]int, len(texts))
@@ -71,7 +71,7 @@ func TestDecodeBatchRoundTripAndParallel(t *testing.T) {
 
 func TestDecodeBatchErrors(t *testing.T) {
 	_, model := loadTestModel(t, "bpe")
-	r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+	r := &Registry{models: map[uint64]*sharedModel{1: {model: model}}}
 	if _, err := decodeTexts(t, r, 1, [][]int{{0}}, false, 1); !errors.Is(err, tokenizer.ErrInvalidTokenID) {
 		t.Fatalf("reserved ID: %v", err)
 	}
@@ -99,7 +99,7 @@ func TestDecodeBatchErrors(t *testing.T) {
 
 func TestDecodeBatchConcurrent(t *testing.T) {
 	model := bundledModel(t)
-	r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+	r := &Registry{models: map[uint64]*sharedModel{1: {model: model}}}
 	texts := mixedBatch()
 	rows := make([][]int, len(texts))
 	want := make([]string, len(texts))
@@ -123,7 +123,7 @@ func TestDecodeBatchConcurrent(t *testing.T) {
 
 func TestCountBatchMatchesEncode(t *testing.T) {
 	model := bundledModel(t)
-	r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+	r := &Registry{models: map[uint64]*sharedModel{1: {model: model}}}
 	texts := mixedBatch()
 	for _, threads := range []int{1, 4} {
 		text, lengths := byteLengths(texts)
@@ -155,7 +155,7 @@ func TestDecodeBatchEnforcesByteBudgetBeforeAlloc(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+	r := &Registry{models: map[uint64]*sharedModel{1: {model: model}}}
 	const count = 600_000
 	ids := make([]uint32, count)
 	for i := range ids {
@@ -182,7 +182,7 @@ func TestDecodeBatchDoesNotHoardSpeculativeBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+	r := &Registry{models: map[uint64]*sharedModel{1: {model: model}}}
 	const nrows = 8
 	const rowLen = 1000
 	rows := make([][]int, nrows)

@@ -903,13 +903,73 @@ print("OK")
         with self.assertRaisesRegex(RuntimeError, "tokenizer is closed"):
             pickle.dumps(tok)
 
+    def test_only_unpickling_keeps_the_model(self) -> None:
+        keep = _native.NativeHandle.keep
+        with (
+            Tokenizer.from_pretrained("bn-bpe-28k") as tok,
+            unittest.mock.patch.object(
+                _native.NativeHandle, "keep", autospec=True, side_effect=keep
+            ) as kept,
+        ):
+            copy.copy(tok)
+            copy.deepcopy(tok).close()
+            Tokenizer.from_pretrained("bn-bpe-28k").close()
+            kept.assert_not_called()
+            pickle.loads(pickle.dumps(tok)).close()
+            kept.assert_called_once()
+        with self.assertRaisesRegex(RuntimeError, "tokenizer is closed"):
+            copy.deepcopy(tok)
+
+    def test_shared_model_handles_close_independently(self) -> None:
+        text = "আমি বাংলায় গান গাই " * 200
+        with Tokenizer.from_pretrained("bn-bpe-28k") as tok, ThreadPoolExecutor(8) as pool:
+            want = tok.encode(text)
+
+            def open_encode_close(_: int) -> list[int]:
+                with Tokenizer.from_pretrained("bn-bpe-28k") as other:
+                    return other.encode(text)
+
+            closing = pool.map(open_encode_close, range(64))
+            for _ in range(200):
+                self.assertEqual(tok.encode(text), want)
+            for ids in closing:
+                self.assertEqual(ids, want)
+            other = Tokenizer.from_pretrained("bn-bpe-28k")
+            other.close()
+            self.assertEqual(repr(other), "Tokenizer(closed)")
+            with self.assertRaisesRegex(RuntimeError, "tokenizer is closed"):
+                other.encode(text)
+            self.assertFalse(tok.closed)
+
+    def test_unpickle_after_the_file_changes(self) -> None:
+        path = Path(self.directory.name, "changing.json")
+        source = self.path.read_bytes()
+        path.write_bytes(source)
+        os.utime(path, (1_000_000_000, 1_000_000_000))
+        with Tokenizer(path) as tok:
+            payload = pickle.dumps(tok)
+            pickle.loads(payload).close()
+            path.write_bytes(source.replace(b"hello", b"jello"))
+            os.utime(path, (1_000_000_001, 1_000_000_001))
+            with pickle.loads(payload) as changed:
+                self.assertIsNone(changed.token_to_id("hello"))
+                self.assertIsNotNone(changed.token_to_id("jello"))
+            self.assertIsNotNone(tok.token_to_id("hello"))
+            path.unlink()
+            with self.assertRaisesRegex(ValueError, "changing.json"):
+                pickle.loads(payload)
+
     def test_spawned_worker_receives_tokenizer(self) -> None:
         context = multiprocessing.get_context("spawn")
-        with Tokenizer(self.path) as tok, ProcessPoolExecutor(1, mp_context=context) as pool:
-            self.assertEqual(
-                pool.submit(Tokenizer.encode, tok, "আমি hello").result(timeout=120),
-                tok.encode("আমি hello"),
-            )
+        texts = ["আমি hello", "", "hello 🙂"] * 4
+        with (
+            Tokenizer(self.path) as tok,
+            Tokenizer.from_pretrained("bn-bpe-28k") as other,
+            ProcessPoolExecutor(1, mp_context=context) as pool,
+        ):
+            tasks = [(t, text, pool.submit(t.encode, text)) for text in texts for t in (tok, other)]
+            for t, text, task in tasks:
+                self.assertEqual(task.result(timeout=120), t.encode(text))
 
     def test_count_and_decode_batch(self) -> None:
         with Tokenizer.from_pretrained("bn-bpe-28k") as tok:

@@ -47,7 +47,7 @@ func testModels(t *testing.T) map[string]*tokenizer.Tokenizer {
 func TestParallelMatchesSerial(t *testing.T) {
 	for name, model := range testModels(t) {
 		t.Run(name, func(t *testing.T) {
-			r := Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+			r := Registry{models: map[uint64]*sharedModel{1: {model: model}}}
 			texts := mixedBatch()
 			want, err := encodeTexts(&r, 1, texts, 1)
 			if err != nil {
@@ -75,7 +75,7 @@ func TestParallelMatchesSerial(t *testing.T) {
 
 func TestParallelConcurrentCalls(t *testing.T) {
 	_, model := loadTestModel(t, "bpe")
-	r := Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+	r := Registry{models: map[uint64]*sharedModel{1: {model: model}}}
 	texts := mixedBatch()
 	want, err := encodeTexts(&r, 1, texts, 1)
 	if err != nil {

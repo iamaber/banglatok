@@ -4,8 +4,6 @@ import (
 	"errors"
 	"slices"
 	"testing"
-
-	"github.com/iamaber/banglatok/tokenizer"
 )
 
 func encodeTexts(r *Registry, handle uint64, texts []string, threads int) ([][]int, error) {
@@ -29,7 +27,7 @@ func encodeTexts(r *Registry, handle uint64, texts []string, threads int) ([][]i
 
 func TestEncodeIntoUndersizedBuffer(t *testing.T) {
 	_, model := loadTestModel(t, "unigram")
-	r := Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+	r := Registry{models: map[uint64]*sharedModel{1: {model: model}}}
 	text := "আমি 🙂 আমি"
 	small := make([]uint32, 2)
 	if n, err := r.EncodeInto(1, text, small); err != nil || n != len(model.Encode(text)) || n <= len(small) {
@@ -39,7 +37,7 @@ func TestEncodeIntoUndersizedBuffer(t *testing.T) {
 
 func TestEncodeOne(t *testing.T) {
 	_, model := loadTestModel(t, "bpe")
-	r := Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+	r := Registry{models: map[uint64]*sharedModel{1: {model: model}}}
 	for _, text := range []string{"", "আমি 🙂 আমি", "আমি বাংলা বলি " + string(make([]byte, 2048))} {
 		want := model.Encode(text)
 		enc, err := r.EncodeOne(1, text)
@@ -74,7 +72,7 @@ func FuzzEncodeBatch(f *testing.F) {
 	f.Add("a\xffb\x00", []byte{4})
 	f.Add("", []byte{})
 	_, model := loadTestModel(f, "unigram")
-	r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+	r := &Registry{models: map[uint64]*sharedModel{1: {model: model}}}
 	f.Fuzz(func(t *testing.T, text string, counts []byte) {
 		lengths := make([]uint32, len(counts))
 		for i, n := range counts {

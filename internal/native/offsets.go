@@ -226,10 +226,11 @@ func (r *Registry) ComputeOffsets(
 	threads int,
 	out []int32,
 ) error {
-	tbl, err := r.offsetTable(handle)
+	shared, err := r.shared(handle)
 	if err != nil {
 		return err
 	}
+	tbl := shared.offsetTable()
 	if width < 0 || len(out) < 2*len(ids) {
 		return ErrLayout
 	}

@@ -7,8 +7,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/iamaber/banglatok/tokenizer"
 )
 
 func byteLengths(texts []string) (string, []uint32) {
@@ -68,7 +66,7 @@ func TestEncodeBatchLayouts(t *testing.T) {
 		{Special: true, Width: -1, LeftPad: true},
 	}
 	for name, model := range testModels(t) {
-		r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+		r := &Registry{models: map[uint64]*sharedModel{1: {model: model}}}
 		for _, texts := range [][]string{nil, {""}, {"", "", ""}, {"ab"}, mixedBatch()[:200], mixedBatch()[:1000]} {
 			var encoded [][]int
 			for _, text := range texts {
@@ -116,7 +114,7 @@ func TestEncodeBatchLayouts(t *testing.T) {
 
 func TestEncodeBatchErrors(t *testing.T) {
 	_, model := loadTestModel(t, "bpe")
-	r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+	r := &Registry{models: map[uint64]*sharedModel{1: {model: model}}}
 	for _, c := range []struct {
 		text    string
 		lengths []uint32
@@ -164,7 +162,7 @@ func TestSplitBytes(t *testing.T) {
 
 func TestEncodeBatchConcurrent(t *testing.T) {
 	model := bundledModel(t)
-	r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+	r := &Registry{models: map[uint64]*sharedModel{1: {model: model}}}
 	texts := mixedBatch()
 	layout := Layout{MaxLength: 64, Special: true, Width: -1}
 	want, _ := encodeLayout(t, r, texts, 1, layout)
@@ -221,7 +219,7 @@ func TestWidenBatch(t *testing.T) {
 
 func TestLargeBatchesMatchAcrossWorkers(t *testing.T) {
 	_, model := loadTestModel(t, "bpe")
-	r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+	r := &Registry{models: map[uint64]*sharedModel{1: {model: model}}}
 	text, lengths := byteLengths(mixedBatch()[:2000])
 	for _, layout := range []Layout{{Special: true}, {Special: true, Width: -1, LeftPad: true}} {
 		var want [3][]uint32
