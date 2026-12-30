@@ -2,7 +2,7 @@
 
 ## Original corpus
 
-The corpus tools store raw files in `data/raw/` and processed splits in `data/processed/`. Git ignores both directories because they contain large third-party datasets. `sources.lock.json` records each download URL, exact byte count and SHA-256 checksum. `bntok fetch` downloads files that match the manifest and rejects changed content. `bntok prepare` verifies the manifest before reading data.
+The corpus tools store raw files in `data/raw/` and processed splits in `data/processed/`. Git ignores both directories because they contain large third-party datasets. `sources.lock.json` records each download URL, exact byte count and SHA-256 checksum. `bntok fetch` downloads files that match the manifest and rejects changed content. It keeps an unfinished download as `<file>.part`, reconnects while data still arrives, and continues from that file on the next run. `bntok prepare` verifies the manifest before reading data.
 
 | Source | Included material | Attribution and license evidence |
 |---|---|---|

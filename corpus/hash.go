@@ -18,8 +18,12 @@ func fileDigest(path string) (string, int64, error) {
 		return "", 0, err
 	}
 	defer f.Close()
+	return digest(f)
+}
+
+func digest(r io.Reader) (string, int64, error) {
 	h := sha256.New()
-	n, err := io.Copy(h, f)
+	n, err := io.Copy(h, r)
 	if err != nil {
 		return "", 0, err
 	}
