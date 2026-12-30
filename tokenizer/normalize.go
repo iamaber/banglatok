@@ -18,53 +18,111 @@ const Normalization = "nfc-whitespace-v1"
 // Normalize applies NFC, trims and collapses Unicode whitespace and replaces invalid UTF-8 with
 // U+FFFD. It preserves case, joiners, punctuation, accents and spelling variants.
 func Normalize(s string) string {
-	if alreadyNormalized(s) {
-		return s
-	}
-	// These two steps are often all that is needed; NFC neither adds nor removes whitespace.
-	s = collapseSpaces(expandNukta(s))
-	if alreadyNormalized(s) {
-		return s
-	}
-	return nfc(strings.ToValidUTF8(s, "\uFFFD"))
+	out, _ := normalize(s)
+	return out
 }
 
-// expandNukta replaces U+09DC, U+09DD and U+09DF by letter + nukta, as NFC always does.
-func expandNukta(s string) string {
-	var b strings.Builder
-	from, i := 0, 0 // s[from:] is not yet copied; i is one past the last 0xa7
-	for {
-		n := strings.IndexByte(s[i:], 0xa7)
-		i += n + 1
-		if n < 0 || i == len(s) {
-			break
+// normalize also reports whether it fell back to full NFC.
+func normalize(s string) (string, bool) {
+	previous, previousFlags := rune(-1), uint8(nfcBoundaryAfter)
+	for i := 0; i < len(s); {
+		r, width := rune(s[i]), 1
+		if r >= utf8.RuneSelf {
+			if three, ok := decodeThreeBytes(s[i:]); ok {
+				r, width = three, 3
+			} else {
+				r, width = utf8.DecodeRuneInString(s[i:])
+			}
+		} else if r == ' ' && (previous == ' ' || previous < 0) {
+			return normalizeFrom(s, i, previous)
 		}
-		if i < 2 || s[i-2] != 0xe0 {
-			continue
+		flags := nfcFlags(r)
+		if flags == 0 {
+			if r == 0x09dc || r == 0x09dd || r == 0x09df || unicode.IsSpace(r) {
+				return normalizeFrom(s, i, previous)
+			}
+			return collapseSpaces(nfc(strings.ToValidUTF8(s, "\uFFFD"))), true
 		}
-		var letter byte // last byte of U+09A1, U+09A2 or U+09AF
-		switch s[i] {
-		case 0x9c:
-			letter = 0xa1
-		case 0x9d:
-			letter = 0xa2
-		case 0x9f:
-			letter = 0xaf
-		default:
-			continue
+		if previousFlags&nfcBoundaryAfter == 0 && flags&nfcBoundaryBefore == 0 &&
+			(flags&nfcStarterMaybe == 0 || composes(previous, r)) {
+			return collapseSpaces(nfc(strings.ToValidUTF8(s, "\uFFFD"))), true
 		}
-		if from == 0 {
-			b.Grow(len(s) + len(s)/8 + 16)
-		}
-		b.WriteString(s[from : i-2])
-		b.Write([]byte{0xe0, 0xa6, letter, 0xe0, 0xa6, 0xbc})
-		from = i + 1
+		i += width
+		previous, previousFlags = r, flags
 	}
-	if from == 0 {
-		return s
+	if previous == ' ' {
+		return s[:len(s)-1], false
+	}
+	return s, false
+}
+
+// normalizeFrom handles strings that are already normalized before i except for trailing spaces,
+// expanding U+09DC, U+09DD and U+09DF and collapsing whitespace in one pass.
+func normalizeFrom(s string, i int, previous rune) (string, bool) {
+	var b strings.Builder
+	b.Grow(len(s) + 16)
+	b.WriteString(s[:i])
+	from, previousFlags := i, uint8(nfcBoundaryAfter)
+	for i < len(s) {
+		start := i
+		r, width := rune(s[i]), 1
+		if r >= utf8.RuneSelf {
+			if three, ok := decodeThreeBytes(s[i:]); ok {
+				r, width = three, 3
+			} else {
+				r, width = utf8.DecodeRuneInString(s[i:])
+			}
+		}
+		i += width
+		flags := nfcFlags(r)
+		if flags == 0 {
+			switch {
+			case r == 0x09dc || r == 0x09dd || r == 0x09df:
+				b.WriteString(s[from:start])
+				// U+09A1, U+09A2 and U+09AF all have nfcBoundaryBefore.
+				switch r {
+				case 0x09dc:
+					b.WriteString("\u09a1\u09bc")
+				case 0x09dd:
+					b.WriteString("\u09a2\u09bc")
+				default:
+					b.WriteString("\u09af\u09bc")
+				}
+				from = i
+				previous, previousFlags = 0x09bc, nfcLow[0x09bc]
+			case unicode.IsSpace(r):
+				b.WriteString(s[from:start])
+				if previous >= 0 && previous != ' ' {
+					b.WriteByte(' ')
+					previous, previousFlags = ' ', nfcLow[' ']
+				}
+				from = i
+			default:
+				return collapseSpaces(nfc(strings.ToValidUTF8(s, "\uFFFD"))), true
+			}
+			continue
+		}
+		if r == ' ' {
+			if previous < 0 || previous == ' ' {
+				b.WriteString(s[from:start])
+				from = i
+				continue
+			}
+			previous, previousFlags = ' ', flags
+			continue
+		}
+		if previousFlags&nfcBoundaryAfter == 0 && flags&nfcBoundaryBefore == 0 &&
+			(flags&nfcStarterMaybe == 0 || composes(previous, r)) {
+			return collapseSpaces(nfc(strings.ToValidUTF8(s, "\uFFFD"))), true
+		}
+		previous, previousFlags = r, flags
 	}
 	b.WriteString(s[from:])
-	return b.String()
+	out := b.String()
+	if previous == ' ' {
+		return out[:len(out)-1], false
+	}
+	return out, false
 }
 
 func collapseSpaces(s string) string {
@@ -372,6 +430,14 @@ func scanNormalized(s string, spaces bool) bool {
 func isNormalizedNoSpaceChunk(tok string, requireBoundaryBefore bool) bool {
 	if alreadyNormalizedNoSpace(tok) {
 		return !requireBoundaryBefore || hasNFCBoundaryBefore(tok)
+	}
+	// Precomposed Bengali nukta letters always expand in NFC; skip x/text for them.
+	if len(tok) >= 3 && tok[0] == 0xe0 && (tok[1] == 0xa6 || tok[1] == 0xa7) {
+		for i := 0; i+2 < len(tok); i++ {
+			if tok[i] == 0xe0 && tok[i+1] == 0xa7 && (tok[i+2] == 0x9c || tok[i+2] == 0x9d || tok[i+2] == 0x9f) {
+				return false
+			}
+		}
 	}
 	if !utf8.ValidString(tok) {
 		return false

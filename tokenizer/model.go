@@ -487,7 +487,7 @@ func (t *Tokenizer) AppendEncodeLimit(dst []int, text string, limit int) []int {
 				cut = window + n
 			}
 		}
-		norm := Normalize(text[:cut])
+		norm, usedNFC := normalize(text[:cut])
 		var done bool
 		if v3 {
 			ids, pending, done = t.appendV3From(ids, first, pending, norm, limit)
@@ -502,6 +502,9 @@ func (t *Tokenizer) AppendEncodeLimit(dst []int, text string, limit int) []int {
 		if text == "" {
 			return t.finishV3(ids, first, pending, limit)
 		}
+		if usedNFC {
+			window = max(window, minNFCWindow)
+		}
 		window = min(2*window+minFastBytes, maxSlowWindow)
 	}
 }
@@ -511,6 +514,7 @@ const (
 	// The slow path takes one run, then windows that double until the fast path advances at least
 	// minFastBytes, so text that keeps failing is normalized in bulk.
 	minFastBytes  = 16
+	minNFCWindow  = 512
 	maxSlowWindow = 1 << 16
 )
 
