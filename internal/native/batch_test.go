@@ -266,3 +266,124 @@ func TestLargeBatchesMatchAcrossWorkers(t *testing.T) {
 		}
 	}
 }
+
+func TestEncodePairBatchTieBreak(t *testing.T) {
+	checkPair := func(t *testing.T, r *Registry, model *tokenizer.Tokenizer, a, b []string, layout Layout) {
+		t.Helper()
+		textA, lenA := byteLengths(a)
+		textB, lenB := byteLengths(b)
+		rows, first := slices.Clone(lenA), slices.Clone(lenB)
+		batch, err := r.EncodePairBatch(1, textA, rows, textB, first, 2, layout)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := make([]uint32, batch.Size())
+		batch.Write(got, rows, first)
+
+		reserve := layout.controls(true)
+		budget := layout.MaxLength - reserve
+		width := layout.Width
+		if width == -1 {
+			for i := range a {
+				la, lb := truncatePairLengths(len(model.Encode(a[i])), len(model.Encode(b[i])), budget)
+				width = max(width, la+lb+reserve)
+			}
+		}
+		pos := 0
+		for i := range a {
+			idsA, idsB := model.Encode(a[i]), model.Encode(b[i])
+			la, lb := truncatePairLengths(len(idsA), len(idsB), budget)
+			if int(first[i]) != la {
+				t.Fatalf("row %d (max=%d special=%v): first=%d, want %d (full %d vs %d)", i, layout.MaxLength, layout.Special, first[i], la, len(idsA), len(idsB))
+			}
+			var wantRow []uint32
+			if layout.Special {
+				wantRow = append(wantRow, bosID)
+			}
+			for _, id := range idsA[:la] {
+				wantRow = append(wantRow, uint32(id))
+			}
+			if layout.Special {
+				wantRow = append(wantRow, eosID, eosID)
+			}
+			for _, id := range idsB[:lb] {
+				wantRow = append(wantRow, uint32(id))
+			}
+			if layout.Special {
+				wantRow = append(wantRow, eosID)
+			}
+			if int(rows[i]) != len(wantRow) {
+				t.Fatalf("row %d: len=%d, want %d", i, rows[i], len(wantRow))
+			}
+			n := len(wantRow)
+			if layout.Width != 0 {
+				n = width
+			}
+			gotRow := got[pos : pos+n]
+			pos += n
+			pad := 0
+			if layout.Width != 0 && layout.LeftPad {
+				pad = n - len(wantRow)
+			}
+			for j, id := range gotRow {
+				var want uint32
+				if j >= pad && j-pad < len(wantRow) {
+					want = wantRow[j-pad]
+				}
+				if id != want {
+					t.Fatalf("row %d id %d: got %d, want %d", i, j, id, want)
+				}
+			}
+		}
+	}
+
+	base := strings.Repeat("আমি বাংলায় গান গাই এবং প্রতিদিন ", 20)
+	longSameRatio := strings.Repeat(base, 3)
+	manyIDsShortBytes := strings.Repeat("a! ", 80)
+	fewerIDsMoreBytes := strings.Repeat("বাংলায় ", 50)
+	unnormA := strings.ReplaceAll(base, "য", "\u09df")
+	unnormB := strings.ReplaceAll(base, "য", "য\u09bc") + "।"
+	noSpace := strings.ReplaceAll(base, " ", "")
+
+	pairs := [][2]string{
+		{base, base},
+		{base, base + "।"},
+		{base + "।", base},
+		{base, longSameRatio},
+		{longSameRatio, base},
+		{manyIDsShortBytes, fewerIDsMoreBytes},
+		{fewerIDsMoreBytes, manyIDsShortBytes},
+		{unnormA, unnormB},
+		{unnormB, unnormA},
+		{noSpace, noSpace + "ক"},
+		{noSpace + "ক", noSpace},
+		{"", base},
+		{base, ""},
+	}
+	a := make([]string, len(pairs))
+	b := make([]string, len(pairs))
+	for i, p := range pairs {
+		a[i], b[i] = p[0], p[1]
+	}
+
+	models := testModels(t)
+	models["v2"] = makeV2FusedModel(t)
+	models["v3"] = makeV3TestModel(t)
+	layouts := []Layout{
+		{MaxLength: 11, Special: true},
+		{MaxLength: 12, Special: true},
+		{MaxLength: 7, Special: false},
+		{MaxLength: 8, Special: false},
+		{MaxLength: 11, Special: true, Width: -1},
+		{MaxLength: 11, Special: true, Width: 15, LeftPad: true},
+		{MaxLength: 33, Special: true, Width: -1, LeftPad: true},
+	}
+	for name, model := range models {
+		r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+		for _, layout := range layouts {
+			t.Run(fmt.Sprintf("%s/max=%d/sp=%v/w=%d/lp=%v", name, layout.MaxLength, layout.Special, layout.Width, layout.LeftPad), func(t *testing.T) {
+				checkPair(t, r, model, a, b, layout)
+			})
+		}
+	}
+}
