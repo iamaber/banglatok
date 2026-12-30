@@ -344,6 +344,243 @@ func (t *Tokenizer) applyStage2BPE(ids []int, start int) []int {
 	return t.finishStage2(ids, pending)
 }
 
+type stage2Edge struct {
+	other uint32
+	res   uint32
+}
+
+type stage2Barrier struct {
+	tokenToNode []int32
+	leftOff     []uint32
+	leftEdges   []stage2Edge
+	rightOff    []uint32
+	rightEdges  []stage2Edge
+	nodes       int
+}
+
+type s2Scratch struct {
+	rStamp []uint32
+	lStamp []uint32
+	rQueue []int32
+	lQueue []int32
+	gen    uint32
+}
+
+func (t *Tokenizer) buildStage2Barrier() {
+	n := len(t.stage2Flags)
+	tokenToNode := make([]int32, n)
+	for i := range tokenToNode {
+		tokenToNode[i] = -1
+	}
+	var nodes int32
+	intern := func(id int) int32 {
+		if id < 0 || id >= n {
+			return -1
+		}
+		if idx := tokenToNode[id]; idx >= 0 {
+			return idx
+		}
+		idx := nodes
+		nodes++
+		tokenToNode[id] = idx
+		return idx
+	}
+	type rawEdge struct{ src, other, res int32 }
+	var leftRaw, rightRaw []rawEdge
+	t.stage2Ranks.each(func(left, right, _, result int) {
+		l := intern(left)
+		r := intern(right)
+		res := intern(result)
+		if l < 0 || r < 0 || res < 0 {
+			return
+		}
+		leftRaw = append(leftRaw, rawEdge{l, r, res})
+		rightRaw = append(rightRaw, rawEdge{r, l, res})
+	})
+	buildCSR := func(edges []rawEdge) ([]uint32, []stage2Edge) {
+		off := make([]uint32, nodes+1)
+		for _, e := range edges {
+			off[e.src+1]++
+		}
+		for i := range nodes {
+			off[i+1] += off[i]
+		}
+		out := make([]stage2Edge, len(edges))
+		pos := make([]uint32, nodes)
+		copy(pos, off[:nodes])
+		for _, e := range edges {
+			p := pos[e.src]
+			out[p] = stage2Edge{other: uint32(e.other), res: uint32(e.res)}
+			pos[e.src] = p + 1
+		}
+		return off, out
+	}
+	leftOff, leftEdges := buildCSR(leftRaw)
+	rightOff, rightEdges := buildCSR(rightRaw)
+	t.s2Barrier = &stage2Barrier{
+		tokenToNode: tokenToNode,
+		leftOff:     leftOff,
+		leftEdges:   leftEdges,
+		rightOff:    rightOff,
+		rightEdges:  rightEdges,
+		nodes:       int(nodes),
+	}
+}
+
+func (g *stage2Barrier) canCross(a, b int, sc *s2Scratch) bool {
+	if a < 0 || a >= len(g.tokenToNode) || b < 0 || b >= len(g.tokenToNode) {
+		return false
+	}
+	na, nb := g.tokenToNode[a], g.tokenToNode[b]
+	if na < 0 || nb < 0 {
+		return false
+	}
+	if sc.gen == math.MaxUint32 {
+		clear(sc.rStamp)
+		clear(sc.lStamp)
+		sc.gen = 1
+	} else {
+		sc.gen++
+	}
+	gen := sc.gen
+	rQueue := sc.rQueue[:0]
+	lQueue := sc.lQueue[:0]
+
+	sc.rStamp[na] = gen
+	rQueue = append(rQueue, na)
+	for head := 0; head < len(rQueue); head++ {
+		x := rQueue[head]
+		for _, e := range g.rightEdges[g.rightOff[x]:g.rightOff[x+1]] {
+			res := int32(e.res)
+			if sc.rStamp[res] != gen {
+				sc.rStamp[res] = gen
+				rQueue = append(rQueue, res)
+			}
+		}
+	}
+
+	sc.lStamp[nb] = gen
+	lQueue = append(lQueue, nb)
+	for head := 0; head < len(lQueue); head++ {
+		y := lQueue[head]
+		for _, e := range g.leftEdges[g.leftOff[y]:g.leftOff[y+1]] {
+			res := int32(e.res)
+			if sc.lStamp[res] != gen {
+				sc.lStamp[res] = gen
+				lQueue = append(lQueue, res)
+			}
+		}
+	}
+
+	cross := false
+	for _, x := range rQueue {
+		for _, e := range g.leftEdges[g.leftOff[x]:g.leftOff[x+1]] {
+			if sc.lStamp[e.other] == gen {
+				cross = true
+				break
+			}
+		}
+		if cross {
+			break
+		}
+	}
+	sc.rQueue = rQueue
+	sc.lQueue = lQueue
+	return cross
+}
+
+func (t *Tokenizer) splitStage2Island(ids []int, pending int) ([]int, int, bool) {
+	if len(ids)-pending < 2 {
+		return ids, pending, false
+	}
+	t.s2BarrierOnce.Do(t.buildStage2Barrier)
+	g := t.s2Barrier
+	sc, _ := t.s2ScratchPool.Get().(*s2Scratch)
+	if sc == nil {
+		sc = &s2Scratch{
+			rStamp: make([]uint32, g.nodes),
+			lStamp: make([]uint32, g.nodes),
+		}
+	}
+	defer t.s2ScratchPool.Put(sc)
+
+	// Cap the backward scan per check so non-splittable islands stay O(1) per doubling step.
+	const maxStage2Scan = 256
+	cut := -1
+	stop := max(pending, len(ids)-1-maxStage2Scan)
+	var recent [4]uint64
+	var seen map[uint64]struct{}
+	distinct := 0
+	for j := len(ids) - 1; j > stop; j-- {
+		a, b := ids[j-1], ids[j]
+		key := pairKey(a, b)
+		skip := false
+		for k := range min(distinct, len(recent)) {
+			if recent[k] == key {
+				skip = true
+				break
+			}
+		}
+		if skip {
+			continue
+		}
+		if seen != nil {
+			if _, ok := seen[key]; ok {
+				continue
+			}
+		}
+		if !g.canCross(a, b, sc) {
+			cut = j
+			break
+		}
+		if distinct < len(recent) {
+			recent[distinct] = key
+		} else {
+			if seen == nil {
+				seen = make(map[uint64]struct{}, 16)
+			}
+			seen[key] = struct{}{}
+		}
+		distinct++
+	}
+	if cut < 0 {
+		return ids, pending, false
+	}
+	newEnd := flushStage2Island(ids, pending, cut, &t.stage2Ranks)
+	if newEnd != cut {
+		copy(ids[newEnd:], ids[cut:])
+		ids = ids[:newEnd+len(ids)-cut]
+	}
+	return ids, newEnd, true
+}
+
+func nextS2Threshold(limit, finalized, open int) int {
+	need := limit - finalized
+	if need <= 0 {
+		return math.MaxInt
+	}
+	if need < math.MaxInt {
+		need++
+	}
+	if open <= math.MaxInt/2 && open*2 > need {
+		return open * 2
+	}
+	return need
+}
+
+func (t *Tokenizer) trySplitStage2(ids []int, first, pending, limit int) ([]int, int, int) {
+	var cut bool
+	ids, pending, cut = t.splitStage2Island(ids, pending)
+	open := len(ids) - pending
+	if !cut {
+		if open <= math.MaxInt/2 {
+			return ids, pending, open * 2
+		}
+		return ids, pending, math.MaxInt
+	}
+	return ids, pending, nextS2Threshold(limit, pending-first, open)
+}
+
 func (t *Tokenizer) appendBPE(ids []int, s string) []int {
 	start := len(ids)
 	ids = t.appendRunesAsTokens(ids, s)

@@ -3,7 +3,10 @@ package tokenizer
 import (
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"slices"
+	"strings"
+	"sync"
 	"testing"
 )
 
@@ -554,6 +557,204 @@ func TestVerifyStage2Barriers64BitMergeTable(t *testing.T) {
 					t.Fatalf("64-bit Stage-2 mismatch on %v:\ngot =%v\nwant=%v", s, got, want)
 				}
 			}
+		})
+	}
+}
+
+func TestVerifyStage2PairwiseBarrierExhaustive(t *testing.T) {
+	models := makeAdversarialStage2Models(t)
+	streams := allStreamsOver([]int{PieceOffset + 6, PieceOffset + 7, PieceOffset + 8, PieceOffset + 9, PieceOffset + 10}, 2, 5)
+	alphabet := []int{PieceOffset + 6, PieceOffset + 7, PieceOffset + 8, PieceOffset + 9, PieceOffset + 10}
+
+	for _, tc := range models {
+		t.Run(tc.name, func(t *testing.T) {
+			tok, err := newOwned(tc.m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tok.s2BarrierOnce.Do(tok.buildStage2Barrier)
+			g := tok.s2Barrier
+			sc := &s2Scratch{rStamp: make([]uint32, g.nodes), lStamp: make([]uint32, g.nodes)}
+			ranks := buildRefStage2Map(tc.m)
+
+			var buf []int
+			for _, s := range streams {
+				buf = append(buf[:0], s...)
+				got, pending, cut := tok.splitStage2Island(buf, 0)
+				if cut && (pending < 0 || pending > len(got)) {
+					t.Fatalf("invalid pending=%d len=%d on %v", pending, len(got), s)
+				}
+				got = tok.finishStage2(got, pending)
+				want := refGlobalStage2BPE(ranks, s)
+				if !slices.Equal(got, want) {
+					t.Fatalf("splitStage2Island mismatch on %v (cut=%v pending=%d):\ngot =%v\nwant=%v", s, cut, pending, got, want)
+				}
+			}
+
+			// Verify every pair where !canCross(a, b) never merges across arbitrary 1..2 token contexts.
+			for _, a := range alphabet {
+				for _, b := range alphabet {
+					if g.canCross(a, b, sc) {
+						continue
+					}
+					for _, l0 := range alphabet {
+						left := []int{l0, a}
+						leftOut := refGlobalStage2BPE(ranks, left)
+						for _, r0 := range alphabet {
+							right := []int{b, r0}
+							rightOut := refGlobalStage2BPE(ranks, right)
+							want := append(append([]int(nil), leftOut...), rightOut...)
+							got := refGlobalStage2BPE(ranks, append(append([]int(nil), left...), right...))
+							if !slices.Equal(got, want) {
+								t.Fatalf("false barrier (%d, %d) under context (%v | %v): got=%v want=%v", a, b, left, right, got, want)
+							}
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestVerifyStage2PairwiseBarrierTransitiveGuards(t *testing.T) {
+	// Left-context 2-hop merge: (w, a) -> wa, (wa, b) -> wab, with NO direct (a, b) merge.
+	{
+		m, idx := baseStage1Model(false)
+		wa, _ := appendStage2Merge(&m, idx, 9, 6) // " d" + " a" -> " d a"
+		appendStage2Merge(&m, idx, wa, 7)         // " d a" + " b" -> " d a b"
+		tok, err := newOwned(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tok.s2BarrierOnce.Do(tok.buildStage2Barrier)
+		g := tok.s2Barrier
+		sc := &s2Scratch{rStamp: make([]uint32, g.nodes), lStamp: make([]uint32, g.nodes)}
+		if !g.canCross(PieceOffset+6, PieceOffset+7, sc) {
+			t.Fatal("left-context transitive merge (d+a)->da, (da+b)->dab must return canCross(a,b)=true")
+		}
+	}
+
+	// Right-context 2-hop merge: (b, c) -> bc, (a, bc) -> abc, with NO direct (a, b) merge.
+	{
+		m, idx := baseStage1Model(false)
+		bc, _ := appendStage2Merge(&m, idx, 7, 8) // " b" + " c" -> " b c"
+		appendStage2Merge(&m, idx, 6, bc)         // " a" + " b c" -> " a b c"
+		tok, err := newOwned(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tok.s2BarrierOnce.Do(tok.buildStage2Barrier)
+		g := tok.s2Barrier
+		sc := &s2Scratch{rStamp: make([]uint32, g.nodes), lStamp: make([]uint32, g.nodes)}
+		if !g.canCross(PieceOffset+6, PieceOffset+7, sc) {
+			t.Fatal("right-context transitive merge (b+c)->bc, (a+bc)->abc must return canCross(a,b)=true")
+		}
+	}
+
+	// Non-crossing pair where both s2EndLeft(a) and s2StartRight(a) are set.
+	{
+		m, idx := baseStage1Model(false)
+		appendStage2Merge(&m, idx, 6, 7) // " a" + " b" -> " a b" (sets EndLeft(a))
+		appendStage2Merge(&m, idx, 8, 6) // " c" + " a" -> " c a" (sets StartRight(a))
+		for _, mode := range []string{PreTokenizerUnicodeV1, PreTokenizerLeadSpace} {
+			m2 := m
+			m2.PreTokenizer = mode
+			tok, err := newOwned(m2)
+			if err != nil {
+				t.Fatal(err)
+			}
+			text := strings.TrimRight(strings.Repeat("a ", 300), " ")
+			want := tok.Encode(text)
+			for _, lim := range []int{1, 2, 16, 128} {
+				got := tok.AppendEncodeLimit(nil, text, lim)
+				if !slices.Equal(got, want[:lim]) {
+					t.Fatalf("%s limit=%d mismatch: got=%v want=%v", mode, lim, got, want[:lim])
+				}
+			}
+			// Exercise appendV3From fallback via leading non-NFC mark.
+			fbText := "e\u0301 " + text
+			wantFB := tok.Encode(fbText)
+			gotFB := tok.AppendEncodeLimit(nil, fbText, 128)
+			if !slices.Equal(gotFB, wantFB[:128]) {
+				t.Fatalf("%s appendV3From mismatch: got=%v want=%v", mode, gotFB, wantFB[:128])
+			}
+			// Verify barrier actually splits " a a ...".
+			tok.s2BarrierOnce.Do(tok.buildStage2Barrier)
+			g := tok.s2Barrier
+			sc := &s2Scratch{rStamp: make([]uint32, g.nodes), lStamp: make([]uint32, g.nodes)}
+			if g.canCross(PieceOffset+6, PieceOffset+6, sc) {
+				t.Fatalf("%s expected canCross(a, a)=false", mode)
+			}
+		}
+	}
+}
+
+func TestVerifyStage2LimitBarrierBundledModels(t *testing.T) {
+	for _, path := range []string{
+		"../src/banglatok/pretrained/bn-bpe-58k.bntok",
+		"../src/banglatok/pretrained/bn-bpe-28k.bntok",
+	} {
+		t.Run(path, func(t *testing.T) {
+			tok, err := Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			units := []string{
+				"করে ", "এবং ", "the ", "a ", "হয় ", "হয় ",
+				"করে এবং ", "the a ", "করে না ", "না ", "বাংলা ",
+			}
+			var texts []string
+			for _, u := range units {
+				texts = append(texts, strings.TrimRight(strings.Repeat(u, 400), " "))
+			}
+			// Merging prefix followed by non-merging tail.
+			texts = append(texts, strings.Repeat("না ", 160)+strings.Repeat("করে ", 400))
+			// Non-NFC prefix forcing appendV3From.
+			texts = append(texts, "e\u0301 "+strings.Repeat("করে ", 400))
+			// Random mix of active words (fixed seed).
+			rng := rand.New(rand.NewPCG(10, 2026))
+			words := []string{"করে", "এবং", "the", "a", "হয়", "না", "বাংলা", "এর", "জন্য", "ও"}
+			var b strings.Builder
+			for range 600 {
+				b.WriteString(words[rng.IntN(len(words))])
+				b.WriteByte(' ')
+			}
+			texts = append(texts, strings.TrimRight(b.String(), " "))
+
+			for i, text := range texts {
+				want := tok.Encode(text)
+				for _, lim := range []int{1, 2, 16, 126, 128, 512} {
+					if lim > len(want) {
+						continue
+					}
+					got := tok.AppendEncodeLimit(nil, text, lim)
+					if !slices.Equal(got, want[:lim]) {
+						t.Fatalf("text[%d] limit=%d mismatch (len got=%d want=%d)", i, lim, len(got), lim)
+					}
+				}
+			}
+
+			// Concurrent barrier init + scratch pool reuse sanity check.
+			tok2, err := Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rep := strings.Repeat("করে ", 400)
+			want := tok2.Encode(rep)[:128]
+			var wg sync.WaitGroup
+			for range 8 {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					for range 10 {
+						got := tok2.AppendEncodeLimit(nil, rep, 128)
+						if !slices.Equal(got, want) {
+							t.Errorf("concurrent mismatch: got=%v want=%v", got, want)
+						}
+					}
+				}()
+			}
+			wg.Wait()
 		})
 	}
 }

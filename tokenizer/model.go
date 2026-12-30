@@ -11,6 +11,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"unicode/utf8"
 	"unsafe"
 
@@ -58,6 +59,9 @@ type Tokenizer struct {
 	mergeRanks      mergeTable
 	stage2Ranks     mergeTable
 	stage2Flags     []uint8
+	s2BarrierOnce   sync.Once
+	s2Barrier       *stage2Barrier
+	s2ScratchPool   sync.Pool
 	characters      map[rune]int
 	denseCharacters []int32
 	cache           *wordCache
@@ -510,6 +514,10 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) (ids
 	}
 	cache := t.cache
 	useStage2 := t.model.Stage1Merges > 0
+	s2Next := 0
+	if useStage2 && limit > 0 {
+		s2Next = nextS2Threshold(limit, 0, 0)
+	}
 
 	if t.model.PreTokenizer == PreTokenizerLeadSpace {
 		i := 0
@@ -568,6 +576,9 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) (ids
 			}
 			if limit > 0 {
 				if useStage2 {
+					if len(ids)-pending >= s2Next {
+						ids, pending, s2Next = t.trySplitStage2(ids, first, pending, limit)
+					}
 					if pending-first >= limit {
 						return ids[:first+limit], pending, 0, true
 					}
@@ -772,6 +783,9 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) (ids
 		if canStopAtRunEnd {
 			finalized := len(ids)
 			if useStage2 {
+				if len(ids)-pending >= s2Next {
+					ids, pending, s2Next = t.trySplitStage2(ids, first, pending, limit)
+				}
 				finalized = pending
 			}
 			if finalized-first >= limit {
@@ -797,6 +811,13 @@ func (t *Tokenizer) appendV3(dst []int, norm string, limit int) []int {
 func (t *Tokenizer) appendV3From(ids []int, first, pending int, norm string, limit int) []int {
 	cache := t.cache
 	useStage2 := t.model.Stage1Merges > 0
+	s2Next := 0
+	if useStage2 && limit > 0 {
+		if pending-first >= limit {
+			return ids[:first+limit]
+		}
+		s2Next = nextS2Threshold(limit, pending-first, len(ids)-pending)
+	}
 	stopped := false
 	preTokenize(t.model.PreTokenizer, norm, func(hasSpace bool, tok string) bool {
 		var c *wordSlot
@@ -822,6 +843,9 @@ func (t *Tokenizer) appendV3From(ids []int, first, pending int, norm string, lim
 		}
 		if useStage2 {
 			ids, pending = t.advanceStage2(ids, pending, oldLen)
+			if limit > 0 && len(ids)-pending >= s2Next {
+				ids, pending, s2Next = t.trySplitStage2(ids, first, pending, limit)
+			}
 			stopped = limit > 0 && pending-first >= limit
 		} else {
 			stopped = limit > 0 && len(ids)-first >= limit
