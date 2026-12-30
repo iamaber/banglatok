@@ -71,6 +71,66 @@ func TestLoadSourcesFixtures(t *testing.T) {
 	}
 }
 
+func TestLoadSourcesAndAuditOfficialIgnorePartFiles(t *testing.T) {
+	raw := t.TempDir()
+	for _, dir := range []string{"banglatlit", "tatoeba", "wikipedia"} {
+		if err := os.MkdirAll(filepath.Join(raw, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	header := "id,text_transliterated,text_bengali\n"
+	for _, name := range []string{"train.csv", "validation.csv", "test.csv"} {
+		body := header
+		if name == "train.csv" {
+			body += "1,ami bhalo achi,আমি ভালো আছি\n"
+		} else {
+			body += "2,ekta alada bakko ache,একটা আলাদা বাক্য আছে\n"
+		}
+		p := filepath.Join(raw, "banglatlit", name)
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p+".part", []byte("corrupt partial data"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, lang := range []string{"ben", "fra"} {
+		p := filepath.Join(raw, "tatoeba", lang+"-eng.zip")
+		writeZip(t, p, lang+".txt", "Hello\tহ্যালো\tattr\n")
+		if err := os.WriteFile(p+".part", []byte("not a zip"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := sampledID(t)
+	for shard := 0; shard < 2; shard++ {
+		p := filepath.Join(raw, "wikipedia", fmt.Sprintf("bn-%d.parquet", shard))
+		writeParquet(t, p, []wikiRow{{
+			ID:   id,
+			URL:  "https://example.org/wiki/" + strconv.Itoa(shard),
+			Text: "একটি বাংলা অনুচ্ছেদ যেখানে আটটির বেশি শব্দ রয়েছে",
+		}})
+		if err := os.WriteFile(p+".part", []byte("not a parquet"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(raw, "extra.part"), []byte("stray partial"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	records, err := LoadSources(raw)
+	if err != nil {
+		t.Fatalf("LoadSources failed with .part files present: %v", err)
+	}
+	if got := len(records); got != 11 {
+		t.Fatalf("got %d records with .part files present, want 11", got)
+	}
+	prepared := t.TempDir()
+	writeAuditRecords(t, filepath.Join(prepared, "train.jsonl"), Record{Text: "An unrelated training sentence", Group: "safe", Split: "train"})
+	count, overlap, err := AuditOfficial(prepared, raw)
+	if err != nil || count != 2 || overlap != 0 {
+		t.Fatalf("AuditOfficial with .part files present: count=%d overlap=%d err=%v", count, overlap, err)
+	}
+}
+
 func TestMixedNeedsLettersOfBothScripts(t *testing.T) {
 	for s, want := range map[string]bool{
 		"hello বাংলা": true,

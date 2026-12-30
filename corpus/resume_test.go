@@ -169,6 +169,34 @@ func TestFetchContinuesOnNextRun(t *testing.T) {
 	}
 }
 
+func TestFetchRetriesFirstDropImmediately(t *testing.T) {
+	var times [3]time.Time
+	r := newRemote(t, false, func(r *remote, w http.ResponseWriter, req *http.Request, n int32) {
+		if int(n) <= len(times) {
+			times[n-1] = time.Now()
+		}
+		if n < 3 {
+			r.serve(w, req, remoteSize/3)
+			return
+		}
+		r.serve(w, req, remoteSize)
+	})
+	retryPause = 400 * time.Millisecond
+	if err := Fetch(r.manifest, r.dir); err != nil {
+		t.Fatal(err)
+	}
+	r.checkPublished(t)
+	if n := r.requests.Load(); n != 3 {
+		t.Fatalf("%d requests, want 3", n)
+	}
+	if first := times[1].Sub(times[0]); first >= 250*time.Millisecond {
+		t.Fatalf("first retry waited %v, want immediate retry", first)
+	}
+	if second := times[2].Sub(times[1]); second < 350*time.Millisecond {
+		t.Fatalf("second retry waited %v, want at least ~%v", second, retryPause)
+	}
+}
+
 func TestFetchBoundsReconnects(t *testing.T) {
 	r := newRemote(t, false, func(r *remote, w http.ResponseWriter, req *http.Request, _ int32) {
 		r.serve(w, req, 100)

@@ -156,7 +156,9 @@ func receive(client *http.Client, f *os.File, e Download) (resumed bool, err err
 		if try > 0 {
 			resumed = true
 			fmt.Fprintf(os.Stderr, "retry %s at %d of %d bytes: %v\n", e.Path, have, e.Bytes, err)
-			time.Sleep(retryPause)
+			if try > 1 {
+				time.Sleep(retryPause)
+			}
 			client.CloseIdleConnections()
 		}
 		have, err = request(client, f, have, e)
