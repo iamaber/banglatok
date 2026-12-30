@@ -495,14 +495,16 @@ func (t *Tokenizer) splitStage2Island(ids []int, pending int) ([]int, int, bool)
 	}
 	t.s2BarrierOnce.Do(t.buildStage2Barrier)
 	g := t.s2Barrier
-	sc, _ := t.s2ScratchPool.Get().(*s2Scratch)
+	sc := t.s2Scratch.Swap(nil)
 	if sc == nil {
 		sc = &s2Scratch{
 			rStamp: make([]uint32, g.nodes),
 			lStamp: make([]uint32, g.nodes),
+			rQueue: make([]int32, 0, 64),
+			lQueue: make([]int32, 0, 64),
 		}
 	}
-	defer t.s2ScratchPool.Put(sc)
+	defer t.s2Scratch.Store(sc)
 
 	// Cap the backward scan per check so non-splittable islands stay O(1) per doubling step.
 	const maxStage2Scan = 256

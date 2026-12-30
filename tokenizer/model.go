@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode/utf8"
 	"unsafe"
 
@@ -61,7 +62,7 @@ type Tokenizer struct {
 	stage2Flags     []uint8
 	s2BarrierOnce   sync.Once
 	s2Barrier       *stage2Barrier
-	s2ScratchPool   sync.Pool
+	s2Scratch       atomic.Pointer[s2Scratch]
 	characters      map[rune]int
 	denseCharacters []int32
 	cache           *wordCache
