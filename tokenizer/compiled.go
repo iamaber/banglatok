@@ -180,45 +180,17 @@ func reserve(text []byte, n int) []byte {
 	return grown
 }
 
-func hasCompiledMagic(path string) bool {
-	f, err := os.Open(path)
-	if err != nil {
-		return false
-	}
-	defer f.Close()
+func hasCompiledMagic(f *os.File) bool {
 	var magic [len(compiledMagic)]byte
-	n, _ := io.ReadFull(f, magic[:])
+	n, _ := f.ReadAt(magic[:], 0)
 	return n == len(compiledMagic) && string(magic[:]) == compiledMagic
 }
 
-func loadCompiledFile(path string) (*Tokenizer, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
+func loadCompiled(f *os.File, source io.Reader) (*Tokenizer, error) {
 	info, err := f.Stat()
 	if err != nil {
 		return nil, err
 	}
-	return decodeCompiled(f, info.Size(), nil)
-}
-
-func loadSidecar(path string) (*Tokenizer, error) {
-	f, err := os.Open(CompiledPath(path))
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	source, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer source.Close()
 	return decodeCompiled(f, info.Size(), source)
 }
 

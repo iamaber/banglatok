@@ -1,14 +1,16 @@
 package native
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
-	"weak"
 
 	"github.com/iamaber/banglatok/tokenizer"
 )
@@ -133,12 +135,40 @@ func TestLoadIdentifiesFilesNotPaths(t *testing.T) {
 	}
 }
 
+func TestFileIDsSettled(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "model.json")
+	writeModel(t, path, "aa", time.Now())
+	recent, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if (fileIDs{recent}).settled() {
+		t.Fatal("recently modified file must not be treated as settled")
+	}
+	touch(t, path, settledTime)
+	old, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !(fileIDs{old}).settled() {
+		t.Fatal("settled regular file should be shareable")
+	}
+	dirPath := t.TempDir()
+	touch(t, dirPath, settledTime)
+	dir, err := os.Stat(dirPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if (fileIDs{dir}).settled() || (fileIDs{old, dir}).settled() {
+		t.Fatal("non-regular file or sidecar must not be treated as settled")
+	}
+}
+
 func TestReplacedModelIsLoadedAgain(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "model.json")
 	writeModel(t, path, "aa", settledTime)
 	var r Registry
 	old := open(t, &r, path)
-	act(t, &r, "keep", old)
 
 	writeModel(t, path, "bb", settledTime.Add(time.Second))
 	if replaced := open(t, &r, path); !knows(t, &r, replaced, "bb") || !knows(t, &r, old, "aa") {
@@ -159,6 +189,91 @@ func TestReplacedModelIsLoadedAgain(t *testing.T) {
 	}
 	if _, err := r.call(request{Operation: "load", Path: path}); !os.IsNotExist(err) {
 		t.Fatalf("load of a deleted model: %v", err)
+	}
+}
+
+func TestReplacedModelWithRestoredMtimeIsLoadedAgain(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("ctime is unavailable on " + runtime.GOOS)
+	}
+	path := filepath.Join(t.TempDir(), "model.json")
+	writeModel(t, path, "aa", settledTime)
+	var r Registry
+	old := open(t, &r, path)
+	// Ensure a distinct ctime tick on filesystems with coarse timer resolution.
+	time.Sleep(10 * time.Millisecond)
+	writeModel(t, path, "bb", settledTime)
+	if replaced := open(t, &r, path); !knows(t, &r, replaced, "bb") || !knows(t, &r, old, "aa") {
+		t.Fatal("same-size overwrite with restored mtime served stale, or changed an open handle")
+	}
+}
+
+func TestLoadUsesOpenedFile(t *testing.T) {
+	first, second := t.TempDir(), t.TempDir()
+	writeModel(t, filepath.Join(first, "model.json"), "aa", settledTime)
+	writeModel(t, filepath.Join(second, "model.json"), "bb", settledTime)
+	t.Chdir(first)
+	files, err := tokenizer.Open("model.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer files.Close()
+	t.Chdir(second)
+	var r Registry
+	shared, err := r.cache.load(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := shared.model.Encode("aa"); !slices.Equal(got, []int{tokenizer.PieceOffset}) {
+		t.Fatalf("cwd change affected already-opened load: %v", got)
+	}
+	if moved := open(t, &r, "model.json"); !knows(t, &r, moved, "bb") {
+		t.Fatal("new load after cwd change loaded the wrong model")
+	}
+}
+
+func TestOpenResolvesRelativePathOnce(t *testing.T) {
+	first, second := t.TempDir(), t.TempDir()
+	writeModel(t, filepath.Join(first, "model.json"), "aa", settledTime)
+	secondModel := filepath.Join(second, "model.json")
+	writeModel(t, secondModel, "bb", settledTime)
+	if err := tokenizer.WriteCompiled(secondModel); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(first)
+	var stop atomic.Bool
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		dirs := [2]string{first, second}
+		for i := 0; !stop.Load(); i++ {
+			_ = os.Chdir(dirs[i&1])
+		}
+	})
+	defer func() {
+		stop.Store(true)
+		wg.Wait()
+	}()
+	for range 2000 {
+		files, err := tokenizer.Open("model.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(files.Model.Name())
+		hasCompiled := files.Compiled != nil
+		files.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		isSecond := bytes.Contains(data, []byte(`"bb"`))
+		if isSecond != hasCompiled {
+			t.Fatalf("Open mixed model (second=%v) and compiled sidecar (present=%v)", isSecond, hasCompiled)
+		}
+	}
+	if _, err := tokenizer.Open(""); !os.IsNotExist(err) || !strings.HasPrefix(err.Error(), "open :") {
+		t.Fatalf("Open(\"\"): got %v", err)
+	}
+	if _, err := tokenizer.Open("missing.json"); !os.IsNotExist(err) || !strings.HasPrefix(err.Error(), "open missing.json:") {
+		t.Fatalf("Open(\"missing.json\"): got %v", err)
 	}
 }
 
@@ -197,33 +312,11 @@ func TestFailedLoadIsNotCached(t *testing.T) {
 		})
 	}
 	workers.Wait()
-	if len(r.cache.models) != 0 || len(r.models) != 0 {
+	if n := inUse(&r); n != 0 || len(r.models) != 0 {
 		t.Fatal("failed load retained")
 	}
-}
-
-func TestKeptModelsAreBounded(t *testing.T) {
-	directory := t.TempDir()
-	var r Registry
-	use := func(name string) weak.Pointer[sharedModel] {
-		handle := open(t, &r, filepath.Join(directory, name))
-		act(t, &r, "keep", handle)
-		shared := weak.Make(r.models[handle])
-		act(t, &r, "close", handle)
-		return shared
-	}
-	for _, name := range []string{"aa", "bb", "cc"} {
-		writeModel(t, filepath.Join(directory, name), name, settledTime)
-	}
-	first, second := use("aa"), use("bb")
-	if n := inUse(&r); n != 2 {
-		t.Fatalf("%d models kept, want 2", n)
-	}
-	if use("aa") != first || use("bb") != second || use("aa") != first {
-		t.Fatal("alternating between two kept models must not load again")
-	}
-	use("cc")
-	if n := inUse(&r); n != 2 || first.Value() == nil || second.Value() != nil {
-		t.Fatalf("%d models kept; the least recently used must go first", n)
+	writeModel(t, path, "aa", settledTime)
+	if handle := open(t, &r, path); !knows(t, &r, handle, "aa") {
+		t.Fatal("valid load after failed load did not succeed")
 	}
 }

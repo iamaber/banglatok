@@ -32,6 +32,15 @@ func encodeAll(tok *Tokenizer) [][]int {
 	return out
 }
 
+func loadSidecar(path string) (*Tokenizer, error) {
+	files, err := Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer files.Close()
+	return loadCompiled(files.Compiled, files.Model)
+}
+
 func TestCompiledMatchesJSON(t *testing.T) {
 	fused := smallBPE(t)
 	fused.Version, fused.SpaceFusion = 2, []int{PieceOffset, ByteOffset + 0xf0}

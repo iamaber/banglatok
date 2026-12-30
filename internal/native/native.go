@@ -55,7 +55,12 @@ func (r *Registry) Call(data []byte) []byte {
 
 func (r *Registry) call(req request) (response, error) {
 	if req.Operation == "load" {
-		shared, err := r.cache.load(req.Path)
+		files, err := tokenizer.Open(req.Path)
+		if err != nil {
+			return response{}, err
+		}
+		defer files.Close()
+		shared, err := r.cache.load(files)
 		if err != nil {
 			return response{}, err
 		}
@@ -82,15 +87,11 @@ func (r *Registry) call(req request) (response, error) {
 		r.mu.Unlock()
 		return response{}, nil
 	}
-	shared, err := r.shared(req.Handle)
+	model, err := r.model(req.Handle)
 	if err != nil {
 		return response{}, err
 	}
-	model := shared.model
 	switch req.Operation {
-	case "keep":
-		r.cache.keep(shared)
-		return response{}, nil
 	case "decode":
 		text, err := model.Decode(req.IDs)
 		return response{Text: text}, err

@@ -8,6 +8,7 @@ import pickle
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import unittest.mock
 import weakref
@@ -903,23 +904,6 @@ print("OK")
         with self.assertRaisesRegex(RuntimeError, "tokenizer is closed"):
             pickle.dumps(tok)
 
-    def test_only_unpickling_keeps_the_model(self) -> None:
-        keep = _native.NativeHandle.keep
-        with (
-            Tokenizer.from_pretrained("bn-bpe-28k") as tok,
-            unittest.mock.patch.object(
-                _native.NativeHandle, "keep", autospec=True, side_effect=keep
-            ) as kept,
-        ):
-            copy.copy(tok)
-            copy.deepcopy(tok).close()
-            Tokenizer.from_pretrained("bn-bpe-28k").close()
-            kept.assert_not_called()
-            pickle.loads(pickle.dumps(tok)).close()
-            kept.assert_called_once()
-        with self.assertRaisesRegex(RuntimeError, "tokenizer is closed"):
-            copy.deepcopy(tok)
-
     def test_shared_model_handles_close_independently(self) -> None:
         text = "আমি বাংলায় গান গাই " * 200
         with Tokenizer.from_pretrained("bn-bpe-28k") as tok, ThreadPoolExecutor(8) as pool:
@@ -955,6 +939,13 @@ print("OK")
                 self.assertIsNone(changed.token_to_id("hello"))
                 self.assertIsNotNone(changed.token_to_id("jello"))
             self.assertIsNotNone(tok.token_to_id("hello"))
+            if sys.platform != "win32":
+                time.sleep(0.01)
+                path.write_bytes(source.replace(b"hello", b"mello"))
+                os.utime(path, (1_000_000_001, 1_000_000_001))
+                with pickle.loads(payload) as restored:
+                    self.assertIsNone(restored.token_to_id("jello"))
+                    self.assertIsNotNone(restored.token_to_id("mello"))
             path.unlink()
             with self.assertRaisesRegex(ValueError, "changing.json"):
                 pickle.loads(payload)
@@ -962,14 +953,22 @@ print("OK")
     def test_spawned_worker_receives_tokenizer(self) -> None:
         context = multiprocessing.get_context("spawn")
         texts = ["আমি hello", "", "hello 🙂"] * 4
-        with (
-            Tokenizer(self.path) as tok,
-            Tokenizer.from_pretrained("bn-bpe-28k") as other,
-            ProcessPoolExecutor(1, mp_context=context) as pool,
-        ):
-            tasks = [(t, text, pool.submit(t.encode, text)) for text in texts for t in (tok, other)]
-            for t, text, task in tasks:
-                self.assertEqual(task.result(timeout=120), t.encode(text))
+        with Tokenizer(self.path) as tok, ProcessPoolExecutor(1, mp_context=context) as pool:
+            self.assertEqual(
+                list(pool.map(tok.encode, texts, timeout=120)),
+                [tok.encode(text) for text in texts],
+            )
+
+    def test_forkserver_worker_receives_tokenizer(self) -> None:
+        if "forkserver" not in multiprocessing.get_all_start_methods():
+            self.skipTest("forkserver is unavailable on this platform")
+        context = multiprocessing.get_context("forkserver")
+        texts = ["আমি hello", "", "hello 🙂"] * 4
+        with Tokenizer(self.path) as tok, ProcessPoolExecutor(1, mp_context=context) as pool:
+            self.assertEqual(
+                list(pool.map(tok.encode, texts, timeout=120)),
+                [tok.encode(text) for text in texts],
+            )
 
     def test_count_and_decode_batch(self) -> None:
         with Tokenizer.from_pretrained("bn-bpe-28k") as tok:

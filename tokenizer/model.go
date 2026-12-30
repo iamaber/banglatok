@@ -1,14 +1,17 @@
 package tokenizer
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/maphash"
+	"io"
 	"math"
 	"math/bits"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -324,19 +327,61 @@ func (t *Tokenizer) initUnigramTrie() error {
 // Load reads a JSON or compiled model, detected by magic bytes. A JSON path uses a matching
 // compiled file at CompiledPath(path) instead of parsing.
 func Load(path string) (*Tokenizer, error) {
-	if hasCompiledMagic(path) {
-		return loadCompiledFile(path)
-	}
-	if CompiledPath(path) != path {
-		if t, err := loadSidecar(path); err == nil {
-			return t, nil
-		}
-	}
-	source, err := os.ReadFile(path)
+	files, err := Open(path)
 	if err != nil {
 		return nil, err
 	}
-	t, _, _, err := loadJSON(source)
+	defer files.Close()
+	return files.Load()
+}
+
+// Files are the opened files of one model. Compiled is nil if the path has no compiled file.
+type Files struct{ Model, Compiled *os.File }
+
+func Open(path string) (*Files, error) {
+	openPath := path
+	if path != "" && !filepath.IsAbs(path) {
+		if abs, err := filepath.Abs(path); err == nil {
+			openPath = abs
+		}
+	}
+	model, err := os.Open(openPath)
+	if err != nil {
+		var pe *os.PathError
+		if errors.As(err, &pe) {
+			pe.Path = path
+		}
+		return nil, err
+	}
+	files := &Files{Model: model}
+	if compiled := CompiledPath(openPath); compiled != openPath {
+		files.Compiled, _ = os.Open(compiled)
+	}
+	return files, nil
+}
+
+func (f *Files) Close() {
+	f.Model.Close()
+	f.Compiled.Close()
+}
+
+func (f *Files) Load() (*Tokenizer, error) {
+	if hasCompiledMagic(f.Model) {
+		return loadCompiled(f.Model, nil)
+	}
+	if f.Compiled != nil {
+		if t, err := loadCompiled(f.Compiled, io.NewSectionReader(f.Model, 0, math.MaxInt64)); err == nil {
+			return t, nil
+		}
+	}
+	var source bytes.Buffer
+	if info, err := f.Model.Stat(); err == nil && info.Size() > 0 {
+		source.Grow(int(min(info.Size(), 1<<30)) + bytes.MinRead)
+	}
+	if _, err := source.ReadFrom(f.Model); err != nil {
+		return nil, err
+	}
+	t, _, _, err := loadJSON(source.Bytes())
 	return t, err
 }
 

@@ -12,8 +12,8 @@ import (
 
 // sharedModel is one immutable model, used by every handle loaded from the same unchanged files.
 type sharedModel struct {
-	files       modelFiles // zero if the model is private to one handle
-	loadOnce    sync.Once
+	files       fileIDs
+	loading     sync.Mutex
 	model       *tokenizer.Tokenizer
 	offsetsOnce sync.Once
 	offsets     *offsetTable
@@ -24,26 +24,26 @@ func (m *sharedModel) offsetTable() *offsetTable {
 	return m.offsets
 }
 
-// modelFiles identifies what a path loads: the model, then its compiled file. Comparing the files
-// rather than the path keeps symlinks, relative paths and a changed working directory correct.
-type modelFiles [2]os.FileInfo
+// fileIDs identifies the opened model and its compiled file, nil if there is none.
+type fileIDs [2]os.FileInfo
 
-func statModel(path string) (files modelFiles) {
-	files[0], _ = os.Stat(path)
-	if compiled := tokenizer.CompiledPath(path); compiled != path {
-		files[1], _ = os.Stat(compiled)
+func identify(files *tokenizer.Files) (ids fileIDs) {
+	ids[0], _ = files.Model.Stat()
+	if files.Compiled != nil {
+		ids[1], _ = files.Compiled.Stat()
 	}
-	return files
+	return ids
 }
 
-func (f modelFiles) same(g modelFiles) bool {
+func (f fileIDs) same(g fileIDs) bool {
 	for i, a := range f {
 		b := g[i]
 		if a == nil || b == nil {
 			if a != b {
 				return false
 			}
-		} else if a.Size() != b.Size() || !a.ModTime().Equal(b.ModTime()) || !os.SameFile(a, b) {
+		} else if a.Size() != b.Size() || !a.ModTime().Equal(b.ModTime()) ||
+			changeTime(a) != changeTime(b) || !os.SameFile(a, b) {
 			return false
 		}
 	}
@@ -54,55 +54,43 @@ func (f modelFiles) same(g modelFiles) bool {
 const coarsestFileClock = 2 * time.Second
 
 // settled reports whether any later write must change a modification time.
-func (f modelFiles) settled() bool {
-	if f[0] == nil || !f[0].Mode().IsRegular() {
+func (f fileIDs) settled() bool {
+	if f[0] == nil {
 		return false
 	}
 	for _, info := range f {
-		if info != nil && time.Since(info.ModTime()) <= coarsestFileClock {
+		if info != nil && (!info.Mode().IsRegular() || time.Since(info.ModTime()) <= coarsestFileClock) {
 			return false
 		}
 	}
 	return true
 }
 
-// modelCache finds models that are still in use. Its lock is never held while loading or encoding.
+// modelCache finds loaded models. It does not keep them: once the last handle closes, the next
+// garbage collection frees the model. Its lock is never held while loading or encoding.
 type modelCache struct {
 	mu     sync.Mutex
 	models []weak.Pointer[sharedModel]
-	kept   [2]*sharedModel // most recently used first
 }
 
-func (c *modelCache) load(path string) (*sharedModel, error) {
-	files := statModel(path)
-	if !files.settled() {
-		return loadPrivate(path)
+func (c *modelCache) load(files *tokenizer.Files) (*sharedModel, error) {
+	shared := &sharedModel{}
+	if ids := identify(files); ids.settled() {
+		shared = c.entry(ids)
 	}
-	shared := c.entry(files)
-	var model *tokenizer.Tokenizer
-	var err error
-	shared.loadOnce.Do(func() {
-		model, err = tokenizer.Load(path)
-		if err == nil && files.same(statModel(path)) {
-			shared.model = model
+	shared.loading.Lock()
+	defer shared.loading.Unlock()
+	if shared.model == nil {
+		model, err := files.Load()
+		if err != nil {
+			return nil, err
 		}
-	})
-	if shared.model != nil {
-		return shared, nil
+		shared.model = model
 	}
-	c.forget(shared)
-	if model == nil && err == nil { // this call only waited for one that failed
-		return loadPrivate(path)
-	}
-	return &sharedModel{model: model}, err
+	return shared, nil
 }
 
-func loadPrivate(path string) (*sharedModel, error) {
-	model, err := tokenizer.Load(path)
-	return &sharedModel{model: model}, err
-}
-
-func (c *modelCache) entry(files modelFiles) *sharedModel {
+func (c *modelCache) entry(files fileIDs) *sharedModel {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	var found *sharedModel
@@ -118,24 +106,4 @@ func (c *modelCache) entry(files modelFiles) *sharedModel {
 		c.models = append(c.models, weak.Make(found))
 	}
 	return found
-}
-
-func (c *modelCache) forget(shared *sharedModel) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.models = slices.DeleteFunc(c.models, func(p weak.Pointer[sharedModel]) bool {
-		return p.Value() == shared
-	})
-}
-
-// keep holds on to a model after its last handle closes, until two others have been kept.
-func (c *modelCache) keep(shared *sharedModel) {
-	if shared.files[0] == nil {
-		return // no later load can find it
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.kept[0] != shared {
-		c.kept[0], c.kept[1] = shared, c.kept[0]
-	}
 }

@@ -759,8 +759,5 @@ class NativeHandle:
         response = call(self._lib, {"op": "merges", "handle": self._handle})
         return [(merge["left"], merge["right"]) for merge in response.get("merges", [])]
 
-    def keep(self) -> None:
-        call(self._lib, {"op": "keep", "handle": self._handle})
-
     def close(self) -> None:
         self._finalizer()
