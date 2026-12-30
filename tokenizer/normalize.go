@@ -21,7 +21,53 @@ func Normalize(s string) string {
 	if alreadyNormalized(s) {
 		return s
 	}
-	s = nfc(strings.ToValidUTF8(s, "\uFFFD"))
+	// These two steps are often all that is needed; NFC neither adds nor removes whitespace.
+	s = collapseSpaces(expandNukta(s))
+	if alreadyNormalized(s) {
+		return s
+	}
+	return nfc(strings.ToValidUTF8(s, "\uFFFD"))
+}
+
+// expandNukta replaces U+09DC, U+09DD and U+09DF by letter + nukta, as NFC always does.
+func expandNukta(s string) string {
+	var b strings.Builder
+	from, i := 0, 0 // s[from:] is not yet copied; i is one past the last 0xa7
+	for {
+		n := strings.IndexByte(s[i:], 0xa7)
+		i += n + 1
+		if n < 0 || i == len(s) {
+			break
+		}
+		if i < 2 || s[i-2] != 0xe0 {
+			continue
+		}
+		var letter byte // last byte of U+09A1, U+09A2 or U+09AF
+		switch s[i] {
+		case 0x9c:
+			letter = 0xa1
+		case 0x9d:
+			letter = 0xa2
+		case 0x9f:
+			letter = 0xaf
+		default:
+			continue
+		}
+		if from == 0 {
+			b.Grow(len(s) + len(s)/8 + 16)
+		}
+		b.WriteString(s[from : i-2])
+		b.Write([]byte{0xe0, 0xa6, letter, 0xe0, 0xa6, 0xbc})
+		from = i + 1
+	}
+	if from == 0 {
+		return s
+	}
+	b.WriteString(s[from:])
+	return b.String()
+}
+
+func collapseSpaces(s string) string {
 	previousSpace := true
 	for _, r := range s {
 		if unicode.IsSpace(r) {

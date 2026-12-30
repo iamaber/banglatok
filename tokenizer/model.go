@@ -453,24 +453,66 @@ func (t *Tokenizer) AppendEncodeLimit(dst []int, text string, limit int) []int {
 		}
 		dst = make([]int, 0, capHint+8)
 	}
-	if t.model.Version == 3 {
-		ids, pending, resume, done := t.appendV3IfNormalized(dst, text, limit)
-		if done {
-			return ids
-		}
-		return t.appendV3From(ids, len(dst), pending, Normalize(text[resume:]), limit)
-	}
 	var scratch []viterbiState
 	if t.model.Algorithm != "bpe" {
 		var local [128]viterbiState
 		scratch = local[:]
 	}
-	ids, resume, done := t.appendIfNormalized(dst, text, &scratch, limit)
-	if done {
-		return ids
+	v3 := t.model.Version == 3
+	ids, first, pending, window := dst, len(dst), len(dst), 0
+	for {
+		// The fast path needs every earlier ID to be final, so an open Stage-2 island stays on the
+		// slow path until it closes.
+		if pending == len(ids) {
+			var resume int
+			var done bool
+			if v3 {
+				left := max(limit-(len(ids)-first), 0)
+				ids, pending, resume, done = t.appendV3IfNormalized(ids, text, left)
+			} else {
+				ids, resume, done = t.appendIfNormalized(ids, first, text, &scratch, limit)
+			}
+			if done {
+				return ids
+			}
+			if resume >= minFastBytes {
+				window = 0
+			}
+			text = text[resume:]
+		}
+		// NFC never joins text across ASCII whitespace, so any such cut is safe.
+		cut := len(text)
+		if window < cut {
+			if n := strings.IndexAny(text[window:], asciiSpaces); n >= 0 {
+				cut = window + n
+			}
+		}
+		norm := Normalize(text[:cut])
+		var done bool
+		if v3 {
+			ids, pending, done = t.appendV3From(ids, first, pending, norm, limit)
+		} else {
+			ids, done = t.appendNormalized(ids, first, norm, &scratch, limit)
+			pending = len(ids)
+		}
+		if done {
+			return ids
+		}
+		text = strings.TrimLeft(text[cut:], asciiSpaces)
+		if text == "" {
+			return t.finishV3(ids, first, pending, limit)
+		}
+		window = min(2*window+minFastBytes, maxSlowWindow)
 	}
-	return t.appendNormalized(ids, len(dst), Normalize(text[resume:]), &scratch, limit)
 }
+
+const (
+	asciiSpaces = " \t\n\v\f\r"
+	// The slow path takes one run, then windows that double until the fast path advances at least
+	// minFastBytes, so text that keeps failing is normalized in bulk.
+	minFastBytes  = 16
+	maxSlowWindow = 1 << 16
+)
 
 func hasNFCBoundaryBefore(s string) bool {
 	b := s[0]
@@ -484,23 +526,19 @@ func hasNFCBoundaryBefore(s string) bool {
 	return nfcFlags(r)&nfcBoundaryBefore != 0
 }
 
-type v3Run struct {
-	start, ids int
-	final      bool
-}
+// v3Run is the start of a whitespace-delimited run whose earlier IDs are all final.
+type v3Run struct{ start, ids int }
 
 // Normalize never joins text across whitespace, so the slow path resumes at the failing token if
-// whitespace precedes it, else at its run's start if earlier IDs are final, else at 0.
-func resumeV3(ids []int, first, pending, start int, hasSpace bool, run v3Run) ([]int, int, int, bool) {
+// whitespace precedes it, else at the last run that started with no open Stage-2 island.
+func resumeV3(ids []int, pending, start int, hasSpace bool, run v3Run) ([]int, int, int, bool) {
 	if hasSpace {
 		return ids, pending, start, false
 	}
-	if run.final {
-		return ids[:run.ids], run.ids, run.start, false
-	}
-	return ids[:first], first, 0, false
+	return ids[:run.ids], run.ids, run.start, false
 }
 
+// appendV3IfNormalized stops at the first text that may need Normalize and returns where to resume.
 func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) (ids []int, pending, resume int, done bool) {
 	n := len(text)
 	ids, first := dst, len(dst)
@@ -577,13 +615,7 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) (ids
 			}
 			i = min(end+1, n)
 		}
-		if useStage2 {
-			ids = t.finishStage2(ids, pending)
-			if limit > 0 && len(ids)-first > limit {
-				ids = ids[:first+limit]
-			}
-		}
-		return ids, pending, 0, true
+		return t.finishV3(ids, first, pending, limit), pending, 0, true
 	}
 
 	hasSpace := true
@@ -597,8 +629,8 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) (ids
 			continue
 		}
 		start := i
-		if hasSpace {
-			run = v3Run{start, len(ids), !useStage2 || pending == len(ids)}
+		if hasSpace && (!useStage2 || pending == len(ids)) {
+			run = v3Run{start, len(ids)}
 		}
 		triviallyNorm := false
 		if b < utf8.RuneSelf {
@@ -638,7 +670,7 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) (ids
 		} else if b == 0xE0 && i+2 < n && (text[i+1] == 0xA6 || text[i+1] == 0xA7) {
 			b2 := text[i+2]
 			if b2&0xC0 != 0x80 {
-				return resumeV3(ids, first, pending, start, hasSpace, run)
+				return resumeV3(ids, pending, start, hasSpace, run)
 			}
 			if text[i+1] == 0xA7 && b2-0xA6 <= 9 {
 				i += 3
@@ -658,7 +690,7 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) (ids
 						c1 := text[i+1]
 						if c1 == 0xA6 {
 							if text[i+2]&0xC0 != 0x80 {
-								return resumeV3(ids, first, pending, start, hasSpace, run)
+								return resumeV3(ids, pending, start, hasSpace, run)
 							}
 							i += 3
 							continue
@@ -666,7 +698,7 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) (ids
 						if c1 == 0xA7 {
 							c2 := text[i+2]
 							if c2&0xC0 != 0x80 {
-								return resumeV3(ids, first, pending, start, hasSpace, run)
+								return resumeV3(ids, pending, start, hasSpace, run)
 							}
 							if c2-0xA6 > 9 {
 								i += 3
@@ -685,7 +717,7 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) (ids
 		} else {
 			r, w := utf8.DecodeRuneInString(text[i:])
 			if r == utf8.RuneError && w == 1 {
-				return resumeV3(ids, first, pending, start, hasSpace, run)
+				return resumeV3(ids, pending, start, hasSpace, run)
 			}
 			cls := classifyRune(r)
 			i += w
@@ -713,7 +745,7 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) (ids
 		oldLen := len(ids)
 		if c != nil {
 			if !hasSpace && !triviallyNorm && c.count&slotBoundaryBefore == 0 {
-				return resumeV3(ids, first, pending, start, hasSpace, run)
+				return resumeV3(ids, pending, start, hasSpace, run)
 			}
 			cnt := c.count & slotCountMask
 			if cnt == 1 {
@@ -756,7 +788,7 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) (ids
 		} else {
 			tok := text[start:i]
 			if !triviallyNorm && !isNormalizedNoSpaceChunk(tok, !hasSpace) {
-				return resumeV3(ids, first, pending, start, hasSpace, run)
+				return resumeV3(ids, pending, start, hasSpace, run)
 			}
 			if hasSpace {
 				ids = t.appendBPESpaced(ids, tok)
@@ -779,22 +811,27 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) (ids
 			}
 		}
 	}
-	if useStage2 {
+	return t.finishV3(ids, first, pending, limit), pending, 0, true
+}
+
+func (t *Tokenizer) finishV3(ids []int, first, pending, limit int) []int {
+	if t.model.Stage1Merges > 0 {
 		ids = t.finishStage2(ids, pending)
-		if limit > 0 && len(ids)-first > limit {
-			ids = ids[:first+limit]
-		}
 	}
-	return ids, pending, 0, true
+	if limit > 0 && len(ids)-first > limit {
+		ids = ids[:first+limit]
+	}
+	return ids
 }
 
 func (t *Tokenizer) appendV3(dst []int, norm string, limit int) []int {
-	return t.appendV3From(dst, len(dst), len(dst), norm, limit)
+	ids, pending, _ := t.appendV3From(dst, len(dst), len(dst), norm, limit)
+	return t.finishV3(ids, len(dst), pending, limit)
 }
 
 // appendV3From requires norm to follow whitespace. ids[:first] belong to the caller and
-// ids[pending:] are an open Stage-2 island.
-func (t *Tokenizer) appendV3From(ids []int, first, pending int, norm string, limit int) []int {
+// ids[pending:] are an open Stage-2 island, which stays open unless the limit is reached.
+func (t *Tokenizer) appendV3From(ids []int, first, pending int, norm string, limit int) ([]int, int, bool) {
 	cache := t.cache
 	useStage2 := t.model.Stage1Merges > 0
 	stopped := false
@@ -822,25 +859,21 @@ func (t *Tokenizer) appendV3From(ids []int, first, pending int, norm string, lim
 		}
 		if useStage2 {
 			ids, pending = t.advanceStage2(ids, pending, oldLen)
-			stopped = limit > 0 && pending-first >= limit
 		} else {
-			stopped = limit > 0 && len(ids)-first >= limit
+			pending = len(ids)
 		}
+		stopped = limit > 0 && pending-first >= limit
 		return !stopped
 	})
-	if useStage2 && !stopped {
-		ids = t.finishStage2(ids, pending)
+	if stopped {
+		return ids[:first+limit], pending, true
 	}
-	if limit > 0 && len(ids)-first > limit {
-		ids = ids[:first+limit]
-	}
-	return ids
+	return ids, pending, false
 }
 
 // Normalize never joins text across a space, so when done is false the caller can continue with
 // appendNormalized on Normalize(s[resume:]).
-func (t *Tokenizer) appendIfNormalized(dst []int, s string, scratch *[]viterbiState, limit int) (ids []int, resume int, done bool) {
-	ids, first := dst, len(dst)
+func (t *Tokenizer) appendIfNormalized(ids []int, first int, s string, scratch *[]viterbiState, limit int) (_ []int, resume int, done bool) {
 	for pos := 0; pos < len(s); {
 		n := indexSpace(s[pos:])
 		if n == 0 {
@@ -874,16 +907,16 @@ func indexSpace(s string) int {
 	return n
 }
 
-func (t *Tokenizer) appendNormalized(ids []int, first int, s string, scratch *[]viterbiState, limit int) []int {
+func (t *Tokenizer) appendNormalized(ids []int, first int, s string, scratch *[]viterbiState, limit int) ([]int, bool) {
 	for len(s) > 0 {
 		w, rest, _ := strings.Cut(s, " ")
 		ids = t.appendWord(ids, first, w, t.cache.find(w), scratch)
 		if limit > 0 && len(ids)-first >= limit {
-			return ids[:first+limit]
+			return ids[:first+limit], true
 		}
 		s = rest
 	}
-	return ids
+	return ids, false
 }
 
 func (t *Tokenizer) appendWord(ids []int, first int, w string, c *wordSlot, scratch *[]viterbiState) []int {

@@ -497,7 +497,7 @@ func TestVerifyStage2BarriersEndToEndV3Paths(t *testing.T) {
 					if !slices.Equal(got, want) {
 						t.Fatalf("Encode(%q) mismatch:\ngot =%v\nwant=%v", text, got, want)
 					}
-					for _, variant := range []string{text, text + " ", text + "  x", text + "\tx", text + "\nx", text + "\rx", text + " e\u0301"} {
+					for _, variant := range []string{text, text + " ", text + "  x", text + "\tx", text + "\nx", text + "\rx", text + " e\u0301", "\u00a0" + text, text + "\u00a0 " + text} {
 						wantVar := refV3GlobalEncode(tok, m, variant)
 						if gotVar := tok.Encode(variant); !slices.Equal(gotVar, wantVar) {
 							t.Fatalf("Encode(%q) mismatch:\ngot =%v\nwant=%v", variant, gotVar, wantVar)
