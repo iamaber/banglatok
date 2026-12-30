@@ -312,6 +312,26 @@ class TokenizerTests(unittest.TestCase):
                         self.assertGreater(len(sizes), 1)
                         self.assertLess(sum(sizes), 50000)
                         sizes.clear()
+                        # Mixed batch: short rows are encoded only once even if a long row retries.
+                        short_row = "আমি বাংলায় গান গাই। " * 20
+                        mixed = [short_row] * 50 + [" " * 120000 + "ক"]
+                        _native._FAST = saved_fast
+                        want_mixed = reference_call(tok, mixed, True, 32, False)
+                        got_mixed = tok(mixed, max_length=32)
+                        self.assertEqual(got_mixed, want_mixed)
+                        self.assertGreater(len(sizes), 1)
+                        short_bytes = len(short_row.encode("utf-8")) * 50
+                        self.assertLess(sum(sizes) - short_bytes, 130000)
+                        sizes.clear()
+                        # Tuple input and all-cut batch with one failing row.
+                        all_cut = [long] * 3 + [" " * 120000 + "ক"]
+                        self.assertEqual(
+                            tok(tuple(all_cut), max_length=32),
+                            reference_call(tok, all_cut, True, 32, False),
+                        )
+                        self.assertGreater(len(sizes), 1)
+                        self.assertLess(sum(sizes), 150000)
+                        sizes.clear()
         finally:
             _native._FAST = saved_fast
 

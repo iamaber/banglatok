@@ -502,6 +502,51 @@ static PyObject *fast_pack_utf8(PyObject *Py_UNUSED(self), PyObject *texts_obj) 
     return pair;
 }
 
+static PyObject *fast_long_indexes(
+    PyObject *Py_UNUSED(self), PyObject *const *args, Py_ssize_t nargs) {
+    if (nargs != 2) {
+        PyErr_SetString(PyExc_TypeError, "long_indexes expects (texts, threshold)");
+        return NULL;
+    }
+    PyObject *seq = args[0];
+    Py_ssize_t threshold = PyLong_AsSsize_t(args[1]);
+    if (threshold < 0 && PyErr_Occurred()) {
+        return NULL;
+    }
+    int is_list = PyList_Check(seq);
+    if (!is_list && !PyTuple_Check(seq)) {
+        Py_RETURN_NONE;
+    }
+    Py_ssize_t n = is_list ? PyList_Size(seq) : PyTuple_Size(seq);
+    PyObject *out = NULL;
+    for (Py_ssize_t i = 0; i < n; i++) {
+        PyObject *item = is_list ? PyList_GetItem(seq, i) : PyTuple_GetItem(seq, i);
+        if (!item) {
+            Py_XDECREF(out);
+            return NULL;
+        }
+        if (PyUnicode_Check(item) && PyUnicode_GetLength(item) >= threshold) {
+            if (!out) {
+                out = PyList_New(0);
+                if (!out) {
+                    return NULL;
+                }
+            }
+            PyObject *idx = PyLong_FromSsize_t(i);
+            if (!idx || PyList_Append(out, idx) < 0) {
+                Py_XDECREF(idx);
+                Py_DECREF(out);
+                return NULL;
+            }
+            Py_DECREF(idx);
+        }
+    }
+    if (out) {
+        return out;
+    }
+    Py_RETURN_NONE;
+}
+
 static PyObject *fast_encode_batch(PyObject *Py_UNUSED(self), PyObject *args) {
     if (ensure_inited() < 0) {
         return NULL;
@@ -962,6 +1007,8 @@ static PyMethodDef fast_methods[] = {
     {"decode_one", fast_decode_one, METH_VARARGS, "Decode a sequence of token IDs."},
     {"decode_batch", fast_decode_batch, METH_VARARGS, "Decode a batch of token ID lists."},
     {"pack_utf8", fast_pack_utf8, METH_O, "Pack texts into UTF-8 payload bytes and uint32 lengths."},
+    {"long_indexes", (PyCFunction)(void (*)(void))fast_long_indexes, METH_FASTCALL,
+     "Return indexes of strings in a list or tuple with at least threshold characters, or None."},
     {"normalize", fast_normalize, METH_O, "Normalize one text as the model does."},
     {"build_offset_lists", fast_build_offset_lists, METH_VARARGS,
      "Build lists of (start, end) tuples from native offset pairs."},

@@ -27,6 +27,8 @@ _NATIVE_BYTEORDER = "<" if sys.byteorder == "little" else ">"
 # With max_length, try this many characters per ID first if that is at most 1/8 of the text.
 _HEAD_CHARS = 16
 _HEAD_SHARE = 8
+# Limit failed retry attempts to 1/16 of each cut text's characters.
+_HEAD_BUDGET_SHARE = 16
 
 DEFAULT_MODEL = "bn-bpe-58k"
 _PRETRAINED = os.path.join(os.path.dirname(__file__), "pretrained")
@@ -204,32 +206,8 @@ def _utf8(texts: Iterable[str]) -> tuple[bytes, "array[int]"]:
     return data, array("I", map(len, encoded))
 
 
-class _Heads:
-    """Texts cut to their first characters, which grow until they settle every row's first IDs."""
-
-    def __init__(self, texts: Sequence[str], max_length: int) -> None:
-        self.texts = list(texts)
-        self.rows = self.texts.copy()
-        self.size = _HEAD_CHARS * max_length
-        # Characters that all attempts together may use, so that failed ones stay cheap.
-        self.budget = sum(map(len, self.texts)) // _HEAD_SHARE
-        self._cut(range(len(self.texts)))
-
-    def _cut(self, indexes: Iterable[int]) -> None:
-        for i in indexes:
-            self.rows[i] = _head(self.texts[i], self.size)
-        self.budget -= sum(map(len, self.rows))
-        if self.budget < 0:
-            self.rows = self.texts
-
-    def mark(self, lengths: "array[int]") -> None:
-        for i, (row, text) in enumerate(zip(self.rows, self.texts, strict=True)):
-            if len(row) < len(text):
-                lengths[i] |= _native.ROW_CUT
-
-    def grow(self, needed: "array[int]") -> None:
-        self.size *= _HEAD_SHARE
-        self._cut([i for i, need in enumerate(needed) if need])
+def _ignore_batch(_ids: memoryview, _ptr: int, _rows: "array[int]") -> None:
+    return None
 
 
 def _head(text: str, size: int) -> str:
@@ -242,13 +220,16 @@ def _head(text: str, size: int) -> str:
     return text
 
 
-def _longest(texts: Any) -> int:
+def _long_indexes(texts: Any, threshold: int) -> list[int] | None:
+    fast = _native._FAST
+    if fast is not None:
+        return cast(list[int] | None, fast.long_indexes(texts, threshold))
     if type(texts) is not list and type(texts) is not tuple:
-        return 0
+        return None
     try:
-        return max(map(len, texts), default=0)
+        return [i for i, item in enumerate(texts) if len(item) >= threshold] or None
     except TypeError:  # reported when the texts are packed
-        return 0
+        return None
 
 
 def _padded_lists(
@@ -791,32 +772,163 @@ class Tokenizer:
                 width=width,
             )
 
+        if max_length is not None and max_length <= sys.maxsize // (_HEAD_SHARE * _HEAD_CHARS):
+            size = _HEAD_CHARS * max_length
+            threshold = _HEAD_SHARE * size
+            if single:
+                text = cast(str, texts)
+                if len(text) >= threshold:
+                    head = _head(text, size)
+                    if len(head) < len(text):
+                        budget = len(text) // _HEAD_BUDGET_SHARE - len(head)
+                        while True:
+                            data, lengths, resolved_threads = self._batch([head], num_threads)
+                            if len(head) < len(text):
+                                lengths[0] |= _native.ROW_CUT
+                            try:
+                                return self._native.encode_rows(
+                                    data,
+                                    lengths,
+                                    resolved_threads,
+                                    build,
+                                    max_length=max_length,
+                                    special=special,
+                                    left_pad=left_pad,
+                                    width=width,
+                                )
+                            except _native.NeedText:
+                                size *= _HEAD_SHARE
+                                next_head = _head(text, size)
+                                budget -= len(next_head)
+                                head = next_head if budget >= 0 else text
+            elif (long_idx := _long_indexes(texts, threshold)) is not None:
+                items = texts if type(texts) is list else list(texts)
+                rows = items.copy()
+                cut = []
+                for i in long_idx:
+                    head = _head(items[i], size)
+                    if len(head) < len(items[i]):
+                        rows[i] = head
+                        cut.append(i)
+                if cut:
+                    if len(cut) == len(items):
+                        data, lengths, resolved_threads = self._batch(rows, num_threads)
+                        for i in cut:
+                            lengths[i] |= _native.ROW_CUT
+                        try:
+                            return self._native.encode_rows(
+                                data,
+                                lengths,
+                                resolved_threads,
+                                build,
+                                max_length=max_length,
+                                special=special,
+                                left_pad=left_pad,
+                                width=width,
+                            )
+                        except _native.NeedText:
+                            size *= _HEAD_SHARE
+                            pending: list[int] = []
+                            spent: list[int] = []
+                            budget_list: list[int] = []
+                            for i in cut:
+                                if not lengths[i]:
+                                    continue
+                                head = _head(items[i], size)
+                                used = len(rows[i]) + len(head)
+                                limit = len(items[i]) // _HEAD_BUDGET_SHARE
+                                if len(head) < len(items[i]) and used <= limit:
+                                    rows[i] = head
+                                    pending.append(i)
+                                    spent.append(used)
+                                    budget_list.append(limit)
+                                else:
+                                    rows[i] = items[i]
+                            if pending:
+                                self._settle_heads(
+                                    items,
+                                    rows,
+                                    pending,
+                                    spent,
+                                    budget_list,
+                                    size,
+                                    num_threads,
+                                    max_length,
+                                    special,
+                                )
+                    else:
+                        self._settle_heads(
+                            items,
+                            rows,
+                            cut,
+                            [len(rows[i]) for i in cut],
+                            [len(items[i]) // _HEAD_BUDGET_SHARE for i in cut],
+                            size,
+                            num_threads,
+                            max_length,
+                            special,
+                        )
+                    texts = rows
+
         batch = [texts] if isinstance(texts, str) else texts
-        heads = None
-        if max_length is not None:
-            longest = len(texts) if single else _longest(texts)
-            if longest >= _HEAD_SHARE * _HEAD_CHARS * max_length:
-                heads = _Heads(batch, max_length)
-        while True:
-            data, lengths, resolved_threads = self._batch(
-                batch if heads is None else heads.rows, num_threads
-            )
-            if heads is not None:
-                heads.mark(lengths)
+        data, lengths, resolved_threads = self._batch(batch, num_threads)
+        return self._native.encode_rows(
+            data,
+            lengths,
+            resolved_threads,
+            build,
+            max_length=max_length or 0,
+            special=special,
+            left_pad=left_pad,
+            width=width,
+        )
+
+    def _settle_heads(
+        self,
+        items: list[str],
+        rows: list[str],
+        pending: list[int],
+        spent: list[int],
+        budgets: list[int],
+        size: int,
+        num_threads: int | None,
+        max_length: int,
+        special: bool,
+    ) -> None:
+        """Probe only unsettled cut rows until each prefix is final or exceeds its budget."""
+        while pending:
+            probe = [rows[i] for i in pending]
+            data, lengths, resolved_threads = self._batch(probe, num_threads)
+            for k in range(len(probe)):
+                lengths[k] |= _native.ROW_CUT
             try:
-                return self._native.encode_rows(
+                self._native.encode_rows(
                     data,
                     lengths,
                     resolved_threads,
-                    build,
-                    max_length=max_length or 0,
+                    _ignore_batch,
+                    max_length=max_length,
                     special=special,
-                    left_pad=left_pad,
-                    width=width,
                 )
+                return
             except _native.NeedText:
-                assert heads is not None
-                heads.grow(lengths)
+                size *= _HEAD_SHARE
+                still: list[int] = []
+                still_spent: list[int] = []
+                still_budgets: list[int] = []
+                for pos, i in enumerate(pending):
+                    if not lengths[pos]:
+                        continue
+                    head = _head(items[i], size)
+                    used = spent[pos] + len(head)
+                    if len(head) < len(items[i]) and used <= budgets[pos]:
+                        rows[i] = head
+                        still.append(i)
+                        still_spent.append(used)
+                        still_budgets.append(budgets[pos])
+                    else:
+                        rows[i] = items[i]
+                pending, spent, budgets = still, still_spent, still_budgets
 
     def _vocabulary(self) -> list[str]:
         self._native.check_open()
