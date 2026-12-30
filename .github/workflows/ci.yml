@@ -68,6 +68,9 @@ jobs:
       - name: Windows Go atomicfile tests
         if: runner.os == 'Windows'
         run: go test ./internal/atomicfile
+      - name: Windows Go fetch tests
+        if: runner.os == 'Windows'
+        run: go test ./corpus -run 'Fetch|Manifest' -count=1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
