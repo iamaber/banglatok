@@ -266,3 +266,42 @@ func TestLargeBatchesMatchAcrossWorkers(t *testing.T) {
 		}
 	}
 }
+
+func TestEncodeBatchCutRows(t *testing.T) {
+	model := bundledModel(t)
+	r := &Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+	long := strings.Repeat("আমি বাংলায় গান গাই। ", 400)
+	cut := strings.LastIndexByte(long[:4000], ' ')
+	texts := []string{"ami", long, "", long, "   " + long}
+	layout := Layout{MaxLength: 32, Special: true, Width: -1}
+	want, wantRows := encodeLayout(t, r, texts, 1, layout)
+	encode := func(threads int, layout Layout, last string) (*Batch, []uint32, error) {
+		text, lengths := byteLengths([]string{texts[0], long[:cut], "", long, last})
+		lengths[1] |= RowCut
+		lengths[4] |= RowCut
+		batch, err := r.EncodeBatch(1, text, lengths, threads, layout)
+		return batch, lengths, err
+	}
+	for _, threads := range []int{1, 4} {
+		if _, lengths, err := encode(threads, layout, "   "); !errors.Is(err, ErrNeedText) || !slices.Equal(lengths, []uint32{0, 0, 0, 0, 1}) {
+			t.Fatalf("threads=%d: %v %v", threads, lengths, err)
+		}
+		if _, lengths, err := encode(threads, Layout{}, "   "+long[:cut]); !errors.Is(err, ErrNeedText) || !slices.Equal(lengths, []uint32{0, 1, 0, 0, 1}) {
+			t.Fatalf("threads=%d without a limit: %v %v", threads, lengths, err)
+		}
+		batch, rows, err := encode(threads, layout, "   "+long[:cut])
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := make([]uint32, batch.Size())
+		batch.Write(out, rows)
+		if !slices.Equal(out, want) || !slices.Equal(rows, wantRows) {
+			t.Fatalf("threads=%d: cut rows differ", threads)
+		}
+	}
+	batch, _, err := encode(1, Layout{MaxLength: 2, Special: true}, "")
+	if err != nil || batch.Size() != 10 {
+		t.Fatalf("no room for text: %v", err)
+	}
+	batch.Release()
+}

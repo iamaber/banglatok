@@ -20,6 +20,12 @@ var ErrLayout = errors.New("invalid batch layout")
 
 var ErrBatchSize = errors.New("encoded batch is too large")
 
+var ErrNeedText = errors.New("a cut row ended before its IDs were final")
+
+// RowCut in a batch length marks a row that is only the start of its text, cut before ASCII
+// whitespace.
+const RowCut = 1 << 31
+
 type Layout struct {
 	MaxLength int // 0 keeps all; includes control IDs
 	Special   bool
@@ -60,7 +66,8 @@ type Batch struct {
 
 type PairBatch struct{ Batch }
 
-// text may alias caller-owned memory until Write or Release.
+// text may alias caller-owned memory until Write or Release. ErrNeedText sets lengths to 1 for the
+// cut rows that need more text and to 0 for the others.
 func (r *Registry) EncodeBatch(handle uint64, text string, lengths []uint32, threads int, layout Layout) (*Batch, error) {
 	model, err := r.model(handle)
 	if err != nil {
@@ -69,11 +76,30 @@ func (r *Registry) EncodeBatch(handle uint64, text string, lengths []uint32, thr
 	if !layout.valid(false) {
 		return nil, ErrLayout
 	}
+	var open []bool
+	for i, n := range lengths {
+		if n&RowCut != 0 {
+			if open == nil {
+				open = make([]bool, len(lengths))
+			}
+			open[i] = true
+			lengths[i] = n &^ RowCut
+		}
+	}
 	texts, ok := splitBytes(text, lengths)
 	if !ok {
 		return nil, ErrBatchLengths
 	}
-	return encodeBatch(model, texts, Threads(threads), layout)
+	batch, err := encodeBatch(model, texts, open, Threads(threads), layout)
+	if errors.Is(err, ErrNeedText) {
+		clear(lengths)
+		for i, needed := range open {
+			if needed {
+				lengths[i] = 1
+			}
+		}
+	}
+	return batch, err
 }
 
 func (r *Registry) CountBatch(handle uint64, text string, lengths []uint32, threads int) error {
@@ -86,7 +112,7 @@ func (r *Registry) CountBatch(handle uint64, text string, lengths []uint32, thre
 		return ErrBatchLengths
 	}
 	counts := make([]int, len(texts))
-	chunks, _ := encodeChunks(model, texts, counts, Threads(threads), 0)
+	chunks, _ := encodeChunks(model, texts, counts, nil, Threads(threads), 0)
 	releaseChunks(chunks)
 	for i, n := range counts {
 		lengths[i] = uint32(n)
@@ -94,25 +120,30 @@ func (r *Registry) CountBatch(handle uint64, text string, lengths []uint32, thre
 	return nil
 }
 
-func encodeBatch(model *tokenizer.Tokenizer, texts []string, threads int, layout Layout) (*Batch, error) {
+func encodeBatch(model *tokenizer.Tokenizer, texts []string, open []bool, threads int, layout Layout) (*Batch, error) {
 	b := &Batch{rows: len(texts), layout: layout, workers: 1}
-	b.encode(model, texts, threads)
+	b.encode(model, texts, open, threads)
+	if slices.Contains(open, true) {
+		b.Release()
+		return nil, ErrNeedText
+	}
 	if err := b.shape(); err != nil {
 		return nil, err
 	}
 	return b, nil
 }
 
-func (b *Batch) encode(model *tokenizer.Tokenizer, texts []string, threads int) (budget int) {
+func (b *Batch) encode(model *tokenizer.Tokenizer, texts []string, open []bool, threads int) (budget int) {
 	b.parts = make([][]int, len(texts))
 	if b.layout.MaxLength > 0 {
 		budget = b.layout.MaxLength - b.layout.controls(b.pair)
 		if budget == 0 {
+			clear(open)
 			return 0
 		}
 	}
 	counts := make([]int, len(texts))
-	b.chunks, b.workers = encodeChunks(model, texts, counts, threads, budget)
+	b.chunks, b.workers = encodeChunks(model, texts, counts, open, threads, budget)
 	for _, c := range b.chunks {
 		ids := c.ids
 		for i := c.first; i < c.last; i++ {
@@ -304,7 +335,7 @@ func (r *Registry) EncodePairBatch(
 func encodePairBatch(model *tokenizer.Tokenizer, textsA, textsB []string, threads int, layout Layout) (*PairBatch, error) {
 	count := len(textsA)
 	b := &PairBatch{Batch{rows: count, pair: true, layout: layout, workers: 1}}
-	if budget := b.encode(model, slices.Concat(textsA, textsB), threads); budget > 0 {
+	if budget := b.encode(model, slices.Concat(textsA, textsB), nil, threads); budget > 0 {
 		parallelFor(count, b.workers, func(i int) {
 			first, second := b.parts[i], b.parts[count+i]
 			la, lb := len(first), len(second)

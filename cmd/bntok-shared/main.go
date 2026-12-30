@@ -37,6 +37,7 @@ const (
 	encodeTooLarge    = -4
 	decodeInvalidID   = -5
 	decodeInvalidUTF8 = -6
+	encodeNeedText    = -7
 )
 
 // Returns ID count (> capacity means retry); caller retains input/output memory.
@@ -119,12 +120,15 @@ func batchErrorStatus(err error) C.longlong {
 		return encodeInvalid
 	case errors.Is(err, native.ErrBatchSize):
 		return encodeTooLarge
+	case errors.Is(err, native.ErrNeedText):
+		return encodeNeedText
 	default:
 		return encodeClosed
 	}
 }
 
 // Overwrites lengths with row lengths; uses out or *allocated (free with bntok_free).
+// native.RowCut marks rows that hold only the start of their text; see EncodeBatch.
 //
 //export bntok_encode_batch
 func bntok_encode_batch(handle C.ulonglong, data *C.char, length C.int, lengths *C.uint32_t, count C.int, threads C.int,

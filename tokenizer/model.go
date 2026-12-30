@@ -445,6 +445,14 @@ func (t *Tokenizer) AppendEncode(dst []int, text string) []int {
 
 // AppendEncodeLimit appends at most limit IDs of Encode(text); limit <= 0 appends all.
 func (t *Tokenizer) AppendEncodeLimit(dst []int, text string, limit int) []int {
+	ids, _ := t.AppendEncodePrefix(dst, text, limit)
+	return ids
+}
+
+// AppendEncodePrefix is AppendEncodeLimit for the start of a longer text, cut before ASCII
+// whitespace. final reports that the appended IDs are the first limit IDs of any such text.
+// It relies on normalization and pre-tokenization never looking across that whitespace.
+func (t *Tokenizer) AppendEncodePrefix(dst []int, text string, limit int) (ids []int, final bool) {
 	limit = max(limit, 0)
 	if dst == nil {
 		capHint := len(text) / 4
@@ -455,10 +463,13 @@ func (t *Tokenizer) AppendEncodeLimit(dst []int, text string, limit int) []int {
 	}
 	if t.model.Version == 3 {
 		ids, pending, resume, done := t.appendV3IfNormalized(dst, text, limit)
-		if done {
-			return ids
+		if !done {
+			return t.appendV3From(ids, len(dst), pending, Normalize(text[resume:]), limit)
 		}
-		return t.appendV3From(ids, len(dst), pending, Normalize(text[resume:]), limit)
+		if t.model.Stage1Merges == 0 {
+			pending = len(ids)
+		}
+		return ids, limit > 0 && pending-len(dst) >= limit
 	}
 	var scratch []viterbiState
 	if t.model.Algorithm != "bpe" {
@@ -466,10 +477,10 @@ func (t *Tokenizer) AppendEncodeLimit(dst []int, text string, limit int) []int {
 		scratch = local[:]
 	}
 	ids, resume, done := t.appendIfNormalized(dst, text, &scratch, limit)
-	if done {
-		return ids
+	if !done {
+		ids = t.appendNormalized(ids, len(dst), Normalize(text[resume:]), &scratch, limit)
 	}
-	return t.appendNormalized(ids, len(dst), Normalize(text[resume:]), &scratch, limit)
+	return ids, limit > 0 && len(ids)-len(dst) >= limit
 }
 
 func hasNFCBoundaryBefore(s string) bool {
@@ -789,15 +800,15 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) (ids
 }
 
 func (t *Tokenizer) appendV3(dst []int, norm string, limit int) []int {
-	return t.appendV3From(dst, len(dst), len(dst), norm, limit)
+	ids, _ := t.appendV3From(dst, len(dst), len(dst), norm, limit)
+	return ids
 }
 
 // appendV3From requires norm to follow whitespace. ids[:first] belong to the caller and
-// ids[pending:] are an open Stage-2 island.
-func (t *Tokenizer) appendV3From(ids []int, first, pending int, norm string, limit int) []int {
+// ids[pending:] are an open Stage-2 island. stopped reports that limit IDs were final.
+func (t *Tokenizer) appendV3From(ids []int, first, pending int, norm string, limit int) (_ []int, stopped bool) {
 	cache := t.cache
 	useStage2 := t.model.Stage1Merges > 0
-	stopped := false
 	preTokenize(t.model.PreTokenizer, norm, func(hasSpace bool, tok string) bool {
 		var c *wordSlot
 		if !hasSpace {
@@ -834,7 +845,7 @@ func (t *Tokenizer) appendV3From(ids []int, first, pending int, norm string, lim
 	if limit > 0 && len(ids)-first > limit {
 		ids = ids[:first+limit]
 	}
-	return ids
+	return ids, stopped
 }
 
 // Normalize never joins text across a space, so when done is false the caller can continue with

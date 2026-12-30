@@ -249,6 +249,93 @@ class TokenizerTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "return_tensors"):
                 tok("a", return_tensors=cast(Any, "tf"))
 
+    def test_max_length_reads_only_the_start_of_long_texts(self) -> None:
+        words = "আমি বাংলায় গান গাই। don't stop 🙂 ১২৩৪ "
+        long = words * 2000
+        cases = {
+            "plain": long,
+            "starts with spaces": " " * 3000 + long,
+            "sparse": long.replace(" ", " " * 90),
+            "newlines": long.replace(" ", "\n"),
+            "no-break spaces": long.replace(" ", "\u00a0" * 3 + " "),
+            "U+09DF": long.replace(" ", "\u09df "),
+            "no whitespace": long.replace(" ", ""),
+            "only spaces": " " * 60000,
+            "ascii": "ami banglay gaan gai " * 4000,
+        }
+        texts = [*cases.values(), "", "ami", long]
+        encode_rows = _native.NativeHandle.encode_rows
+        sizes: list[int] = []
+
+        def record(handle: Any, data: bytes, *args: Any, **kwargs: Any) -> Any:
+            sizes.append(len(data))
+            return encode_rows(handle, data, *args, **kwargs)
+
+        saved_fast = _native._FAST
+        try:
+            for name in ("bn-bpe-58k", "bn-bpe-28k"):
+                with Tokenizer.from_pretrained(name) as tok:
+                    offsets = tok(texts, add_special_tokens=False, return_offsets_mapping=True)
+                    for fast, special in ((saved_fast, True), (saved_fast, False), (None, True)):
+                        _native._FAST = fast
+                        for max_length in (3, 32):
+                            for padding in (False, "max_length"):
+                                want = reference_call(tok, texts, special, max_length, padding)
+                                for threads in (1, 4):
+                                    got = tok(
+                                        texts,
+                                        add_special_tokens=special,
+                                        max_length=max_length,
+                                        padding=padding,
+                                        num_threads=threads,
+                                    )
+                                    self.assertEqual(got, want)
+                                for i, text in enumerate(texts):
+                                    one = tok(
+                                        text,
+                                        add_special_tokens=special,
+                                        max_length=max_length,
+                                        padding=padding,
+                                    )
+                                    self.assertEqual(one["input_ids"], want["input_ids"][i])
+                    got = tok(
+                        texts, add_special_tokens=False, max_length=9, return_offsets_mapping=True
+                    )
+                    self.assertEqual(
+                        got["offset_mapping"], [row[:9] for row in offsets["offset_mapping"]]
+                    )
+                    with unittest.mock.patch.object(_native.NativeHandle, "encode_rows", record):
+                        tok(cases["plain"], max_length=32)
+                        self.assertLess(sum(sizes), 5000)
+                        sizes.clear()
+                        tok(cases["starts with spaces"], max_length=32)
+                        self.assertGreater(len(sizes), 1)
+                        self.assertLess(sum(sizes), 50000)
+                        sizes.clear()
+        finally:
+            _native._FAST = saved_fast
+
+    def test_max_length_ignores_a_surrogate_it_does_not_read(self) -> None:
+        long = "আমি ভালো আছি " * 5000
+        saved_fast = _native._FAST
+        try:
+            with Tokenizer(self.path) as tok:
+                for fast in (saved_fast, None):
+                    _native._FAST = fast
+                    want = tok(long, max_length=8)
+                    self.assertEqual(tok(long + "\ud800", max_length=8), want)
+                    for text in ("\ud800 " + long, "আমি \ud800"):
+                        with self.assertRaises(UnicodeEncodeError):
+                            tok(text, max_length=8)
+                    with self.assertRaises(UnicodeEncodeError):
+                        tok(long + "\ud800")
+                    with self.assertRaises(TypeError):
+                        tok(cast(Any, [long, None]), max_length=8)
+                    with self.assertRaises(TypeError):
+                        tok(cast(Any, [long, long.encode()]), max_length=8)
+        finally:
+            _native._FAST = saved_fast
+
     def test_call_huge_max_length(self) -> None:
         with Tokenizer.from_pretrained("bn-bpe-28k") as tok:
             for max_length in (2**31, 2**63, 2**64 + 5):

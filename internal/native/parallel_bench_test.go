@@ -18,7 +18,7 @@ func BenchmarkEncodeBatch(b *testing.B) {
 			b.Run(fmt.Sprintf("bytes=%d/threads=%d", total, threads), func(b *testing.B) {
 				b.SetBytes(int64(len(texts) * len(text)))
 				for b.Loop() {
-					batch, err := encodeBatch(model, texts, threads, Layout{})
+					batch, err := encodeBatch(model, texts, nil, threads, Layout{})
 					if err != nil {
 						b.Fatal(err)
 					}

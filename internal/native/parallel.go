@@ -28,7 +28,8 @@ func Threads(n int) int {
 	return n
 }
 
-func encodeChunks(model *tokenizer.Tokenizer, texts []string, counts []int, threads, limit int) ([]chunk, int) {
+// encodeChunks clears open[i] once the first limit IDs of row i are final; open may be nil.
+func encodeChunks(model *tokenizer.Tokenizer, texts []string, counts []int, open []bool, threads, limit int) ([]chunk, int) {
 	chunks, workers := split(texts, threads)
 	parallelFor(len(chunks), workers, func(idx int) {
 		c := &chunks[idx]
@@ -36,8 +37,12 @@ func encodeChunks(model *tokenizer.Tokenizer, texts []string, counts []int, thre
 		ids := (*c.buffer)[:0]
 		for i := c.first; i < c.last; i++ {
 			start := len(ids)
-			ids = model.AppendEncodeLimit(ids, texts[i], limit)
+			var final bool
+			ids, final = model.AppendEncodePrefix(ids, texts[i], limit)
 			counts[i] = len(ids) - start
+			if final && open != nil {
+				open[i] = false
+			}
 		}
 		c.ids = ids
 	})

@@ -24,6 +24,10 @@ _BYTE_OFFSET = 4
 _SPACE_ID = _BYTE_OFFSET + 0x20
 _NATIVE_BYTEORDER = "<" if sys.byteorder == "little" else ">"
 
+# With max_length, try this many characters per ID first if that is at most 1/8 of the text.
+_HEAD_CHARS = 16
+_HEAD_SHARE = 8
+
 DEFAULT_MODEL = "bn-bpe-58k"
 _PRETRAINED = os.path.join(os.path.dirname(__file__), "pretrained")
 
@@ -198,6 +202,53 @@ def _utf8(texts: Iterable[str]) -> tuple[bytes, "array[int]"]:
         raise TypeError("texts must be strings")
     data = b"".join(encoded)
     return data, array("I", map(len, encoded))
+
+
+class _Heads:
+    """Texts cut to their first characters, which grow until they settle every row's first IDs."""
+
+    def __init__(self, texts: Sequence[str], max_length: int) -> None:
+        self.texts = list(texts)
+        self.rows = self.texts.copy()
+        self.size = _HEAD_CHARS * max_length
+        # Characters that all attempts together may use, so that failed ones stay cheap.
+        self.budget = sum(map(len, self.texts)) // _HEAD_SHARE
+        self._cut(range(len(self.texts)))
+
+    def _cut(self, indexes: Iterable[int]) -> None:
+        for i in indexes:
+            self.rows[i] = _head(self.texts[i], self.size)
+        self.budget -= sum(map(len, self.rows))
+        if self.budget < 0:
+            self.rows = self.texts
+
+    def mark(self, lengths: "array[int]") -> None:
+        for i, (row, text) in enumerate(zip(self.rows, self.texts, strict=True)):
+            if len(row) < len(text):
+                lengths[i] |= _native.ROW_CUT
+
+    def grow(self, needed: "array[int]") -> None:
+        self.size *= _HEAD_SHARE
+        self._cut([i for i, need in enumerate(needed) if need])
+
+
+def _head(text: str, size: int) -> str:
+    """Cut text at a space or newline after about size characters, if that drops most of it."""
+    if isinstance(text, str) and len(text) >= _HEAD_SHARE * size:
+        for space in " \n":
+            end = text.find(space, size, 2 * size)
+            if end >= 0:
+                return text[:end]
+    return text
+
+
+def _longest(texts: Any) -> int:
+    if type(texts) is not list and type(texts) is not tuple:
+        return 0
+    try:
+        return max(map(len, texts), default=0)
+    except TypeError:  # reported when the texts are packed
+        return 0
 
 
 def _padded_lists(
@@ -642,8 +693,7 @@ class Tokenizer:
             ids_view: memoryview,
             ids_ptr: int,
             row_lengths: "array[int]",
-            split_lengths: "array[int] | None",
-            resolved_threads: int,
+            split_lengths: "array[int] | None" = None,
         ) -> dict[str, Any]:
             count = len(row_lengths)
             stride = len(ids_view) // count if count else 0
@@ -734,26 +784,39 @@ class Tokenizer:
                 data_b,
                 lengths_b,
                 resolved_threads,
-                lambda ids, ptr, rows, splits: build(ids, ptr, rows, splits, resolved_threads),
+                build,
                 max_length=max_length or 0,
                 special=special,
                 left_pad=left_pad,
                 width=width,
             )
 
-        data, lengths, resolved_threads = self._batch(
-            [texts] if isinstance(texts, str) else texts, num_threads
-        )
-        return self._native.encode_rows(
-            data,
-            lengths,
-            resolved_threads,
-            lambda ids, ptr, rows: build(ids, ptr, rows, None, resolved_threads),
-            max_length=max_length or 0,
-            special=special,
-            left_pad=left_pad,
-            width=width,
-        )
+        batch = [texts] if isinstance(texts, str) else texts
+        heads = None
+        if max_length is not None:
+            longest = len(texts) if single else _longest(texts)
+            if longest >= _HEAD_SHARE * _HEAD_CHARS * max_length:
+                heads = _Heads(batch, max_length)
+        while True:
+            data, lengths, resolved_threads = self._batch(
+                batch if heads is None else heads.rows, num_threads
+            )
+            if heads is not None:
+                heads.mark(lengths)
+            try:
+                return self._native.encode_rows(
+                    data,
+                    lengths,
+                    resolved_threads,
+                    build,
+                    max_length=max_length or 0,
+                    special=special,
+                    left_pad=left_pad,
+                    width=width,
+                )
+            except _native.NeedText:
+                assert heads is not None
+                heads.grow(lengths)
 
     def _vocabulary(self) -> list[str]:
         self._native.check_open()

@@ -293,7 +293,7 @@ for text, size in zip(documents, sizes):
     budget -= size
 ```
 
-To limit a text to `n` tokens, use `tok(text, max_length=n, add_special_tokens=False)["input_ids"]`. Decoding can raise `ValueError` if the limit splits a character encoded as UTF-8 bytes. Drop the incomplete character's byte tokens or choose a different limit.
+To limit a text to `n` tokens, use `tok(text, max_length=n, add_special_tokens=False)["input_ids"]`. Decoding can raise `ValueError` if the limit splits a character encoded as UTF-8 bytes. Drop the incomplete character's byte tokens or choose a different limit. For a text much longer than the limit, the tokenizer reads only the start, so a lone surrogate after that part does not raise `UnicodeEncodeError`.
 
 ### Tokenize a dataset with Hugging Face Datasets
 

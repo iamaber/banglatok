@@ -47,6 +47,7 @@ _CLOSED = -1
 _TOO_LARGE = -4
 _DECODE_INVALID_ID = -5
 _DECODE_INVALID_UTF8 = -6
+_NEED_TEXT = -7
 _AUTO_THREADS = 0
 _MAX_KEPT_IDS = 1 << 20
 _MAX_KEPT_BYTES = 1 << 20
@@ -54,6 +55,12 @@ _MAX_KEPT_OFFSETS = 2 * _MAX_KEPT_IDS
 _MAX_PAYLOAD = 2**31 - 1
 _MAX_THREADS = 1024
 _LONGER_THAN_ANY_ROW = _MAX_PAYLOAD + 1
+# Added to a row length: the row is only the start of its text, cut before ASCII whitespace.
+ROW_CUT = 1 << 31
+
+
+class NeedText(Exception):
+    """Cut rows ended before their IDs were final; the row lengths are now 1 for those rows."""
 
 
 def as_index(value: object) -> int | None:
@@ -318,6 +325,8 @@ def _batch_error(status: int) -> Exception:
         return ValueError("unknown or closed tokenizer handle")
     if status == _TOO_LARGE:
         return MemoryError("encoded batch is too large")
+    if status == _NEED_TEXT:
+        return NeedText()
     return RuntimeError("invalid native batch request")
 
 
