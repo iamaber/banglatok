@@ -827,6 +827,133 @@ print("OK")
                     with self.assertRaisesRegex(TypeError, "token ID"):
                         tok.id_to_token(cast(Any, bad))
 
+    def test_as_index_custom_and_bool_dtypes(self) -> None:
+        from enum import IntEnum
+
+        class MyBool:
+            dtype = "bool"
+
+            def __index__(self) -> int:
+                return 1
+
+        class MyTorchBool:
+            dtype = "torch.bool"
+
+            def __index__(self) -> int:
+                return 1
+
+        class FakeNumpyBool:
+            __module__ = "numpy"
+            dtype = "bool"
+
+            def __index__(self) -> int:
+                return 1
+
+        class MyInt:
+            def __index__(self) -> int:
+                return 5
+
+        class MyEnum(IntEnum):
+            ZERO = 0
+
+        self.assertEqual(_native.as_index(42), 42)
+        self.assertEqual(_native.as_index(MyInt()), 5)
+        self.assertEqual(_native.as_index(MyEnum.ZERO), 0)
+        for bad in (True, False, MyBool(), MyTorchBool(), FakeNumpyBool(), 1.5, "0", None):
+            with self.subTest(bad=bad):
+                self.assertIsNone(_native.as_index(bad))
+
+    @unittest.skipUnless(importlib.util.find_spec("numpy"), "NumPy is not installed")
+    def test_as_index_numpy_and_decode_error_paths(self) -> None:
+        from collections import deque
+
+        import numpy
+
+        class MyNumpyBool:
+            dtype = numpy.dtype("bool")
+
+            def __index__(self) -> int:
+                return 1
+
+        class SubInt64(numpy.int64):
+            dtype = "bool"
+
+        for kind in (
+            numpy.int8,
+            numpy.int16,
+            numpy.int32,
+            numpy.int64,
+            numpy.uint8,
+            numpy.uint16,
+            numpy.uint32,
+            numpy.uint64,
+        ):
+            with self.subTest(kind=kind):
+                self.assertEqual(_native.as_index(kind(7)), 7)
+                self.assertIs(type(_native.as_index(kind(7))), int)
+        for bad in (numpy.bool_(True), numpy.bool_(False), MyNumpyBool(), SubInt64(1)):
+            with self.subTest(bad=bad):
+                self.assertIsNone(_native.as_index(bad))
+        self.assertEqual(_native.as_index(numpy.array(42)), 42)
+        self.assertIsNone(_native.as_index(numpy.array(True)))
+        self.assertIsNone(_native.as_index(numpy.array([42])))
+        self.assertIsNone(_native.as_index(numpy.array([42, 43])))
+
+        with Tokenizer(self.path) as tok:
+            oob = numpy.int64(tok.vocab_size + 10)
+            neg = numpy.int64(-1)
+            ok = numpy.int64(260)
+            obj_oob = numpy.array([ok, oob], dtype=object)
+            obj_bool = numpy.array([ok, oob, numpy.bool_(True)], dtype=object)
+            for ids in (iter([ok, oob]), deque([ok, oob]), obj_oob, iter([ok, neg])):
+                with self.subTest(ids=type(ids).__name__), self.assertRaises(ValueError):
+                    tok.decode(cast(Any, ids))
+            for ids in (
+                iter([ok, oob, numpy.bool_(True)]),
+                deque([ok, oob, numpy.bool_(False)]),
+                obj_bool,
+                iter([ok, oob, True]),
+                iter([ok, oob, MyNumpyBool()]),
+            ):
+                with self.subTest(bad_ids=type(ids).__name__), self.assertRaises(TypeError):
+                    tok.decode(cast(Any, ids))
+            with self.assertRaises(ValueError):
+                tok.decode_batch(cast(Any, [[ok, oob], numpy.array([ok], dtype=numpy.int64)]))
+            with self.assertRaises(TypeError):
+                tok.decode_batch(
+                    cast(Any, [[ok, oob, numpy.bool_(True)], numpy.array([ok], dtype=numpy.int64)])
+                )
+
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "PyTorch is not installed")
+    def test_as_index_torch_never_caches_shared_tensor_class(self) -> None:
+        import torch
+
+        class SubTensor(torch.Tensor):
+            pass
+
+        with Tokenizer(self.path) as tok:
+            # Interleave integer and bool tensors sharing class torch.Tensor.
+            self.assertEqual(_native.as_index(torch.tensor(0, dtype=torch.int64)), 0)
+            self.assertIsNone(_native.as_index(torch.tensor(True)))
+            self.assertEqual(_native.as_index(torch.tensor(5, dtype=torch.int32)), 5)
+            self.assertIsNone(_native.as_index(torch.tensor(False)))
+            self.assertEqual(_native.as_index(torch.tensor(3, dtype=torch.uint8)), 3)
+            self.assertEqual(_native.as_index(torch.tensor([4])), 4)
+            self.assertIsNone(_native.as_index(torch.tensor([4, 5])))
+            self.assertIsNone(_native.as_index(torch.tensor(1.5)))
+            self.assertIsNone(_native.as_index(torch.tensor(True).as_subclass(SubTensor)))
+            self.assertEqual(
+                tok.id_to_token(cast(Any, torch.tensor(0, dtype=torch.int64))), "<pad>"
+            )
+            with self.assertRaises(TypeError):
+                tok.id_to_token(cast(Any, torch.tensor(True)))
+            oob = torch.tensor(tok.vocab_size + 10, dtype=torch.int64)
+            ok = torch.tensor(260, dtype=torch.int64)
+            with self.assertRaises(ValueError):
+                tok.decode(cast(Any, iter([ok, oob])))
+            with self.assertRaises(TypeError):
+                tok.decode(cast(Any, iter([ok, oob, torch.tensor(True)])))
+
     def test_decode_error_types_match_without_extension(self) -> None:
         # A non-integer ID anywhere raises TypeError, even after an out-of-range one.
         huge = 2**100

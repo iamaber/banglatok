@@ -8,7 +8,7 @@ import sys
 import threading
 import weakref
 from array import array
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from functools import lru_cache
 from typing import Any, SupportsIndex, TypedDict, TypeVar, cast
 
@@ -56,10 +56,116 @@ _MAX_THREADS = 1024
 _LONGER_THAN_ANY_ROW = _MAX_PAYLOAD + 1
 
 
+_NUMPY_INT_NAMES = (
+    "int8",
+    "int16",
+    "int32",
+    "int64",
+    "uint8",
+    "uint16",
+    "uint32",
+    "uint64",
+    "intc",
+    "uintc",
+    "intp",
+    "uintp",
+    "longlong",
+    "ulonglong",
+    "byte",
+    "ubyte",
+    "short",
+    "ushort",
+    "long",
+    "ulong",
+)
+_numpy_int_types: frozenset[type[Any]] = frozenset()
+_exact_index_types: frozenset[type[Any]] = frozenset((int,))
+_numpy_bool_type: type[Any] | None = None
+_numpy_mod: object = None
+_torch_tensor_type: type[Any] | None = None
+_torch_bool_dtype: object = None
+_torch_mod: object = None
+
+
+def _load_numpy_types() -> None:
+    global _numpy_int_types, _exact_index_types, _numpy_bool_type, _numpy_mod
+    np_mod = sys.modules.get("numpy")
+    if np_mod is None or np_mod is _numpy_mod:
+        return
+    types: set[type[Any]] = set()
+    for name in _NUMPY_INT_NAMES:
+        cls = getattr(np_mod, name, None)
+        if type(cls) is type and cls.__module__ == "numpy":
+            types.add(cls)
+    bool_cls = getattr(np_mod, "bool_", None)
+    _numpy_bool_type = (
+        bool_cls if type(bool_cls) is type and bool_cls.__module__ == "numpy" else None
+    )
+    _numpy_int_types = frozenset(types)
+    _exact_index_types = _numpy_int_types | {int}
+    _numpy_mod = np_mod
+
+
+def _load_torch_types() -> None:
+    global _torch_tensor_type, _torch_bool_dtype, _torch_mod
+    torch_mod = sys.modules.get("torch")
+    if torch_mod is None or torch_mod is _torch_mod:
+        return
+    tensor_cls = getattr(torch_mod, "Tensor", None)
+    bool_dtype = getattr(torch_mod, "bool", None)
+    # Publish _torch_bool_dtype before _torch_tensor_type so concurrent readers
+    # never compare a tensor's dtype against None.
+    _torch_bool_dtype = bool_dtype
+    _torch_tensor_type = (
+        tensor_cls
+        if bool_dtype is not None
+        and isinstance(tensor_cls, type)
+        and tensor_cls.__module__ == "torch"
+        else None
+    )
+    _torch_mod = torch_mod
+
+
+def _only_exact_integers(values: Iterable[object]) -> bool:
+    types = set(map(type, values))
+    if not types:
+        return True
+    if _numpy_mod is None and "numpy" in sys.modules:
+        _load_numpy_types()
+    return types <= _exact_index_types
+
+
 def as_index(value: object) -> int | None:
     if type(value) is int:
         return value
-    if isinstance(value, bool) or str(getattr(value, "dtype", "")) in ("bool", "torch.bool"):
+    if type(value) in _numpy_int_types:
+        return operator.index(cast(SupportsIndex, value))
+    if type(value) is _torch_tensor_type:
+        if cast(Any, value).dtype is _torch_bool_dtype:
+            return None
+        try:
+            return operator.index(cast(SupportsIndex, value))
+        except TypeError:
+            return None
+    if isinstance(value, bool) or type(value) is _numpy_bool_type:
+        return None
+    mod = type(value).__module__
+    if mod == "numpy":
+        _load_numpy_types()
+        if type(value) in _numpy_int_types:
+            return operator.index(cast(SupportsIndex, value))
+        if type(value) is _numpy_bool_type:
+            return None
+    elif mod == "torch":
+        _load_torch_types()
+        if type(value) is _torch_tensor_type:
+            if cast(Any, value).dtype is _torch_bool_dtype:
+                return None
+            try:
+                return operator.index(cast(SupportsIndex, value))
+            except TypeError:
+                return None
+    if str(getattr(value, "dtype", "")) in ("bool", "torch.bool"):
         return None
     try:
         return operator.index(cast(SupportsIndex, value))

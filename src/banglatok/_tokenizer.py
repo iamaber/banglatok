@@ -5,12 +5,13 @@ import os
 import sys
 import threading
 from array import array
+from collections import deque
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from typing import Any, Literal, cast, overload
 
 from . import _native
 from ._hf import _PIECE_OFFSET, tokenizer_config, tokenizer_json
-from ._native import NativeHandle, as_index
+from ._native import NativeHandle, _only_exact_integers, as_index
 from ._native import normalize as _normalize
 from ._native import threads as _threads
 
@@ -148,7 +149,13 @@ def _require_integer_ids(rows: Iterable[Any]) -> None:
     # Match _fast.c: report non-integer IDs before out-of-range errors.
     for row in rows:
         values = row.tolist() if hasattr(row, "tolist") else row
-        if isinstance(values, (str, bytes, bytearray)) or any(as_index(v) is None for v in values):
+        if isinstance(values, (str, bytes, bytearray)):
+            raise TypeError("token IDs must be integers") from None
+        if (
+            type(values) is list or type(values) is tuple or type(values) is deque
+        ) and _only_exact_integers(values):
+            continue
+        if any(as_index(v) is None for v in values):
             raise TypeError("token IDs must be integers") from None
 
 
