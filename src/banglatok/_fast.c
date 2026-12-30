@@ -931,6 +931,25 @@ static PyObject *fast_large_calls(PyObject *Py_UNUSED(self), PyObject *delta_obj
     return PyLong_FromLong(g_large_calls);
 }
 
+/* Increment, call, and decrement entirely in C so Ctrl-C cannot leave the count raised. */
+static PyObject *fast_call_large(PyObject *Py_UNUSED(self), PyObject *args) {
+    Py_ssize_t n = PyTuple_Size(args);
+    if (n < 1) {
+        PyErr_SetString(PyExc_TypeError, "call_large requires a callable");
+        return NULL;
+    }
+    PyObject *fn = PyTuple_GetItem(args, 0);
+    PyObject *call_args = PyTuple_GetSlice(args, 1, n);
+    if (!call_args) {
+        return NULL;
+    }
+    g_large_calls++;
+    PyObject *result = PyObject_CallObject(fn, call_args);
+    g_large_calls--;
+    Py_DECREF(call_args);
+    return result;
+}
+
 static PyObject *build_offset_row(const char *pairs, Py_ssize_t count) {
     PyObject *row = PyList_New(count);
     if (!row) {
@@ -996,6 +1015,8 @@ static PyMethodDef fast_methods[] = {
     {"normalize", fast_normalize, METH_O, "Normalize one text as the model does."},
     {"large_calls", fast_large_calls, METH_O,
      "Add to the number of large native calls running without the GIL and return it."},
+    {"call_large", fast_call_large, METH_VARARGS,
+     "Call a function while counting it as a large native call without the GIL."},
     {"build_offset_lists", fast_build_offset_lists, METH_VARARGS,
      "Build lists of (start, end) tuples from native offset pairs."},
     {NULL, NULL, 0, NULL},

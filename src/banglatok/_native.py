@@ -55,6 +55,12 @@ _MAX_PAYLOAD = 2**31 - 1
 _MAX_THREADS = 1024
 _LONGER_THAN_ANY_ROW = _MAX_PAYLOAD + 1
 _GIL_BYTES = 2048  # BNTOK_GIL_BYTES in _fast.c
+_GIL_IDS_OUT = 4 * _GIL_BYTES
+_GIL_ROWS = _GIL_BYTES // 4
+_GIL_SKIP_PAD = 16 * _GIL_BYTES
+# On free-threaded Python there is no GIL contention to avoid, and keeping the
+# thread state attached through PyDLL would block stop-the-world GC pauses.
+_GIL_ENABLED = bool(getattr(sys, "_is_gil_enabled", lambda: True)())
 
 
 def as_index(value: object) -> int | None:
@@ -219,19 +225,50 @@ def _gil_library() -> ctypes.PyDLL:
     return lib
 
 
-_large: list[None] = []
+_large: set[object] = set()
 
 
 def _count_large_calls(delta: int) -> int:
     if delta > 0:
-        _large.append(None)
+        _large.add(object())
     elif delta < 0:
         _large.pop()
     return len(_large)
 
 
+def _call_large_fallback(fn: Callable[..., Any], *args: Any) -> Any:
+    token = object()
+    try:
+        _large.add(token)
+        return fn(*args)
+    finally:
+        _large.discard(token)
+
+
+def _call_direct(fn: Callable[..., Any], *args: Any) -> Any:
+    return fn(*args)
+
+
 # Large native calls running without the GIL. _fast.c counts the ones it makes as well.
-_large_calls: Callable[[int], int] = _count_large_calls if _FAST is None else _FAST.large_calls
+_large_calls: Callable[[int], int] = (
+    (lambda _: 0)
+    if not _GIL_ENABLED
+    else (_count_large_calls if _FAST is None else _FAST.large_calls)
+)
+_call_large: Callable[..., Any] = (
+    _call_direct
+    if not _GIL_ENABLED
+    else (_call_large_fallback if _FAST is None else _FAST.call_large)
+)
+
+
+@cache
+def _native_pair(name: str) -> tuple[Callable[..., Any], Callable[..., Any]]:
+    """Return (keep_gil, release_gil) ctypes functions for a native symbol."""
+    release_gil = getattr(library(), name)
+    if not _GIL_ENABLED:
+        return release_gil, release_gil
+    return getattr(_gil_library(), name), release_gil
 
 
 @cache
@@ -241,46 +278,20 @@ def _native_call(name: str) -> Callable[..., Any]:
     Like the batch calls in _fast.c, it keeps the GIL if the work is worth at most
     _GIL_BYTES of text and no large call is running.
     """
-    release_gil = getattr(library(), name)
-    keep_gil = getattr(_gil_library(), name)
+    keep_gil, release_gil = _native_pair(name)
+    if not _GIL_ENABLED:
+
+        def invoke_nogil(_size: int, *args: Any) -> Any:
+            return release_gil(*args)
+
+        return invoke_nogil
 
     def invoke(size: int, *args: Any) -> Any:
         if size <= _GIL_BYTES:
             return (release_gil if _large_calls(0) else keep_gil)(*args)
-        _large_calls(1)
-        try:
-            return release_gil(*args)
-        finally:
-            _large_calls(-1)
+        return _call_large(release_gil, *args)
 
     return invoke
-
-
-def _ids_size(ids: int, rows: int) -> int:
-    # Copying or measuring four IDs takes about as long as encoding a byte of text.
-    return ids // 4 if ids > 16 * rows else 4 * rows
-
-
-def _padded_size(
-    size: int,
-    max_length: int,
-    width: int,
-    lengths: "array[int]",
-    pair_lengths: "array[int] | None" = None,
-) -> int:
-    if width == 0 or size > _GIL_BYTES or not lengths:
-        return size
-    if width < 0:
-        # The longest row is not known yet, but text rarely has more IDs than bytes.
-        if len(lengths) * size <= 16 * _GIL_BYTES:
-            return size
-        width = max(lengths)
-        if pair_lengths is not None:
-            width += max(pair_lengths)
-        if 0 < max_length < width:
-            width = max_length
-    ids_size = len(lengths) * width // 4
-    return ids_size if ids_size > size else size
 
 
 _FORKED = (
@@ -308,11 +319,7 @@ def _check_process() -> None:
 def call(lib: ctypes.CDLL, request: dict[str, object]) -> Response:
     _check_process()
     payload = json.dumps(request, ensure_ascii=False, allow_nan=False).encode("utf-8")
-    _large_calls(1)
-    try:
-        pointer = lib.bntok_call(payload)
-    finally:
-        _large_calls(-1)
+    pointer = _call_large(lib.bntok_call, payload)
     if not pointer:
         raise MemoryError("Go tokenizer returned a null response")
     try:
@@ -457,12 +464,14 @@ class NativeHandle:
         self.stage1_merges = response.get("stage1_merges", 0)
         self._encode_into = _native_call("bntok_encode_into")
         self._encode_one = _native_call("bntok_encode_one")
-        self._encode_batch = _native_call("bntok_encode_batch")
-        self._encode_pair_batch = _native_call("bntok_encode_pair_batch")
-        self._offsets_batch = _native_call("bntok_offsets_batch")
+        self._encode_batch_gil, self._encode_batch_rel = _native_pair("bntok_encode_batch")
+        self._encode_pair_batch_gil, self._encode_pair_batch_rel = _native_pair(
+            "bntok_encode_pair_batch"
+        )
+        self._offsets_gil, self._offsets_rel = _native_pair("bntok_offsets_batch")
         self._count_batch = _native_call("bntok_count_batch")
         self._decode_batch = _native_call("bntok_decode_batch")
-        self._widen_batch = _native_call("bntok_widen_batch")
+        self._widen_gil, self._widen_rel = _native_pair("bntok_widen_batch")
         self._free = _native_call("bntok_free")
         self._has_offset_table = False
         self._buffers = _Buffers()
@@ -598,21 +607,65 @@ class NativeHandle:
         out, buffers.batch = buffers.batch or _IDs(1024), None
         allocated = ctypes.c_void_p()
         flags = (1 if special else 0) | (2 if left_pad else 0)
-        size: int = self._encode_batch(
-            _padded_size(len(data) + 4 * len(lengths), max_length, width, lengths),
-            self._handle,
-            data,
-            len(data),
-            lengths.buffer_info()[0] if len(lengths) else None,
-            len(lengths),
-            threads,
-            max_length,
-            flags,
-            width,
-            out.ids,
-            out.size,
-            ctypes.byref(allocated),
-        )
+        count = len(lengths)
+        work = len(data) + 4 * count
+        if not _GIL_ENABLED:
+            small = True
+        elif work > _GIL_BYTES:
+            small = False
+        elif width == 0 or not count:
+            small = True
+        elif width > 0:
+            small = count * width <= _GIL_IDS_OUT
+        elif 0 < max_length and count * max_length <= _GIL_IDS_OUT:
+            small = True
+        elif count * work <= _GIL_SKIP_PAD:
+            # Estimate: <= 1 ID/byte. Worst case under 3x NFC expansion is at
+            # count=16, len(data)=1984 (16 * (3*1984 + 3) = 95,280 IDs).
+            small = True
+        else:
+            longest = max(lengths)
+            if 0 < max_length < longest:
+                longest = max_length
+            small = count * longest <= _GIL_IDS_OUT
+        lens_ptr = lengths.buffer_info()[0] if count else None
+        out_ref = ctypes.byref(allocated)
+        if small:
+            fn = (
+                self._encode_batch_rel
+                if _GIL_ENABLED and _large_calls(0)
+                else self._encode_batch_gil
+            )
+            size: int = fn(
+                self._handle,
+                data,
+                len(data),
+                lens_ptr,
+                count,
+                threads,
+                max_length,
+                flags,
+                width,
+                out.ids,
+                out.size,
+                out_ref,
+            )
+        else:
+            size = _call_large(
+                self._encode_batch_rel,
+                self._handle,
+                data,
+                len(data),
+                lens_ptr,
+                count,
+                threads,
+                max_length,
+                flags,
+                width,
+                out.ids,
+                out.size,
+                out_ref,
+            )
         return self._consume_batch_ids(
             out, allocated, size, lambda view, ptr: build(view, ptr, lengths)
         )
@@ -643,26 +696,71 @@ class NativeHandle:
         allocated = ctypes.c_void_p()
         flags = (1 if special else 0) | (2 if left_pad else 0)
         count = len(lengths_a)
-        size: int = self._encode_pair_batch(
-            _padded_size(
-                len(data_a) + len(data_b) + 8 * count, max_length, width, lengths_a, lengths_b
-            ),
-            self._handle,
-            data_a,
-            len(data_a),
-            lengths_a.buffer_info()[0] if count else None,
-            data_b,
-            len(data_b),
-            lengths_b.buffer_info()[0] if count else None,
-            count,
-            threads,
-            max_length,
-            flags,
-            width,
-            out.ids,
-            out.size,
-            ctypes.byref(allocated),
-        )
+        work = len(data_a) + len(data_b) + 8 * count
+        if not _GIL_ENABLED:
+            small = True
+        elif work > _GIL_BYTES:
+            small = False
+        elif width == 0 or not count:
+            small = True
+        elif width > 0:
+            small = count * width <= _GIL_IDS_OUT
+        elif 0 < max_length and count * max_length <= _GIL_IDS_OUT:
+            small = True
+        elif count * work <= _GIL_SKIP_PAD:
+            # Estimate: <= 1 ID/byte. Worst case under 3x NFC expansion is at
+            # count=16, len(data_a)+len(data_b)=1920 (16 * (3*1920 + 6) = 92,256 IDs).
+            small = True
+        else:
+            longest = max(lengths_a) + max(lengths_b)
+            if 0 < max_length < longest:
+                longest = max_length
+            small = count * longest <= _GIL_IDS_OUT
+        ptr_a = lengths_a.buffer_info()[0] if count else None
+        ptr_b = lengths_b.buffer_info()[0] if count else None
+        out_ref = ctypes.byref(allocated)
+        if small:
+            fn = (
+                self._encode_pair_batch_rel
+                if _GIL_ENABLED and _large_calls(0)
+                else self._encode_pair_batch_gil
+            )
+            size: int = fn(
+                self._handle,
+                data_a,
+                len(data_a),
+                ptr_a,
+                data_b,
+                len(data_b),
+                ptr_b,
+                count,
+                threads,
+                max_length,
+                flags,
+                width,
+                out.ids,
+                out.size,
+                out_ref,
+            )
+        else:
+            size = _call_large(
+                self._encode_pair_batch_rel,
+                self._handle,
+                data_a,
+                len(data_a),
+                ptr_a,
+                data_b,
+                len(data_b),
+                ptr_b,
+                count,
+                threads,
+                max_length,
+                flags,
+                width,
+                out.ids,
+                out.size,
+                out_ref,
+            )
         return self._consume_batch_ids(
             out, allocated, size, lambda view, ptr: build(view, ptr, lengths_a, lengths_b)
         )
@@ -678,17 +776,23 @@ class NativeHandle:
         ids_out: int,
         mask_out: int,
     ) -> None:
-        status: int = self._widen_batch(
-            _ids_size(len(row_lengths) * width, len(row_lengths)),
-            ids_ptr,
-            row_lengths.buffer_info()[0],
-            len(row_lengths),
-            width,
-            left_pad,
-            threads,
-            ids_out,
-            mask_out,
-        )
+        rows = len(row_lengths)
+        lens_ptr = row_lengths.buffer_info()[0]
+        if not _GIL_ENABLED or (rows * width <= _GIL_IDS_OUT and rows <= _GIL_ROWS):
+            fn = self._widen_rel if _GIL_ENABLED and _large_calls(0) else self._widen_gil
+            status: int = fn(ids_ptr, lens_ptr, rows, width, left_pad, threads, ids_out, mask_out)
+        else:
+            status = _call_large(
+                self._widen_rel,
+                ids_ptr,
+                lens_ptr,
+                rows,
+                width,
+                left_pad,
+                threads,
+                ids_out,
+                mask_out,
+            )
         if status < 0:
             raise _batch_error(status)
 
@@ -708,21 +812,40 @@ class NativeHandle:
         if total_ids == 0 or not len(row_lengths):
             return
         flags = (1 if special else 0) | (2 if left_pad else 0)
+        rows = len(row_lengths)
+        lens_ptr = row_lengths.buffer_info()[0]
+        splits_ptr = split_lengths.buffer_info()[0] if split_lengths is not None else None
         # The first call builds a table of the whole vocabulary.
-        first = not self._has_offset_table
-        status: int = self._offsets_batch(
-            _MAX_PAYLOAD if first else _ids_size(total_ids, len(row_lengths)),
-            self._handle,
-            ids_ptr,
-            total_ids,
-            row_lengths.buffer_info()[0],
-            split_lengths.buffer_info()[0] if split_lengths is not None else None,
-            len(row_lengths),
-            width,
-            flags,
-            threads,
-            out_ptr,
-        )
+        if not _GIL_ENABLED or (
+            self._has_offset_table and total_ids <= _GIL_IDS_OUT and rows <= _GIL_ROWS
+        ):
+            fn = self._offsets_rel if _GIL_ENABLED and _large_calls(0) else self._offsets_gil
+            status: int = fn(
+                self._handle,
+                ids_ptr,
+                total_ids,
+                lens_ptr,
+                splits_ptr,
+                rows,
+                width,
+                flags,
+                threads,
+                out_ptr,
+            )
+        else:
+            status = _call_large(
+                self._offsets_rel,
+                self._handle,
+                ids_ptr,
+                total_ids,
+                lens_ptr,
+                splits_ptr,
+                rows,
+                width,
+                flags,
+                threads,
+                out_ptr,
+            )
         if status < 0:
             self.check_open()
             if status == _DECODE_INVALID_ID:

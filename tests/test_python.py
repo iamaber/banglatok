@@ -1250,6 +1250,185 @@ print("OK")
         finally:
             _native._FAST = saved_fast
 
+    def test_large_call_survives_interrupt_at_every_opcode(self) -> None:
+        # Raising KeyboardInterrupt between incrementing the counter and entering
+        # try/finally used to leave _large_calls raised for the rest of the process.
+        def sweep(fn: Callable[[], object], code: Any, max_lasti: int | None = None) -> int:
+            monitoring = getattr(sys, "monitoring", None)
+            if monitoring is not None:
+                tool = 3
+                offsets: list[int] = []
+                monitoring.use_tool_id(tool, "banglatok_gil_test")
+                try:
+                    event = monitoring.events.INSTRUCTION
+
+                    def collect(_code: Any, offset: int) -> None:
+                        if max_lasti is None or offset < max_lasti:
+                            offsets.append(offset)
+
+                    monitoring.register_callback(tool, event, collect)
+                    monitoring.set_local_events(tool, code, event)
+                    try:
+                        fn()
+                    finally:
+                        monitoring.set_local_events(tool, code, 0)
+
+                    for target in offsets:
+
+                        def raise_at(_code: Any, offset: int, stop: int = target) -> None:
+                            if offset == stop:
+                                raise KeyboardInterrupt
+
+                        monitoring.register_callback(tool, event, raise_at)
+                        monitoring.set_local_events(tool, code, event)
+                        try:
+                            fn()
+                        except KeyboardInterrupt:
+                            pass
+                        finally:
+                            monitoring.set_local_events(tool, code, 0)
+                        self.assertEqual(
+                            _native._large_calls(0), 0, f"offset {target} leaked _large_calls"
+                        )
+                        self.assertEqual(
+                            len(_native._large), 0, f"offset {target} leaked _native._large"
+                        )
+                    return len(offsets)
+                finally:
+                    monitoring.free_tool_id(tool)
+
+            fired = 0
+            for step in range(200):
+                seen = 0
+                hit = False
+
+                def tracer(frame: Any, event: str, _arg: object, target_step: int = step) -> Any:
+                    nonlocal seen, hit
+                    if frame.f_code is code:
+                        frame.f_trace_opcodes = True
+                        if event == "opcode" and (max_lasti is None or frame.f_lasti < max_lasti):
+                            if seen == target_step:
+                                hit = True
+                                raise KeyboardInterrupt
+                            seen += 1
+                    return tracer
+
+                sys.settrace(tracer)
+                try:
+                    fn()
+                except KeyboardInterrupt:
+                    pass
+                finally:
+                    sys.settrace(None)
+                if not hit:
+                    break
+                fired += 1
+                self.assertEqual(_native._large_calls(0), 0, f"step {step} leaked _large_calls")
+                self.assertEqual(len(_native._large), 0, f"step {step} leaked _native._large")
+            return fired
+
+        invoke = _native._native_call("bntok_count_batch")
+        with Tokenizer(self.path) as tok:
+            count = sweep(
+                lambda: invoke(
+                    _native._GIL_BYTES + 1,
+                    tok._native._handle,
+                    b"",
+                    0,
+                    None,
+                    0,
+                    1,
+                ),
+                invoke.__code__,
+            )
+            self.assertGreater(count, 0)
+            count = sweep(
+                lambda: _native.call(
+                    _native.library(), {"op": "pieces", "handle": tok._native._handle}
+                ),
+                _native.call.__code__,
+            )
+            self.assertGreater(count, 0)
+
+        # Every opcode in _call_large_fallback before finally must clean up its token.
+        fallback = _native._call_large_fallback
+        finally_offset: int | None = None
+        if hasattr(fallback.__code__, "co_lines"):
+            lines = list(fallback.__code__.co_lines())
+            finally_line = max((line for _, _, line in lines if line is not None), default=0)
+            finally_starts = [start for start, _, line in lines if line == finally_line]
+            finally_offset = min(finally_starts) if finally_starts else None
+        count = sweep(lambda: fallback(lambda: None), fallback.__code__, max_lasti=finally_offset)
+        self.assertGreater(count, 0)
+
+        def boom() -> None:
+            raise KeyboardInterrupt
+
+        with self.assertRaises(KeyboardInterrupt):
+            _native._call_large(boom)
+        self.assertEqual(_native._large_calls(0), 0)
+        self.assertEqual(len(_native._large), 0)
+
+    def test_large_call_fallback_is_thread_safe(self) -> None:
+        entered = threading.Barrier(4)
+        checked = threading.Barrier(4)
+        saw_active: list[int] = []
+        errors: list[BaseException] = []
+
+        def work(idx: int) -> None:
+            try:
+
+                def inner() -> None:
+                    entered.wait(timeout=5)
+                    saw_active.append(len(_native._large))
+                    checked.wait(timeout=5)
+                    if idx % 2:
+                        raise RuntimeError("boom")
+
+                try:
+                    _native._call_large_fallback(inner)
+                except RuntimeError:
+                    pass
+            except BaseException as exc:
+                errors.append(exc)
+
+        threads = [threading.Thread(target=work, args=(i,)) for i in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=5)
+        self.assertEqual(errors, [])
+        self.assertEqual(len(saw_active), 4)
+        self.assertTrue(all(n >= 4 for n in saw_active), saw_active)
+        self.assertEqual(len(_native._large), 0)
+
+    def test_padded_size_worst_case_releases_follow_up_calls(self) -> None:
+        # U+1D160 (4 UTF-8 bytes) expands 3x under NFC to 12 bytes, the maximum across Unicode.
+        # At count=16, len(data)=1984 (work=2048, count*work=32768), bn-bpe-28k hits the exact
+        # mathematical single-row upper bound of 16 * (3*1984 + 3) = 95,280 padded IDs.
+        # encode_rows uses the 1 ID/byte estimate, but follow-up widen_into and offsets_into see
+        # the real ID count and must release the GIL.
+        expanding = "\U0001d160"
+        rows = [expanding * 496] + [""] * 15
+        pair_a = [expanding * 480] + [""] * 15
+        pair_b = [""] * 16
+        with Tokenizer.from_pretrained("bn-bpe-28k") as tok:
+            out = tok(rows, padding=True)
+            total_ids = len(out["input_ids"]) * len(out["input_ids"][0])
+            self.assertEqual(total_ids, 95280)
+            pair_out = tok(pair_a, pair_b, padding=True)
+            pair_ids = len(pair_out["input_ids"]) * len(pair_out["input_ids"][0])
+            self.assertLessEqual(pair_ids, 92256)
+
+            tok(["a"], return_offsets_mapping=True)  # warm offset table
+            with gil_release_counter() as count:
+                self.assertTrue(
+                    any(
+                        count(lambda: tok(rows, padding=True, return_offsets_mapping=True))
+                        for _ in range(10)
+                    )
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
