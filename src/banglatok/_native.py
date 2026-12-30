@@ -9,7 +9,7 @@ import threading
 import weakref
 from array import array
 from collections.abc import Callable
-from functools import lru_cache
+from functools import cache, lru_cache
 from typing import Any, SupportsIndex, TypedDict, TypeVar, cast
 
 _FAST: Any
@@ -54,6 +54,7 @@ _MAX_KEPT_OFFSETS = 2 * _MAX_KEPT_IDS
 _MAX_PAYLOAD = 2**31 - 1
 _MAX_THREADS = 1024
 _LONGER_THAN_ANY_ROW = _MAX_PAYLOAD + 1
+_GIL_BYTES = 2048  # BNTOK_GIL_BYTES in _fast.c
 
 
 def as_index(value: object) -> int | None:
@@ -86,11 +87,7 @@ def threads(value: int | None) -> int:
     return min(value, _MAX_THREADS)
 
 
-@lru_cache(maxsize=1)
-def library() -> ctypes.CDLL:
-    suffix = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
-    path = os.path.join(os.path.dirname(__file__), "_go" + suffix)
-    lib = ctypes.CDLL(path)
+def _declare(lib: ctypes.CDLL) -> None:
     lib.bntok_call.argtypes = [ctypes.c_char_p]
     # Preserve the allocated address until bntok_free; c_char_p would copy and lose it.
     lib.bntok_call.restype = ctypes.c_void_p
@@ -200,9 +197,90 @@ def library() -> ctypes.CDLL:
         ctypes.POINTER(ctypes.c_void_p),
     ]
     lib.bntok_normalize.restype = ctypes.c_longlong
+
+
+@lru_cache(maxsize=1)
+def library() -> ctypes.CDLL:
+    suffix = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
+    path = os.path.join(os.path.dirname(__file__), "_go" + suffix)
+    lib = ctypes.CDLL(path)
+    _declare(lib)
     if _FAST is not None:
         _FAST.init(path)
     return lib
+
+
+@lru_cache(maxsize=1)
+def _gil_library() -> ctypes.PyDLL:
+    """The same loaded library, called without releasing the GIL."""
+    loaded = library()
+    lib = ctypes.PyDLL(loaded._name, handle=loaded._handle)
+    _declare(lib)
+    return lib
+
+
+_large: list[None] = []
+
+
+def _count_large_calls(delta: int) -> int:
+    if delta > 0:
+        _large.append(None)
+    elif delta < 0:
+        _large.pop()
+    return len(_large)
+
+
+# Large native calls running without the GIL. _fast.c counts the ones it makes as well.
+_large_calls: Callable[[int], int] = _count_large_calls if _FAST is None else _FAST.large_calls
+
+
+@cache
+def _native_call(name: str) -> Callable[..., Any]:
+    """Return a native function that takes the size of its work before its arguments.
+
+    Like the batch calls in _fast.c, it keeps the GIL if the work is worth at most
+    _GIL_BYTES of text and no large call is running.
+    """
+    release_gil = getattr(library(), name)
+    keep_gil = getattr(_gil_library(), name)
+
+    def invoke(size: int, *args: Any) -> Any:
+        if size <= _GIL_BYTES:
+            return (release_gil if _large_calls(0) else keep_gil)(*args)
+        _large_calls(1)
+        try:
+            return release_gil(*args)
+        finally:
+            _large_calls(-1)
+
+    return invoke
+
+
+def _ids_size(ids: int, rows: int) -> int:
+    # Copying or measuring four IDs takes about as long as encoding a byte of text.
+    return ids // 4 if ids > 16 * rows else 4 * rows
+
+
+def _padded_size(
+    size: int,
+    max_length: int,
+    width: int,
+    lengths: "array[int]",
+    pair_lengths: "array[int] | None" = None,
+) -> int:
+    if width == 0 or size > _GIL_BYTES or not lengths:
+        return size
+    if width < 0:
+        # The longest row is not known yet, but text rarely has more IDs than bytes.
+        if len(lengths) * size <= 16 * _GIL_BYTES:
+            return size
+        width = max(lengths)
+        if pair_lengths is not None:
+            width += max(pair_lengths)
+        if 0 < max_length < width:
+            width = max_length
+    ids_size = len(lengths) * width // 4
+    return ids_size if ids_size > size else size
 
 
 _FORKED = (
@@ -230,7 +308,11 @@ def _check_process() -> None:
 def call(lib: ctypes.CDLL, request: dict[str, object]) -> Response:
     _check_process()
     payload = json.dumps(request, ensure_ascii=False, allow_nan=False).encode("utf-8")
-    pointer = lib.bntok_call(payload)
+    _large_calls(1)
+    try:
+        pointer = lib.bntok_call(payload)
+    finally:
+        _large_calls(-1)
     if not pointer:
         raise MemoryError("Go tokenizer returned a null response")
     try:
@@ -249,7 +331,7 @@ def release(lib: ctypes.CDLL, handle: int, live: list[bool]) -> None:
 
 
 def normalize(text: str) -> str:
-    lib = library()
+    library()
     _check_process()
     if _FAST is not None:
         result: str = _FAST.normalize(text)
@@ -257,7 +339,9 @@ def normalize(text: str) -> str:
     data = text.encode()
     out = (ctypes.c_char * 4096)()
     allocated = ctypes.c_void_p()
-    size: int = lib.bntok_normalize(data, len(data), out, len(out), ctypes.byref(allocated))
+    size: int = _native_call("bntok_normalize")(
+        len(data), data, len(data), out, len(out), ctypes.byref(allocated)
+    )
     if size < 0:
         raise MemoryError("normalized text is too large")
     address = allocated.value
@@ -265,7 +349,7 @@ def normalize(text: str) -> str:
         return ctypes.string_at(address or out, size).decode()
     finally:
         if address:
-            lib.bntok_free(allocated)
+            _native_call("bntok_free")(size // 16, allocated)
 
 
 class _IDs:
@@ -371,14 +455,16 @@ class NativeHandle:
         self.version = response.get("version", 1)
         self.pre_tokenizer = response.get("pre_tokenizer", "")
         self.stage1_merges = response.get("stage1_merges", 0)
-        self._encode_into = self._lib.bntok_encode_into
-        self._encode_one = self._lib.bntok_encode_one
-        self._encode_batch = self._lib.bntok_encode_batch
-        self._encode_pair_batch = self._lib.bntok_encode_pair_batch
-        self._offsets_batch = self._lib.bntok_offsets_batch
-        self._count_batch = self._lib.bntok_count_batch
-        self._decode_batch = self._lib.bntok_decode_batch
-        self._widen_batch = self._lib.bntok_widen_batch
+        self._encode_into = _native_call("bntok_encode_into")
+        self._encode_one = _native_call("bntok_encode_one")
+        self._encode_batch = _native_call("bntok_encode_batch")
+        self._encode_pair_batch = _native_call("bntok_encode_pair_batch")
+        self._offsets_batch = _native_call("bntok_offsets_batch")
+        self._count_batch = _native_call("bntok_count_batch")
+        self._decode_batch = _native_call("bntok_decode_batch")
+        self._widen_batch = _native_call("bntok_widen_batch")
+        self._free = _native_call("bntok_free")
+        self._has_offset_table = False
         self._buffers = _Buffers()
         # Emptied on close; hot paths test it without the finalizer's property calls.
         self._live = [True]
@@ -423,7 +509,13 @@ class NativeHandle:
         ids.in_use = True
         try:
             count: int = self._encode_one(
-                self._handle_c_ulonglong, data, len(data), ids.ids, ids.size, ids.overflow_arg
+                len(data),
+                self._handle_c_ulonglong,
+                data,
+                len(data),
+                ids.ids,
+                ids.size,
+                ids.overflow_arg,
             )
             if count < 0:
                 self.check_open()
@@ -436,7 +528,7 @@ class NativeHandle:
                 raw = (ctypes.c_uint32 * count).from_address(address)
                 result = memoryview(raw).cast("B").cast("I").tolist()
             finally:
-                self._lib.bntok_free(ids.overflow)
+                self._free(count // 4, ids.overflow)
             if count <= _MAX_KEPT_IDS:
                 buffers.one = _ScalarIDs(min(max(count, 2 * ids.size), _MAX_KEPT_IDS))
             return result
@@ -450,7 +542,9 @@ class NativeHandle:
             total: int = _FAST.count_one(self._handle, text)
             return total
         data = self._payload(text)
-        count: int = self._encode_into(self._handle_c_ulonglong, data, len(data), None, 0)
+        count: int = self._encode_into(
+            len(data), self._handle_c_ulonglong, data, len(data), None, 0
+        )
         if count < 0:
             self.check_open()
             raise _encode_error(count)
@@ -464,7 +558,7 @@ class NativeHandle:
         build: Callable[[memoryview, int], T],
     ) -> T:
         if allocated.value is not None and not 0 <= size <= _MAX_PAYLOAD:
-            self._lib.bntok_free(allocated)
+            self._free(_MAX_PAYLOAD, allocated)
             raise ValueError("native batch returned an inconsistent ID count")
         if allocated.value is None:
             try:
@@ -479,7 +573,7 @@ class NativeHandle:
             ids = (ctypes.c_uint32 * size).from_address(allocated.value)
             return build(memoryview(ids).cast("B").cast("I"), allocated.value)
         finally:
-            self._lib.bntok_free(allocated)
+            self._free(size // 4, allocated)
             if size <= _MAX_KEPT_IDS:
                 out = _IDs(min(max(size, 2 * out.size), _MAX_KEPT_IDS))
             self._buffers.batch = out
@@ -505,6 +599,7 @@ class NativeHandle:
         allocated = ctypes.c_void_p()
         flags = (1 if special else 0) | (2 if left_pad else 0)
         size: int = self._encode_batch(
+            _padded_size(len(data) + 4 * len(lengths), max_length, width, lengths),
             self._handle,
             data,
             len(data),
@@ -549,6 +644,9 @@ class NativeHandle:
         flags = (1 if special else 0) | (2 if left_pad else 0)
         count = len(lengths_a)
         size: int = self._encode_pair_batch(
+            _padded_size(
+                len(data_a) + len(data_b) + 8 * count, max_length, width, lengths_a, lengths_b
+            ),
             self._handle,
             data_a,
             len(data_a),
@@ -581,6 +679,7 @@ class NativeHandle:
         mask_out: int,
     ) -> None:
         status: int = self._widen_batch(
+            _ids_size(len(row_lengths) * width, len(row_lengths)),
             ids_ptr,
             row_lengths.buffer_info()[0],
             len(row_lengths),
@@ -609,7 +708,10 @@ class NativeHandle:
         if total_ids == 0 or not len(row_lengths):
             return
         flags = (1 if special else 0) | (2 if left_pad else 0)
+        # The first call builds a table of the whole vocabulary.
+        first = not self._has_offset_table
         status: int = self._offsets_batch(
+            _MAX_PAYLOAD if first else _ids_size(total_ids, len(row_lengths)),
             self._handle,
             ids_ptr,
             total_ids,
@@ -626,6 +728,7 @@ class NativeHandle:
             if status == _DECODE_INVALID_ID:
                 raise ValueError("invalid or reserved token ID")
             raise _batch_error(status)
+        self._has_offset_table = True
 
     def offsets_lists(
         self,
@@ -685,6 +788,7 @@ class NativeHandle:
         if 4 * len(lengths) + len(data) > _MAX_PAYLOAD:
             raise ValueError("encode input exceeds 2 GiB")
         status: int = self._count_batch(
+            len(data) + 4 * len(lengths),
             self._handle,
             data,
             len(data),
@@ -713,6 +817,7 @@ class NativeHandle:
         out, buffers.decoded = buffers.decoded or _Bytes(4096), None
         allocated = ctypes.c_void_p()
         size: int = self._decode_batch(
+            4 * (total_ids + len(lengths)),
             self._handle,
             ids_ptr if total_ids else None,
             total_ids,
@@ -743,7 +848,7 @@ class NativeHandle:
                     return [codecs.utf_8_decode(view)[0]]
                 raw = ctypes.string_at(allocated.value, size)
             finally:
-                self._lib.bntok_free(allocated)
+                self._free(size // 16, allocated)
                 if size <= _MAX_KEPT_BYTES:
                     out = _Bytes(min(max(size, 2 * out.size), _MAX_KEPT_BYTES))
                 buffers.decoded = out

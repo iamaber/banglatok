@@ -8,11 +8,13 @@ import pickle
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 import unittest.mock
 import weakref
 from array import array
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import contextmanager
 from importlib.resources import as_file, files
@@ -53,6 +55,41 @@ def reference_call(
         "input_ids": [ids + [PAD_ID] * (width - len(ids)) for ids in batch],
         "attention_mask": [[1] * len(ids) + [0] * (width - len(ids)) for ids in batch],
     }
+
+
+@contextmanager
+def gil_release_counter() -> Iterator[Callable[[Callable[[], object]], int]]:
+    """Yield a function that counts how often another thread ran during a call.
+
+    That thread always waits for the GIL, and the switch interval stops the interpreter
+    from handing it over, so it runs only if the call releases the GIL.
+    """
+    ticks = 0
+    stop = False
+
+    def spin() -> None:
+        nonlocal ticks
+        while not stop:
+            ticks += 1
+            time.sleep(0)
+
+    def count(call: Callable[[], object]) -> int:
+        before = ticks
+        call()
+        return ticks - before
+
+    interval = sys.getswitchinterval()
+    sys.setswitchinterval(1000)
+    thread = threading.Thread(target=spin)
+    try:
+        thread.start()
+        while not ticks:
+            time.sleep(0.001)
+        yield count
+    finally:
+        stop = True
+        thread.join()
+        sys.setswitchinterval(interval)
 
 
 def _use_in_forked_child(tok: Tokenizer) -> None:
@@ -1120,6 +1157,96 @@ print("OK")
                 self.assertEqual(fast_sized, ct_sized)
                 self.assertEqual(fast_huge_count, ct_huge_count)
                 self.assertEqual(fast_huge_count, [tok.count_tokens(huge_text)])
+        finally:
+            _native._FAST = saved_fast
+
+    def test_small_batches_keep_the_gil_and_large_ones_release_it(self) -> None:
+        small = ["\u09a1\u09bc \u09c7\u09be"] * 60  # unnormalized text is slow for its size
+        large = ["আমি ভালো আছি। " * 40] * 400
+        gc.collect()  # closing a forgotten tokenizer would release the GIL
+        saved_fast = _native._FAST
+        try:
+            with Tokenizer.from_pretrained("bn-bpe-28k") as tok:
+                tok(["a"], return_offsets_mapping=True)  # the first call builds a table
+                ids = tok.encode_batch(small)
+                large_ids = tok.encode_batch(large)
+                keep: dict[str, Callable[[], object]] = {
+                    "encode": lambda: tok.encode_batch(small),
+                    "count": lambda: tok.count_tokens_batch(small),
+                    "decode": lambda: tok.decode_batch(ids[:20]),
+                    "pad": lambda: tok(small, padding=True, return_offsets_mapping=True),
+                    "pair": lambda: tok(small[:30], small[30:], padding=True, max_length=16),
+                }
+                release: dict[str, Callable[[], object]] = {
+                    "encode": lambda: tok.encode_batch(large),
+                    "count": lambda: tok.count_tokens_batch(large),
+                    "decode": lambda: tok.decode_batch(large_ids),
+                    "pad": lambda: tok(large, padding=True),
+                    "pair": lambda: tok(large, large, max_length=64),
+                    "empty rows": lambda: tok.count_tokens_batch([""] * 200_000),
+                    "wide": lambda: tok(["a"], padding="max_length", max_length=1 << 22),
+                }
+                for fast in (saved_fast, None):
+                    _native._FAST = fast
+                    with gil_release_counter() as count:
+                        for name, call in keep.items():
+                            with self.subTest(fast=fast is not None, keep=name):
+                                self.assertEqual(sum(count(call) for _ in range(50)), 0)
+                        for name, call in release.items():
+                            with self.subTest(fast=fast is not None, release=name):
+                                self.assertTrue(any(count(call) for _ in range(50)))
+                        # Go can make a small call wait for a large one: it must not hold the GIL.
+                        _native._large_calls(1)
+                        try:
+                            for name, call in keep.items():
+                                with self.subTest(fast=fast is not None, beside_large=name):
+                                    self.assertTrue(any(count(call) for _ in range(5000)))
+                        finally:
+                            _native._large_calls(-1)
+        finally:
+            _native._FAST = saved_fast
+
+    def test_large_call_count_returns_to_zero(self) -> None:
+        saved_fast = _native._FAST
+        try:
+            for fast in (saved_fast, None):
+                _native._FAST = fast
+                tok = Tokenizer(self.path)
+                large = ["ami valo " * 50] * 20
+                tok.encode("ami " * 2000)
+                tok.count_tokens("ami " * 2000)
+                normalize("ami  " * 2000)
+                tok.count_tokens_batch(large)
+                tok(large, padding=True, return_offsets_mapping=True)
+                tok.decode_batch(tok.encode_batch(large))
+                with self.assertRaises(ValueError):
+                    tok.decode_batch([[99999] * 1000])
+                with self.assertRaises(MemoryError):
+                    tok(["a"], padding="max_length", max_length=2**31)
+                tok.close()
+                self.assertEqual(_native._large_calls(0), 0)
+        finally:
+            _native._FAST = saved_fast
+
+    def test_results_match_on_both_sides_of_the_gil_limits(self) -> None:
+        saved_fast = _native._FAST
+        try:
+            with Tokenizer.from_pretrained("bn-bpe-28k") as tok:
+                for size in (2047, 2048, 2049):
+                    texts = ["x" * 200] * 7 + ["y" * (size - 8 * 4 - 7 * 200)]
+                    want = [tok.encode(text) for text in texts]
+                    for fast in (saved_fast, None):
+                        _native._FAST = fast
+                        with self.subTest(fast=fast is not None, size=size):
+                            self.assertEqual(tok.encode_batch(texts), want)
+                            self.assertEqual(tok.count_tokens_batch(texts), [*map(len, want)])
+                            self.assertEqual(tok.decode_batch(want), texts)
+                    _native._FAST = saved_fast
+                for width in (8191, 8192, 8193):
+                    self.assertEqual(
+                        tok(["ami"], max_length=width, padding="max_length"),
+                        reference_call(tok, ["ami"], True, width, "max_length"),
+                    )
         finally:
             _native._FAST = saved_fast
 
