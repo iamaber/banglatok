@@ -6,7 +6,6 @@ import (
 	"math"
 	"math/bits"
 	"slices"
-	"sort"
 	"unicode/utf8"
 )
 
@@ -848,38 +847,271 @@ func TrainSuperBPEStage2Mode(stage1 Model, weighted []WeightedTokens, vocab, max
 	return m, nil
 }
 
+type u64IntMap struct {
+	keys  []uint64
+	vals  []int32
+	shift uint
+	count int
+}
+
+func newU64IntMap(hint int) u64IntMap {
+	b := uint(6)
+	for 1<<b < hint*2 {
+		b++
+	}
+	return u64IntMap{
+		keys:  make([]uint64, 1<<b),
+		vals:  make([]int32, 1<<b),
+		shift: 64 - b,
+	}
+}
+
+func (m *u64IntMap) grow() {
+	oldKeys, oldVals := m.keys, m.vals
+	n := len(oldKeys) * 2
+	m.keys = make([]uint64, n)
+	m.vals = make([]int32, n)
+	m.shift--
+	mask := uint64(n - 1)
+	for i, v := range oldVals {
+		if v == 0 {
+			continue
+		}
+		k := oldKeys[i]
+		for j := (k * 0x9e3779b97f4a7c15) >> m.shift; ; j = (j + 1) & mask {
+			if m.vals[j] == 0 {
+				m.keys[j] = k
+				m.vals[j] = v
+				break
+			}
+		}
+	}
+}
+
+func (m *u64IntMap) get(k uint64) (int32, bool) {
+	mask := uint64(len(m.keys) - 1)
+	for i := (k * 0x9e3779b97f4a7c15) >> m.shift; ; i = (i + 1) & mask {
+		v := m.vals[i]
+		if v == 0 {
+			return 0, false
+		}
+		if m.keys[i] == k {
+			return v - 1, true
+		}
+	}
+}
+
+func (m *u64IntMap) set(k uint64, val int32) {
+	if m.count*2 >= len(m.keys) {
+		m.grow()
+	}
+	mask := uint64(len(m.keys) - 1)
+	for i := (k * 0x9e3779b97f4a7c15) >> m.shift; ; i = (i + 1) & mask {
+		v := m.vals[i]
+		if v == 0 {
+			m.keys[i] = k
+			m.vals[i] = val + 1
+			m.count++
+			return
+		}
+		if m.keys[i] == k {
+			m.vals[i] = val + 1
+			return
+		}
+	}
+}
+
+type bpePair struct {
+	a, b      int32
+	count     float64
+	revision  int
+	done      bool
+	inChanged bool
+	inSeq     bool
+	unsorted  bool
+	seqDelta  int
+	occ       []int32
+}
+
 func runBPEMerges(m *Model, index map[string]int, words [][]int, freq []float64, vocab, maxPieceRunes int, allow func(a, b int) bool, log io.Writer) error {
-	totals := map[[2]int]float64{}
-	members := map[[2]int]map[int]struct{}{}
-	revisions := map[[2]int]int{}
-	done := map[[2]int]bool{}
-	countPairs := func(out map[[2]int]int, ids []int) {
-		clear(out)
-		for i := 0; i+1 < len(ids); i++ {
-			if allow != nil && !allow(ids[i], ids[i+1]) {
+	const (
+		deadNode    = -2
+		maxExactInt = 1 << 52
+	)
+	totalNodes := 0
+	exactInt := true
+	var totalWeighted float64
+	for i, ids := range words {
+		if len(ids) < 2 || freq[i] <= 0 {
+			continue
+		}
+		totalNodes += len(ids)
+		if exactInt {
+			w := freq[i]
+			if w != math.Trunc(w) || w >= 1<<40 {
+				exactInt = false
+			} else {
+				n := float64(len(ids) - 1)
+				if n > (maxExactInt/2)/w {
+					exactInt = false
+				} else {
+					totalWeighted += n * w
+					if totalWeighted >= maxExactInt/2 {
+						exactInt = false
+					}
+				}
+			}
+		}
+	}
+	tok := make([]int32, totalNodes)
+	prev := make([]int32, totalNodes)
+	next := make([]int32, totalNodes)
+	seq := make([]int32, totalNodes)
+
+	pairIDs := newU64IntMap(1024)
+	pairs := make([]bpePair, 0, 1024)
+	var seqCounts u64IntMap
+	if !exactInt && totalNodes > 0 {
+		seqCounts = newU64IntMap(totalNodes)
+	}
+	getPair := func(a, b int32) int32 {
+		k := pairKey(int(a), int(b))
+		if id, ok := pairIDs.get(k); ok {
+			return id
+		}
+		id := int32(len(pairs))
+		pairIDs.set(k, id)
+		pairs = append(pairs, bpePair{a: a, b: b})
+		return id
+	}
+
+	var seqDirty []int32
+	cur := 0
+	for i, ids := range words {
+		if len(ids) < 2 || freq[i] <= 0 {
+			continue
+		}
+		start := cur
+		for j, id := range ids {
+			tok[cur] = int32(id)
+			seq[cur] = int32(i)
+			if j == 0 {
+				prev[cur] = -1
+			} else {
+				prev[cur] = int32(cur - 1)
+			}
+			if j == len(ids)-1 {
+				next[cur] = -1
+			} else {
+				next[cur] = int32(cur + 1)
+			}
+			cur++
+		}
+		for u := start; u < cur-1; u++ {
+			a, b := tok[u], tok[u+1]
+			if allow != nil && !allow(int(a), int(b)) {
 				continue
 			}
-			out[[2]int{ids[i], ids[i+1]}]++
-		}
-	}
-	before := map[[2]int]int{}
-	after := map[[2]int]int{}
-	changed := map[[2]int]struct{}{}
-	var affected []int
-	for i, ids := range words {
-		countPairs(before, ids)
-		for p, n := range before {
-			totals[p] += float64(n) * freq[i]
-			if members[p] == nil {
-				members[p] = map[int]struct{}{}
+			pid := getPair(a, b)
+			ps := &pairs[pid]
+			ps.occ = append(ps.occ, int32(u))
+			ps.seqDelta++
+			if !ps.inSeq {
+				ps.inSeq = true
+				seqDirty = append(seqDirty, pid)
 			}
-			members[p][i] = struct{}{}
+		}
+		w := freq[i]
+		for _, pid := range seqDirty {
+			ps := &pairs[pid]
+			n := ps.seqDelta
+			ps.seqDelta = 0
+			ps.inSeq = false
+			ps.count += float64(n) * w
+			if !exactInt {
+				seqCounts.set(uint64(i)<<32|uint64(pid), int32(n))
+			}
+		}
+		seqDirty = seqDirty[:0]
+	}
+
+	h := make(pairHeap, 0, len(pairs))
+	for i := range pairs {
+		h.push(pairItem{[2]int{int(pairs[i].a), int(pairs[i].b)}, pairs[i].count, 0})
+	}
+
+	var changed []int32
+	flushSeq := func(seqIdx int32) {
+		if len(seqDirty) == 0 {
+			return
+		}
+		w := freq[seqIdx]
+		for _, pid := range seqDirty {
+			ps := &pairs[pid]
+			d := ps.seqDelta
+			ps.seqDelta = 0
+			ps.inSeq = false
+			if d == 0 || ps.done {
+				continue
+			}
+			if exactInt {
+				ps.count += float64(d) * w
+			} else {
+				sk := uint64(seqIdx)<<32 | uint64(pid)
+				nb, _ := seqCounts.get(sk)
+				na := int(nb) + d
+				if nb > 0 {
+					ps.count -= float64(nb) * w
+				}
+				if na > 0 {
+					ps.count += float64(na) * w
+				}
+				seqCounts.set(sk, int32(na))
+			}
+			if !ps.inChanged {
+				ps.inChanged = true
+				changed = append(changed, pid)
+			}
+		}
+		seqDirty = seqDirty[:0]
+	}
+
+	decPair := func(a, b int32) {
+		pid, ok := pairIDs.get(pairKey(int(a), int(b)))
+		if !ok {
+			return
+		}
+		ps := &pairs[pid]
+		if ps.done {
+			return
+		}
+		ps.seqDelta--
+		if !ps.inSeq {
+			ps.inSeq = true
+			seqDirty = append(seqDirty, pid)
 		}
 	}
-	h := make(pairHeap, 0, len(totals))
-	for p, n := range totals {
-		h.push(pairItem{p, n, 0})
+
+	incPair := func(a, b, node int32) {
+		if allow != nil && !allow(int(a), int(b)) {
+			return
+		}
+		pid := getPair(a, b)
+		ps := &pairs[pid]
+		if ps.done {
+			return
+		}
+		if len(ps.occ) > 0 && node < ps.occ[len(ps.occ)-1] {
+			ps.unsorted = true
+		}
+		ps.occ = append(ps.occ, node)
+		ps.seqDelta++
+		if !ps.inSeq {
+			ps.inSeq = true
+			seqDirty = append(seqDirty, pid)
+		}
 	}
+
 	for len(m.Pieces)+PieceOffset < vocab {
 		if len(h) == 0 {
 			if m.Version == 1 {
@@ -889,13 +1121,18 @@ func runBPEMerges(m *Model, index map[string]int, words [][]int, freq []float64,
 		}
 		item := h.pop()
 		p := item.pair
-		if item.revision != revisions[p] || done[p] || item.count <= 1e-12 {
+		pid, ok := pairIDs.get(pairKey(p[0], p[1]))
+		if !ok {
+			continue
+		}
+		ps := &pairs[pid]
+		if item.revision != ps.revision || ps.done || item.count <= 1e-12 {
 			continue
 		}
 		text := m.Pieces[p[0]].Text + m.Pieces[p[1]].Text
 		if utf8.RuneCountInString(text) > maxPieceRunes {
-			done[p] = true
-			delete(members, p)
+			ps.done = true
+			ps.occ = nil
 			continue
 		}
 		result, ok := index[text]
@@ -905,65 +1142,60 @@ func runBPEMerges(m *Model, index map[string]int, words [][]int, freq []float64,
 			m.Pieces = append(m.Pieces, Piece{text, 0})
 		}
 		m.Merges = append(m.Merges, Merge{p[0], p[1], result})
-		done[p] = true
-		affected = affected[:0]
-		for i := range members[p] {
-			affected = append(affected, i)
+		ps.done = true
+		occ := ps.occ
+		ps.occ = nil
+		if ps.unsorted {
+			slices.Sort(occ)
 		}
-		delete(members, p)
-		sort.Ints(affected)
-		clear(changed)
-		for _, i := range affected {
-			old := words[i]
-			countPairs(before, old)
-			out := 0
-			for j := 0; j < len(old); j++ {
-				if j+1 < len(old) && old[j] == p[0] && old[j+1] == p[1] {
-					old[out] = result
-					j++
-				} else {
-					old[out] = old[j]
-				}
-				out++
+		changed = changed[:0]
+		p0, p1, res32 := int32(p[0]), int32(p[1]), int32(result)
+		curSeq := int32(-1)
+		for _, u := range occ {
+			if prev[u] == deadNode || tok[u] != p0 {
+				continue
 			}
-			afterIDs := old[:out]
-			words[i] = afterIDs
-			countPairs(after, afterIDs)
-			for q, nb := range before {
-				na := after[q]
-				if na == nb {
-					continue
-				}
-				totals[q] -= float64(nb) * freq[i]
-				if na > 0 {
-					totals[q] += float64(na) * freq[i]
-				}
-				changed[q] = struct{}{}
-				if na == 0 {
-					if mset := members[q]; mset != nil {
-						delete(mset, i)
-						if len(mset) == 0 {
-							delete(members, q)
-						}
-					}
-				}
+			v := next[u]
+			if v < 0 || tok[v] != p1 {
+				continue
 			}
-			for q, na := range after {
-				if _, existed := before[q]; existed {
-					continue
+			s := seq[u]
+			if s != curSeq {
+				if curSeq >= 0 {
+					flushSeq(curSeq)
 				}
-				totals[q] += float64(na) * freq[i]
-				changed[q] = struct{}{}
-				if members[q] == nil {
-					members[q] = map[int]struct{}{}
-				}
-				members[q][i] = struct{}{}
+				curSeq = s
+			}
+			lu := prev[u]
+			rv := next[v]
+			if lu >= 0 {
+				decPair(tok[lu], p0)
+			}
+			if rv >= 0 {
+				decPair(p1, tok[rv])
+			}
+			tok[u] = res32
+			prev[v] = deadNode
+			next[u] = rv
+			if rv >= 0 {
+				prev[rv] = u
+			}
+			if lu >= 0 {
+				incPair(tok[lu], res32, lu)
+			}
+			if rv >= 0 {
+				incPair(res32, tok[rv], u)
 			}
 		}
-		for q := range changed {
-			revisions[q]++
-			if !done[q] && totals[q] > 1e-12 {
-				h.push(pairItem{q, totals[q], revisions[q]})
+		if curSeq >= 0 {
+			flushSeq(curSeq)
+		}
+		for _, qid := range changed {
+			qps := &pairs[qid]
+			qps.inChanged = false
+			qps.revision++
+			if !qps.done && qps.count > 1e-12 {
+				h.push(pairItem{[2]int{int(qps.a), int(qps.b)}, qps.count, qps.revision})
 			}
 		}
 		if log != nil && len(m.Merges)%1000 == 0 {
