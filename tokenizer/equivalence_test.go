@@ -314,7 +314,7 @@ func FuzzEncodeMatchesNormalizeFirst(f *testing.F) {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, text string) {
-		want := tok.appendNormalized(nil, 0, Normalize(text), new([]viterbiState), 0)
+		want, _ := tok.appendNormalized(nil, 0, Normalize(text), new([]viterbiState), 0)
 		if got := tok.Encode(text); !reflect.DeepEqual(got, want) && len(got)+len(want) > 0 {
 			t.Fatalf("%+q: %v, want %v", text, got, want)
 		}

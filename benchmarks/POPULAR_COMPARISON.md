@@ -1,6 +1,6 @@
 # Comparison with popular Bangla-capable tokenizers
 
-[compare_popular.py](compare_popular.py) ran the cross-tokenizer comparison on 2 December 2026 (`v0.6.0` baseline) on one Apple M5 thread with macOS 27 and Python 3.12. See [results/popular-comparison.json](results/popular-comparison.json) for those raw measurements. For the `v0.7.0` runtime across all 15 tokenizers on 7,935 held-out texts (where `bn-bpe-58k` reaches `139.4 MB/s` single-thread), see [results/multi-axis-evaluation.json](results/multi-axis-evaluation.json). The operations benchmark below ran `v0.7.0` on the same M5, and an earlier `v0.6.1+` runtime on a 12-vCPU Linux `x86_64` host with an NVIDIA L4. It measured batch encoding across cores, decoding, token counting, early-stop encoding with a token limit, and transfers to the GPU.
+[compare_popular.py](compare_popular.py) ran the cross-tokenizer comparison on 2 December 2026 (`v0.6.0` baseline) on one Apple M5 thread with macOS 27 and Python 3.12. See [results/popular-comparison.json](results/popular-comparison.json) for those raw measurements. For the `v0.7.0` runtime across all 15 tokenizers on 7,935 held-out texts (24 December 2026, where `bn-bpe-58k` reaches `139.4 MB/s` single-thread), see [results/multi-axis-evaluation.json](results/multi-axis-evaluation.json). The operations benchmark below was re-measured on 31 December 2026 on `main` (`b383bb6`) for the same M5, and retains an earlier `v0.6.1+` run on a 12-vCPU Linux `x86_64` host with an NVIDIA L4. It measured batch encoding across cores, decoding, token counting, early-stop encoding with a token limit, and transfers to the GPU.
 
 Neither bundled model trained on BanglishRev. The benchmark found the following on BanglishRev reviews:
 
@@ -92,33 +92,33 @@ An earlier run on the same reviews measured 239 MB/s for `bn-bpe-58k` and 224 MB
 
 ## Operations and GPU input pipeline (`arm64` vs `x86_64` + `NVIDIA L4`)
 
-[results/operations-comparison.json](results/operations-comparison.json) has the raw measurements. [plot_operations.py](plot_operations.py) draws the summary chart. [measure_operations.py](measure_operations.py) took the Apple M5 measurements on 24 December 2026 with `v0.7.0`. The Linux and GPU measurements are from 5 December 2026, before `v0.6.3`. The script that took them is not in the repository, so the GPU rows cannot be reproduced from a checkout. Because the two hosts ran different versions, the columns do not isolate the hardware difference.
+[results/operations-comparison.json](results/operations-comparison.json) has the raw measurements. [plot_operations.py](plot_operations.py) draws the summary chart. The Apple M5 column was re-measured on 31 December 2026 on `main` (`b383bb6`, package version `0.7.0`) using `measure_operations.measure()` on the original `24267460` BanglishRev sample so it stays directly comparable to prior runs and the Linux host. (Commit `528f1a1` switched `compare_popular.load_reviews()` from regex scanning to `json.JSONDecoder.raw_decode()`, which drops the truncated trailing item in the 64 MiB prefix and yields a different digest `f951d9ad`.) The Linux and GPU measurements are from 5 December 2026, before `v0.6.3`. The script that took them is not in the repository, so the GPU rows cannot be reproduced from a checkout. Because the two hosts ran different versions, the columns do not isolate the hardware difference.
 
-The Apple M5 suites ran three times, and each published file is the run with the median `bn-bpe-58k` single-call speed. That speed ranged from 134.0 to 144.8 MB/s in the 15-tokenizer suite and from 131.6 to 134.7 MB/s here.
+The Apple M5 suite ran three times, and the published file is the run with the median `bn-bpe-58k` single-call speed. That speed ranged from 134.0 to 144.8 MB/s in the 24 December 2026 15-tokenizer suite and from 161.4 to 161.8 MB/s here (on `main` `b383bb6`; `aaab768` measured 161.7 MB/s on the same day, so the single-call jump from 133.6 MB/s on 24 December reflects changes already present before the six targeted PRs below, notably PR #39).
 
 The benchmark uses the same 10,000 BanglishRev reviews for both bundled models. The reviews have 1,297,966 UTF-8 bytes. The SHA-256 digest of the ordered inputs starts with `24267460`. `bn-bpe-58k` emits 171,483 tokens and `bn-bpe-28k` emits 191,752 tokens. The benchmark takes the median of 10 timed passes after three warmups on each host:
 
 - Apple M5 with 10 `arm64` cores, macOS 27 and Python 3.12.13.
 - Linux `x86_64` container with 12 virtual CPUs, `Linux-6.6.159+`, Python 3.13.16, an NVIDIA L4, PyTorch `2.14.1+cu130` and CUDA `13.0`.
 
-The host CPU runs the tokenizer. The `long_docs` test joins consecutive blocks of 100 reviews into 100 documents with 1,307,866 UTF-8 bytes (~13.1 KB per document). It compares full encoding with `encode_batch(..., num_threads=1)` against `tok(long_docs, max_length=64, padding=True, num_threads=1)`. The bounded call stops after encoding 62 content tokens plus `<s>`/`</s>` per document, about 3.6% of the input. Because early-stop truncation skips the remaining ~96.4% of each document, the `long_docs` rows report wall time, `docs/s`, and wall-time speedup rather than dividing full-document bytes by truncated time. For the GPU rows, the benchmark calls `tok(..., max_length=512, padding=True, return_tensors="np")`. It transfers `input_ids` and `attention_mask` with `torch.from_numpy(...).to("cuda")` and finishes with `torch.cuda.synchronize()`.
+The host CPU runs the tokenizer. The `long_docs` test joins consecutive blocks of 100 reviews into 100 documents with 1,307,866 UTF-8 bytes (~13.1 KB per document). It compares full encoding with `encode_batch(..., num_threads=1)` against `tok(long_docs, max_length=64, padding=True, num_threads=1)`. The bounded call stops after encoding 62 content tokens plus `<s>`/`</s>` per document, about 3.6% of the input. Because early-stop truncation skips the remaining ~96.4% of each document, the `long_docs` rows report wall time, `docs/s`, and wall-time speedup rather than dividing full-document bytes by truncated time. For the GPU rows, the benchmark calls `tok(..., max_length=512, padding=True, return_tensors="np")`. It transfers `input_ids` and `attention_mask` with `torch.from_numpy(...).to("cuda")` and finishes with `torch.cuda.synchronize()`. Note that `return_tensors="np"` `tok/s` counts `<s>`/`</s>` special tokens (unlike the `encode` rows), and the operations suite reuses cached, pre-normalized strings.
 
 ### `bn-bpe-58k`
 
 | Operation | Apple M5 (`arm64`, 10T) | Linux `x86_64` (12 vCPU) + `NVIDIA L4` |
 |---|---:|---:|
-| `encode(text)` (1T) | 133.6 MB/s (17.6M tok/s) | 28.3 MB/s (3.7M tok/s) |
-| `encode_batch` 64 (1T) | 171.1 MB/s (22.6M tok/s) | 36.8 MB/s (4.9M tok/s) |
-| `encode_batch` 1,024 (all threads) | 403.1 MB/s (53.2M tok/s) | 83.4 MB/s (11.0M tok/s) |
-| `decode(ids)` (1T) | 204.7 MB/s (27.0M tok/s) | 48.1 MB/s (6.4M tok/s) |
-| `decode_batch` 64 (1T) | 359.9 MB/s (47.5M tok/s) | 106.5 MB/s (14.1M tok/s) |
-| `decode_batch` 1,024 (all threads) | 463.0 MB/s (61.2M tok/s) | 130.6 MB/s (17.3M tok/s) |
-| `count_tokens(text)` (1T) | 170.3 MB/s (22.5M tok/s) | 40.8 MB/s (5.4M tok/s) |
-| `count_tokens_batch` 1,024 (all threads) | 800.6 MB/s (105.8M tok/s) | 221.2 MB/s (29.2M tok/s) |
-| `long_docs` full `encode_batch` (100 docs, 1T) | 6.34 ms (15.8k docs/s, 206.2 MB/s) | 40.00 ms (2.5k docs/s, 32.7 MB/s) |
-| `long_docs` `max_length=64` early stop (100 docs, 1T) | 0.22 ms (455.7k docs/s, 28.9x faster) | 1.53 ms (65.2k docs/s, 26.1x faster) |
-| `tok(..., return_tensors="np")` batch 64 (1T) | 170.8 MB/s (25.2M tok/s) | 30.2 MB/s (4.5M tok/s) |
-| `tok(..., return_tensors="np")` batch 1,024 (all threads) | 432.2 MB/s (63.8M tok/s) | 54.8 MB/s (8.1M tok/s) |
+| `encode(text)` (1T) | 161.6 MB/s (21.4M tok/s) | 28.3 MB/s (3.7M tok/s) |
+| `encode_batch` 64 (1T) | 177.7 MB/s (23.5M tok/s) | 36.8 MB/s (4.9M tok/s) |
+| `encode_batch` 1,024 (all threads) | 437.0 MB/s (57.7M tok/s) | 83.4 MB/s (11.0M tok/s) |
+| `decode(ids)` (1T) | 242.1 MB/s (32.0M tok/s) | 48.1 MB/s (6.4M tok/s) |
+| `decode_batch` 64 (1T) | 399.1 MB/s (52.7M tok/s) | 106.5 MB/s (14.1M tok/s) |
+| `decode_batch` 1,024 (all threads) | 477.1 MB/s (63.0M tok/s) | 130.6 MB/s (17.3M tok/s) |
+| `count_tokens(text)` (1T) | 199.0 MB/s (26.3M tok/s) | 40.8 MB/s (5.4M tok/s) |
+| `count_tokens_batch` 1,024 (all threads) | 840.4 MB/s (111.0M tok/s) | 221.2 MB/s (29.2M tok/s) |
+| `long_docs` full `encode_batch` (100 docs, 1T) | 6.02 ms (16.6k docs/s, 217.2 MB/s) | 40.00 ms (2.5k docs/s, 32.7 MB/s) |
+| `long_docs` `max_length=64` early stop (100 docs, 1T) | 0.21 ms (470.1k docs/s, 28.3x faster) | 1.53 ms (65.2k docs/s, 26.1x faster) |
+| `tok(..., return_tensors="np")` batch 64 (1T) | 172.5 MB/s (25.5M tok/s) | 30.2 MB/s (4.5M tok/s) |
+| `tok(..., return_tensors="np")` batch 1,024 (all threads) | 474.6 MB/s (70.0M tok/s) | 54.8 MB/s (8.1M tok/s) |
 | Host-to-device transfer only, batch 1,024 (`.to("cuda")` + sync) | Not applicable | 150.1 MB/s (22.1M tok/s) |
 | CPU `return_tensors="np"` + `.to("cuda")`, batch 64 (1T) | Not applicable | 22.6 MB/s (3.3M tok/s) |
 | CPU `return_tensors="np"` + `.to("cuda")`, batch 1,024 (12T) | Not applicable | 54.4 MB/s (8.0M tok/s) |
@@ -127,23 +127,50 @@ The host CPU runs the tokenizer. The `long_docs` test joins consecutive blocks o
 
 | Operation | Apple M5 (`arm64`, 10T) | Linux `x86_64` (12 vCPU) + `NVIDIA L4` |
 |---|---:|---:|
-| `encode(text)` (1T) | 129.0 MB/s (19.1M tok/s) | 28.9 MB/s (4.3M tok/s) |
-| `encode_batch` 64 (1T) | 166.4 MB/s (24.6M tok/s) | 38.2 MB/s (5.7M tok/s) |
-| `encode_batch` 1,024 (all threads) | 388.8 MB/s (57.4M tok/s) | 90.0 MB/s (13.3M tok/s) |
-| `decode(ids)` (1T) | 196.7 MB/s (29.1M tok/s) | 48.0 MB/s (7.1M tok/s) |
-| `decode_batch` 64 (1T) | 341.6 MB/s (50.5M tok/s) | 103.0 MB/s (15.2M tok/s) |
-| `decode_batch` 1,024 (all threads) | 439.6 MB/s (64.9M tok/s) | 130.7 MB/s (19.3M tok/s) |
-| `count_tokens(text)` (1T) | 168.3 MB/s (24.9M tok/s) | 40.8 MB/s (6.0M tok/s) |
-| `count_tokens_batch` 1,024 (all threads) | 801.7 MB/s (118.4M tok/s) | 230.1 MB/s (34.0M tok/s) |
-| `long_docs` full `encode_batch` (100 docs, 1T) | 6.53 ms (15.3k docs/s, 200.4 MB/s) | 39.92 ms (2.5k docs/s, 32.8 MB/s) |
-| `long_docs` `max_length=64` early stop (100 docs, 1T) | 0.19 ms (517.6k docs/s, 33.8x faster) | 1.47 ms (68.0k docs/s, 27.2x faster) |
-| `tok(..., return_tensors="np")` batch 64 (1T) | 169.4 MB/s (27.6M tok/s) | 34.4 MB/s (5.6M tok/s) |
-| `tok(..., return_tensors="np")` batch 1,024 (all threads) | 439.9 MB/s (71.8M tok/s) | 82.5 MB/s (13.5M tok/s) |
+| `encode(text)` (1T) | 157.4 MB/s (23.2M tok/s) | 28.9 MB/s (4.3M tok/s) |
+| `encode_batch` 64 (1T) | 173.7 MB/s (25.7M tok/s) | 38.2 MB/s (5.7M tok/s) |
+| `encode_batch` 1,024 (all threads) | 427.0 MB/s (63.1M tok/s) | 90.0 MB/s (13.3M tok/s) |
+| `decode(ids)` (1T) | 233.4 MB/s (34.5M tok/s) | 48.0 MB/s (7.1M tok/s) |
+| `decode_batch` 64 (1T) | 373.6 MB/s (55.2M tok/s) | 103.0 MB/s (15.2M tok/s) |
+| `decode_batch` 1,024 (all threads) | 459.8 MB/s (67.9M tok/s) | 130.7 MB/s (19.3M tok/s) |
+| `count_tokens(text)` (1T) | 196.3 MB/s (29.0M tok/s) | 40.8 MB/s (6.0M tok/s) |
+| `count_tokens_batch` 1,024 (all threads) | 832.2 MB/s (122.9M tok/s) | 230.1 MB/s (34.0M tok/s) |
+| `long_docs` full `encode_batch` (100 docs, 1T) | 6.21 ms (16.1k docs/s, 210.7 MB/s) | 39.92 ms (2.5k docs/s, 32.8 MB/s) |
+| `long_docs` `max_length=64` early stop (100 docs, 1T) | 0.19 ms (518.2k docs/s, 32.2x faster) | 1.47 ms (68.0k docs/s, 27.2x faster) |
+| `tok(..., return_tensors="np")` batch 64 (1T) | 166.4 MB/s (27.1M tok/s) | 34.4 MB/s (5.6M tok/s) |
+| `tok(..., return_tensors="np")` batch 1,024 (all threads) | 478.0 MB/s (78.0M tok/s) | 82.5 MB/s (13.5M tok/s) |
 | Host-to-device transfer only, batch 1,024 (`.to("cuda")` + sync) | Not applicable | 138.8 MB/s (22.6M tok/s) |
 | CPU `return_tensors="np"` + `.to("cuda")`, batch 64 (1T) | Not applicable | 22.2 MB/s (3.6M tok/s) |
 | CPU `return_tensors="np"` + `.to("cuda")`, batch 1,024 (12T) | Not applicable | 60.4 MB/s (9.9M tok/s) |
 
-On the Apple M5, `return_tensors="np"` avoids building a Python list for each sequence. It runs about 7% to 13% faster than `encode_batch` for batches of 1,024. With `bn-bpe-58k`, the rates are 432.2 and 403.1 MB/s, respectively. On the 12-vCPU Colab host with an NVIDIA L4, `bn-bpe-58k` runs at 54.4 MB/s with transfer and 54.8 MB/s without transfer for batches of 1,024. `bn-bpe-28k` runs at 60.4 MB/s with transfer and 82.5 MB/s without transfer. Host-to-device transfer alone runs at 138.8 to 150.1 MB/s.
+On the Apple M5, `return_tensors="np"` avoids building a Python list for each sequence. It runs about 9% to 12% faster than `encode_batch` for batches of 1,024. With `bn-bpe-58k`, the rates are 474.6 and 437.0 MB/s, respectively. On the 12-vCPU Colab host with an NVIDIA L4, `bn-bpe-58k` runs at 54.4 MB/s with transfer and 54.8 MB/s without transfer for batches of 1,024. `bn-bpe-28k` runs at 60.4 MB/s with transfer and 82.5 MB/s without transfer. Host-to-device transfer alone runs at 138.8 to 150.1 MB/s.
+
+## Targeted improvements on `main` (`b383bb6`, 31 December 2026)
+
+All six targeted performance PRs (#44, #46, #48, #49, #50, #53) were re-measured together on a single merged Apple M5 build (`b383bb6`, CPython 3.12.13, Go 1.27.5) against `aaab768`, using 5 alternating repeats per scenario (median with min–max range). The #46 C4-bn row and #49 1 MB base64 row were subsequently re-measured with fresh string copies (empty UTF-8 cache) and cold fresh 1 MB strings (32 MiB cache flush), respectively. Token IDs matched across all checked inputs, and all Stage-2 training scenarios matched model hashes identically.
+
+| PR | Workload & condition | `aaab768` median (min–max) | `b383bb6` median (min–max) | Speedup |
+|---|---|---:|---:|---:|
+| #44 | `encode_batch` (9 rows, 1,635 B total, busy Python JSON thread) p50 | 7,535.7 µs (7,529.8–7,537.2) | 6.5 µs (6.3–6.6) | 1,167x |
+| #44 | `encode_batch` (9 rows, 1,635 B total, busy Python JSON thread) p99 | 7,580.8 µs (7,568.9–7,587.9) | 31.5 µs (28.8–32.8) | 241x |
+| #44 | `tok(9 rows, 1,635 B, padding=True, max_length=128, return_tensors="np")` p50 | 7,557.9 µs (7,537.4–7,565.8) | 14.1 µs (13.7–14.3) | 537x |
+| #44 | `tok(9 rows, 1,635 B, padding=True, max_length=128, return_tensors="np")` p99 | 15,122.6 µs (15,113.0–15,132.9) | 45.3 µs (42.5–71.7) | 334x |
+| #46 | `tok(1 MB U+09DF text, max_length=128)` | 13.66 ms (13.63–13.82) | 0.233 ms (0.231–0.241) | 58.6x |
+| #46 | `tok(1 MB text, NBSP between every word, max_length=128)` | 13.72 ms (13.65–13.77) | 1.51 ms (1.49–1.58) | 9.1x |
+| #46 | `tok(400 C4-bn docs, max_length=128, num_threads=1, fresh strings)` | 36.69 ms (36.43–37.03) | 4.45 ms (4.40–4.58) | 8.2x |
+| #48 | Streaming decode, 2,000 tokens (naive / window vs `decode_stream()`) | 27.93 ms / 1.36 ms | 0.091 ms (0.089–0.096) | 308x / 15.0x |
+| #48 | Streaming decode, 8,000 tokens (naive / window vs `decode_stream()`) | 438.63 ms / 5.31 ms | 0.338 ms (0.330–0.358) | 1,300x / 15.7x |
+| #49 | `tok(1 MB base64, no spaces, max_length=128, cold fresh strings)` | 13.66 ms (13.65–13.78) | 0.043 ms (0.036–0.047) | 316x |
+| #49 | `tok(1 MB minified JSON, no spaces, max_length=128)` | 6.38 ms (6.20–6.61) | 0.022 ms (0.020–0.024) | 289x |
+| #49 | `tok(1 MB CJK, no spaces, max_length=128)` | 12.66 ms (12.45–13.67) | 0.223 ms (0.214–0.242) | 56.8x |
+| #50 | Short `encode` beside parallel `count_tokens_batch` (`GOMAXPROCS=4`) p99 | 4,953.9 µs (4,668.9–4,996.5) | 102.0 µs (97.8–103.6) | 48.6x |
+| #50 | Short `encode` beside parallel `count_tokens_batch` (`GOMAXPROCS=4`) max | 5,348.3 µs (5,176.3–5,450.4) | 131.7 µs (120.0–140.6) | 40.6x |
+| #53 | Stage-2 BPE train `s2_zipf_1000x500_m500` (`GOMAXPROCS=2`) | 1,529.1 ms (1,518.6–1,612.8) | 40.7 ms (38.8–42.3) | 37.6x |
+| #53 | Stage-2 BPE train `s2_frac_1000x500_m500` (`GOMAXPROCS=2`) | 1,547.0 ms (1,540.3–1,636.2) | 56.2 ms (54.7–57.4) | 27.5x |
+| #53 | Stage-2 BPE train `real_bn_w500_avg370_m500` (`GOMAXPROCS=2`) | 491.6 ms (490.2–521.5) | 19.7 ms (19.5–20.7) | 25.0x |
+| #53 | Stage-2 BPE train `real_bn_frac_w500_m500` (`GOMAXPROCS=2`) | 441.0 ms (439.1–464.9) | 22.1 ms (22.0–23.7) | 19.9x |
+
+Notes on trade-offs: #44 only applies up to the 2,048-byte batch GIL-keep limit (and releases the GIL while a large native call is active). In #50, cooperative yielding lowered contended p99 tail latency from 4.95 ms to 102 µs while raising contended p50 from 0.75 µs to 24.3 µs (uncontended single-call latency is unchanged); background `count_tokens_batch` throughput in the same run rose from 144.4 to 182.9 batches/s (143.9–146.9 vs 182.0–184.4). In Go, #46 and #49 stop normalizing/encoding early once `max_length` is reached instead of processing the full document (Python still converts the input string to UTF-8; cache-warm slices on the 1 MB base64 input measure higher, e.g. 13.51 ms vs 0.020 ms, 671x, in the same run). #53 produces identical merge counts and output hashes across all 20 benchmark scenarios at both `GOMAXPROCS=1` and `GOMAXPROCS=2` (range 1.57x on hostile repeats up to 68.4x on `s2_zipf_1000x1000_m1000`).
 
 ## Method
 

@@ -133,6 +133,15 @@ tok.decode([BOS_ID, 4536, EOS_ID], skip_special_tokens=True)   # 'ami'
 
 `decode` and `decode_batch` pass token IDs to the native library without converting them to JSON. `decode_batch` takes `num_threads` and processes large batches in parallel. For one sequence, pass a list, an `array("I")`, a one-dimensional NumPy integer array (or a sequence of NumPy integer scalars), or a one-dimensional PyTorch integer tensor (including unsigned integer dtypes). For a batch, pass a sequence of those rows, a two-dimensional NumPy integer array, or a two-dimensional PyTorch integer tensor (including unsigned integer dtypes).
 
+For token-by-token streaming generation, use `decode_stream` (or `DecodeStream(tok, skip_special_tokens=...)`) instead of calling `decode` on the growing prefix. It decodes in O(1) time per token, buffers incomplete multi-byte UTF-8 byte-fallback tokens, and matches `decode()` text output. Invalid-ID and invalid-UTF-8 errors are raised on the failing `step()` or `flush()` call rather than on a full sequence, and a stream created before `tok.close()` continues decoding from its cached vocabulary (whereas `decode()` raises `RuntimeError` after `close()`):
+
+```python
+stream = tok.decode_stream(skip_special_tokens=True)
+chunks = [stream.step(token_id) for token_id in ids]
+stream.flush()   # raises ValueError if truncated UTF-8 bytes remain
+stream.reset()   # reuse the cached vocabulary for another sequence
+```
+
 ## Tokens and the vocabulary
 
 ```python
@@ -223,13 +232,15 @@ Without text arguments the command reads standard input line by line. `--model` 
 
 ## Threads and processes
 
-**Threads.** Threads can share one tokenizer. Large native calls release Python's global interpreter lock so threads can encode in parallel; short single-text calls under 2 KB keep the GIL to avoid lock contention.
+**Threads.** Threads can share one tokenizer. Large native calls release Python's global interpreter lock (GIL) so threads can encode in parallel. Calls with up to 2 KB of text, or 512 token IDs to decode, keep it, because getting it back from a busy Python thread can take 5 ms or more. A batch counts 4 more bytes (or one more ID) per row, and also releases the GIL if padding brings it to more than about 8,192 IDs in total (an estimate before encoding; up to 95,280 IDs for worst-case 3x NFC-expanding input, while follow-up widening and offset calls release it). A small batch releases it too while another thread is in a large native call. On free-threaded Python with the GIL disabled, every call runs directly through `ctypes.CDLL` without tracking active calls.
 
 **Batch workers.** `encode_batch` and `tok(...)` use native worker threads for batches with about 8 KB of text or more. The worker limit comes from `num_threads`, then `BANGLATOK_NUM_THREADS`, then the number of available CPUs. It does not change the token IDs or their order. Pass `num_threads=1` for single-threaded timings or when you already distribute work across threads or processes:
 
 ```python
 tok.encode_batch(texts, num_threads=4)
 ```
+
+When parallel batches saturate `GOMAXPROCS`, cooperative yielding cuts concurrent short-call p99 tail latency from milliseconds to ~100 µs while raising contended median (p50) latency; uncontended single-call latency is unchanged.
 
 **Processes.** If a parent process creates a tokenizer or calls `normalize` before `fork()`, the child cannot reuse the Go runtime. Calls to banglatok in that child raise `RuntimeError`. Use `spawn` or `forkserver` and create a tokenizer in each worker:
 
@@ -406,6 +417,7 @@ Everything is importable from `banglatok`.
 | `Tokenizer(path)` | Load a JSON or compiled `.bntok` model file |
 | `encode(text)` / `encode_batch(texts, num_threads=None)` | Token IDs, without control tokens |
 | `decode(ids, skip_special_tokens=False)` / `decode_batch(batch, skip_special_tokens=False, num_threads=None)` | Normalized text (native binary path) |
+| `decode_stream(skip_special_tokens=False)` / `DecodeStream(tok, skip_special_tokens=False)` | Incremental O(1)-per-token decoder with `step(token_id)`, `flush()` and `reset()` |
 | `count_tokens(text)` / `count_tokens_batch(texts, num_threads=None)` | `len(encode(text))`, without building ID lists |
 | `tokenize(text)` | Token strings |
 | `tok(texts, text_pair=None, add_special_tokens=True, max_length=None, padding=False, padding_side="right", num_threads=None, return_tensors=None, return_offsets_mapping=False)` | `input_ids` and `attention_mask`, plus `offset_mapping` if requested. Values are lists, NumPy arrays, or PyTorch tensors. |

@@ -1,3 +1,4 @@
+import codecs
 import ctypes
 import importlib
 import itertools
@@ -7,7 +8,7 @@ import threading
 from array import array
 from collections import deque
 from collections.abc import Callable, Iterable, Iterator, Sequence
-from typing import Any, Literal, cast, overload
+from typing import Any, Literal, SupportsIndex, cast, overload
 
 from . import _native
 from ._hf import _PIECE_OFFSET, tokenizer_config, tokenizer_json
@@ -24,6 +25,7 @@ SPECIAL_TOKENS = {PAD_ID: "<pad>", UNK_ID: "<unk>", BOS_ID: "<s>", EOS_ID: "</s>
 _BYTE_OFFSET = 4
 _SPACE_ID = _BYTE_OFFSET + 0x20
 _NATIVE_BYTEORDER = "<" if sys.byteorder == "little" else ">"
+_utf8_decode = codecs.utf_8_decode
 
 DEFAULT_MODEL = "bn-bpe-58k"
 _PRETRAINED = os.path.join(os.path.dirname(__file__), "pretrained")
@@ -266,6 +268,7 @@ class Tokenizer:
         )
         self._vocab_lock = threading.Lock()
         self._tokens: list[str] | None = None
+        self._space_fusion: tuple[int, ...] | None = None
         self._ids: dict[str, int] | None = None
 
     @classmethod
@@ -370,6 +373,10 @@ class Tokenizer:
             raise
         finally:
             del owner
+
+    def decode_stream(self, *, skip_special_tokens: bool = False) -> "DecodeStream":
+        """Return an incremental decoder that yields text one token ID at a time."""
+        return DecodeStream(self, skip_special_tokens=skip_special_tokens)
 
     def decode_batch(
         self,
@@ -778,6 +785,7 @@ class Tokenizer:
                     tokens += [" " + tokens[base] for base in fusion]
                     if len(tokens) != self.vocab_size:
                         raise RuntimeError("native vocabulary size mismatch")
+                    self._space_fusion = tuple(fusion)
                     self._tokens = tokens
         return tokens
 
@@ -823,3 +831,102 @@ class Tokenizer:
     def __repr__(self) -> str:
         state = "closed" if self.closed else f"{self.algorithm}, vocab_size={self.vocab_size}"
         return f"Tokenizer({state})"
+
+
+class DecodeStream:
+    """Incremental O(1)-per-token decoder matching :meth:`Tokenizer.decode`."""
+
+    __slots__ = (
+        "_vocab",
+        "_piece_end",
+        "_fusion",
+        "_vocab_size",
+        "_skip",
+        "_strip",
+        "_strip_next",
+        "_buf",
+    )
+
+    def __init__(self, tokenizer: Tokenizer, *, skip_special_tokens: bool = False) -> None:
+        vocab = tokenizer._vocabulary()
+        fusion = tokenizer._space_fusion or ()
+        self._vocab = vocab
+        self._vocab_size = len(vocab)
+        self._fusion = fusion
+        self._piece_end = self._vocab_size - len(fusion)
+        self._skip = bool(skip_special_tokens)
+        self._strip = tokenizer._native.version == 3
+        self._strip_next = self._strip
+        self._buf = bytearray()
+
+    def _decode_byte(self, byte: int) -> str:
+        buf = self._buf
+        if not buf and byte < 0x80:
+            return chr(byte)
+        buf.append(byte)
+        try:
+            text, consumed = _utf8_decode(buf, "strict", False)
+        except UnicodeDecodeError:
+            del buf[-1]
+            raise ValueError("token sequence is not valid UTF-8") from None
+        if consumed == len(buf):
+            buf.clear()
+            return text
+        return ""
+
+    def step(self, token_id: SupportsIndex) -> str:
+        """Consume one token ID and return newly completed text (or ``""`` while buffering)."""
+        if type(token_id) is int and _PIECE_OFFSET <= token_id < self._piece_end and not self._buf:
+            text = self._vocab[token_id]
+            if self._strip_next:
+                self._strip_next = False
+                if text[0] == " ":
+                    return text[1:]
+            return text
+        idx = as_index(token_id)
+        if idx is None:
+            raise TypeError("token IDs must be integers")
+        if idx < 0 or idx >= self._vocab_size:
+            raise ValueError("invalid or reserved token ID")
+        if idx < _BYTE_OFFSET:
+            if self._skip:
+                return ""
+            raise ValueError("invalid or reserved token ID")
+        piece_end = self._piece_end
+        if idx >= piece_end:
+            if self._buf:
+                raise ValueError("token sequence is not valid UTF-8")
+            base = self._fusion[idx - piece_end]
+            if base >= _PIECE_OFFSET:
+                return " " + self._vocab[base]
+            byte = base - _BYTE_OFFSET
+            if byte < 0x80:
+                return " " + chr(byte)
+            self._decode_byte(byte)
+            return " "
+        if idx >= _PIECE_OFFSET:
+            if self._buf:
+                raise ValueError("token sequence is not valid UTF-8")
+            text = self._vocab[idx]
+            if self._strip_next:
+                self._strip_next = False
+                if text[0] == " ":
+                    return text[1:]
+            return text
+        text = self._decode_byte(idx - _BYTE_OFFSET)
+        if text and self._strip_next:
+            self._strip_next = False
+            if text[0] == " ":
+                return text[1:]
+        return text
+
+    def flush(self) -> str:
+        """Validate that no incomplete UTF-8 byte-fallback sequence remains."""
+        if self._buf:
+            raise ValueError("token sequence is not valid UTF-8")
+        return ""
+
+    def reset(self) -> None:
+        """Reset stream state so the cached vocabulary can be reused."""
+        self._buf.clear()
+        self._strip_next = self._strip

@@ -2,6 +2,7 @@ package native
 
 import (
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -131,5 +132,171 @@ func TestParallelForRunsEachTaskOnce(t *testing.T) {
 				}
 			}
 		}
+	}
+	if got := activeWorkers.Load(); got != 0 {
+		t.Fatalf("activeWorkers leaked: %d", got)
+	}
+}
+
+func TestThreadsRespectsGOMAXPROCS(t *testing.T) {
+	prev := runtime.GOMAXPROCS(0)
+	defer runtime.GOMAXPROCS(prev)
+	_, model := loadTestModel(t, "bpe")
+	r := Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+	texts := mixedBatch()
+	for _, p := range []int{1, 3} {
+		runtime.GOMAXPROCS(p)
+		if got := Threads(0); got != p {
+			t.Fatalf("GOMAXPROCS=%d: Threads(0)=%d", p, got)
+		}
+		if _, err := encodeTexts(&r, 1, texts, 0); err != nil {
+			t.Fatal(err)
+		}
+		if got := runtime.GOMAXPROCS(0); got != p {
+			t.Fatalf("encodeTexts mutated GOMAXPROCS from %d to %d", p, got)
+		}
+		if got := activeWorkers.Load(); got != 0 {
+			t.Fatalf("GOMAXPROCS=%d: activeWorkers leaked: %d", p, got)
+		}
+	}
+}
+
+func TestShouldYieldMatchesSaturation(t *testing.T) {
+	prev := runtime.GOMAXPROCS(2)
+	defer runtime.GOMAXPROCS(prev)
+	activeWorkers.Store(0)
+	defer activeWorkers.Store(0)
+	for _, want := range []struct {
+		active int64
+		yield  bool
+	}{
+		{0, false},
+		{1, false},
+		{2, true},
+		{3, true},
+	} {
+		activeWorkers.Store(want.active)
+		if got := shouldYield(); got != want.yield {
+			t.Fatalf("active=%d GOMAXPROCS=2: shouldYield()=%v, want %v", want.active, got, want.yield)
+		}
+	}
+}
+
+func TestEncodeChunksYieldsWhenSaturated(t *testing.T) {
+	prev := runtime.GOMAXPROCS(1)
+	defer runtime.GOMAXPROCS(prev)
+	_, model := loadTestModel(t, "bpe")
+	texts := make([]string, 32)
+	for i := range texts {
+		texts[i] = strings.Repeat("a", 2048)
+	}
+	counts := make([]int, len(texts))
+
+	// With GOMAXPROCS=1, an unyielding single worker would finish before a runnable waiter ever executes.
+	var waiterRan atomic.Bool
+	var yieldedBeforeDone atomic.Bool
+	ready := make(chan struct{})
+	go func() {
+		<-ready
+		waiterRan.Store(true)
+	}()
+	forceUnlocked := len(texts) > 1 && textsAtLeast(texts, 2*yieldBytes)
+	parallelWork(1, 1, forceUnlocked, func(_ int, canYield bool) {
+		if !canYield {
+			t.Error("expected canYield=true when saturated")
+		}
+		close(ready)
+		sinceYield := 0
+		ids := make([]int, 0, 256)
+		for i, text := range texts {
+			ids = model.AppendEncodeLimit(ids[:0], text, 0)
+			counts[i] = len(ids)
+			if i+1 < len(texts) && waiterRan.Load() {
+				yieldedBeforeDone.Store(true)
+			}
+			if canYield {
+				yieldAfter(&sinceYield, len(text), yieldBytes, i+1 < len(texts))
+			}
+		}
+	})
+	if !yieldedBeforeDone.Load() {
+		t.Fatal("saturated worker did not yield to runnable goroutine before finishing")
+	}
+	if got := activeWorkers.Load(); got != 0 {
+		t.Fatalf("activeWorkers leaked: %d", got)
+	}
+}
+
+func TestParallelWorkRestoresActiveWorkersOnPanic(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Fatal("expected panic")
+		}
+		if got := activeWorkers.Load(); got != 0 {
+			t.Fatalf("activeWorkers leaked after panic: %d", got)
+		}
+	}()
+	parallelWork(1, 1, false, func(_ int, _ bool) {
+		panic("boom")
+	})
+}
+
+func TestYieldingMatchesSerialAtGOMAXPROCS1(t *testing.T) {
+	prev := runtime.GOMAXPROCS(1)
+	defer runtime.GOMAXPROCS(prev)
+	_, model := loadTestModel(t, "bpe")
+	r := Registry{models: map[uint64]*tokenizer.Tokenizer{1: model}}
+	texts := mixedBatch()
+	want, err := encodeTexts(&r, 1, texts, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := encodeTexts(&r, 1, texts, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.EqualFunc(got, want, slices.Equal) {
+		t.Fatal("GOMAXPROCS=1 yielded encode differs from serial")
+	}
+	var flat []uint32
+	counts := make([]uint32, len(want))
+	for i, ids := range want {
+		counts[i] = uint32(len(ids))
+		for _, id := range ids {
+			flat = append(flat, uint32(id))
+		}
+	}
+	dec1, err := r.DecodeBatch(1, flat, counts, false, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out1 := make([]byte, dec1.Size())
+	lens1 := make([]uint32, len(counts))
+	dec1.Write(out1, lens1)
+
+	dec0, err := r.DecodeBatch(1, flat, counts, false, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out0 := make([]byte, dec0.Size())
+	lens0 := make([]uint32, len(counts))
+	dec0.Write(out0, lens0)
+	if string(out0) != string(out1) || !slices.Equal(lens0, lens1) {
+		t.Fatal("GOMAXPROCS=1 yielded decode differs from serial")
+	}
+
+	off1 := make([]int32, 2*len(flat))
+	off0 := make([]int32, 2*len(flat))
+	if err := r.ComputeOffsets(1, flat, counts, nil, 0, false, false, 1, off1); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ComputeOffsets(1, flat, counts, nil, 0, false, false, 0, off0); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(off0, off1) {
+		t.Fatal("GOMAXPROCS=1 yielded offsets differ from serial")
+	}
+	if got := activeWorkers.Load(); got != 0 {
+		t.Fatalf("activeWorkers leaked: %d", got)
 	}
 }
