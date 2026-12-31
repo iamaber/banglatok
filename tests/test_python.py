@@ -1429,6 +1429,155 @@ print("OK")
                     )
                 )
 
+    def test_small_single_calls_release_gil_beside_large_call(self) -> None:
+        self.assertIsNotNone(_native._FAST)
+        with Tokenizer.from_pretrained("bn-bpe-28k") as tok:
+            small_text = "আমি ভালো আছি।"
+            small_ids = tok.encode(small_text)
+            calls: dict[str, Callable[[], object]] = {
+                "encode": lambda: tok.encode(small_text),
+                "count_tokens": lambda: tok.count_tokens(small_text),
+                "decode": lambda: tok.decode(small_ids),
+                "normalize": lambda: normalize(small_text),
+            }
+            with gil_release_counter() as count:
+                _native._large_calls(1)
+                try:
+                    for name, call in calls.items():
+                        with self.subTest(single_beside_large=name):
+                            self.assertTrue(any(count(call) for _ in range(5000)))
+                finally:
+                    _native._large_calls(-1)
+            self.assertEqual(_native._large_calls(0), 0)
+
+    def test_closed_precedence_for_save_hf_and_call(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bpe_path = Path(tmp) / "bpe.json"
+            bpe_path.write_text(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "algorithm": "bpe",
+                        "normalization": "nfc-whitespace-v1",
+                        "pieces": [{"text": "a"}, {"text": "b"}, {"text": "ab"}],
+                        "merges": [{"left": 0, "right": 1, "result": 2}],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            bpe_tok = Tokenizer(bpe_path)
+            bpe_tok.close()
+            with self.assertRaisesRegex(RuntimeError, "closed"):
+                bpe_tok.save_huggingface(Path(tmp) / "out_bpe")
+
+            uni_tok = Tokenizer(self.path)
+            uni_tok.close()
+            with self.assertRaisesRegex(RuntimeError, "closed"):
+                uni_tok.save_huggingface(Path(tmp) / "out_uni")
+
+            for kwargs in (
+                {"padding": "sideways"},
+                {"max_length": 0},
+                {"return_tensors": "np"},
+            ):
+                with self.subTest(kwargs=kwargs), self.assertRaisesRegex(RuntimeError, "closed"):
+                    bpe_tok("a", **cast(Any, kwargs))
+
+    def test_save_huggingface_v1_and_v2_space_checks(self) -> None:
+        from banglatok._hf import tokenizer_json
+
+        base_tokens = ["<pad>", "<unk>", "<s>", "</s>"] + [f"<0x{b:02X}>" for b in range(256)]
+        for version in (1, 2):
+            with self.subTest(version=version, kind="space_piece"):
+                with self.assertRaisesRegex(ValueError, "space"):
+                    tokenizer_json(
+                        [*base_tokens, "a", " b"],
+                        [],
+                        [],
+                        version=version,
+                    )
+            with self.subTest(version=version, kind="space_merge"):
+                with self.assertRaisesRegex(ValueError, "space"):
+                    tokenizer_json(
+                        [*base_tokens, "a", " b", "a b"],
+                        [(0, 1)],
+                        [],
+                        version=version,
+                    )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bad_v1 = root / "bad_v1.json"
+            bad_v1.write_text(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "algorithm": "bpe",
+                        "normalization": "nfc-whitespace-v1",
+                        "pieces": [{"text": " "}, {"text": "a"}, {"text": " a"}],
+                        "merges": [{"left": 0, "right": 1, "result": 2}],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with Tokenizer(bad_v1) as tok:
+                with self.assertRaises(ValueError):
+                    tok.save_huggingface(root / "hf_bad_v1")
+
+            clean_v1 = root / "clean_v1.json"
+            clean_v1.write_text(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "algorithm": "bpe",
+                        "normalization": "nfc-whitespace-v1",
+                        "pieces": [{"text": "a"}, {"text": "b"}, {"text": "ab"}],
+                        "merges": [{"left": 0, "right": 1, "result": 2}],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with Tokenizer(clean_v1) as tok:
+                out_v1 = root / "hf_clean_v1"
+                tok.save_huggingface(out_v1)
+                self.assertTrue((out_v1 / "tokenizer.json").is_file())
+
+            fused_v2 = root / "fused_v2.json"
+            fused_v2.write_text(
+                json.dumps(
+                    {
+                        "version": 2,
+                        "algorithm": "bpe",
+                        "normalization": "nfc-whitespace-v1",
+                        "pieces": [{"text": "a"}, {"text": "b"}, {"text": "ab"}],
+                        "merges": [{"left": 0, "right": 1, "result": 2}],
+                        "space_fusion": [260],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with Tokenizer(fused_v2) as tok:
+                out_v2 = root / "hf_fused_v2"
+                tok.save_huggingface(out_v2)
+                self.assertTrue((out_v2 / "tokenizer.json").is_file())
+
+    def test_decode_batch_empty_2d_dtype_check(self) -> None:
+        with Tokenizer(self.path) as tok:
+            if importlib.util.find_spec("numpy") is not None:
+                import numpy
+
+                self.assertEqual(tok.decode_batch(numpy.empty((0, 5), dtype=numpy.int64)), [])
+                for bad_dtype in (numpy.bool_, numpy.float64):
+                    with self.subTest(numpy_dtype=bad_dtype), self.assertRaises(TypeError):
+                        tok.decode_batch(numpy.empty((0, 5), dtype=bad_dtype))
+            if importlib.util.find_spec("torch") is not None:
+                import torch
+
+                self.assertEqual(tok.decode_batch(torch.empty((0, 5), dtype=torch.int64)), [])
+                for bad_dtype in (torch.bool, torch.float32):
+                    with self.subTest(torch_dtype=bad_dtype), self.assertRaises(TypeError):
+                        tok.decode_batch(torch.empty((0, 5), dtype=bad_dtype))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -40,7 +40,7 @@ banglatok has no Python runtime dependencies. Prebuilt wheels support CPython 3.
 
 | Platform | Requirement |
 |---|---|
-| Linux x86_64 and aarch64 | glibc 2.17 or newer |
+| Linux x86_64 and aarch64 | glibc 2.28 or newer |
 | macOS x86_64 and arm64 | macOS 12 or newer |
 | Windows x86_64 | Windows 10 or newer |
 
