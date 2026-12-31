@@ -1,4 +1,4 @@
-"""Draw the runtime & training speedup chart from combined_10wh.json and POPULAR_COMPARISON.md.
+"""Draw the runtime & training speedup chart from runtime-improvements.json.
 
 Writes a standalone SVG with no plotting dependency, in a light or dark theme:
 
@@ -17,7 +17,7 @@ from html import escape
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_COMBINED = Path("/tmp/10wh/w-bench/combined_10wh.json")
+DEFAULT_COMBINED = REPO_ROOT / "benchmarks" / "results" / "runtime-improvements.json"
 DEFAULT_REPORT = REPO_ROOT / "benchmarks" / "POPULAR_COMPARISON.md"
 
 WIDTH = 960
@@ -175,9 +175,25 @@ def load_rows(combined_path: Path | None, report_path: Path) -> list[WinRow]:
         )
         s53_note = "25.0x real Bangla"
 
-    # Fresh C4-bn (8.2x) and cold fresh 1 MB base64 (316x) come from POPULAR_COMPARISON.md.
-    s49_before, s49_after, s49_x = _parse_report_row(report_text, "#49", "1 MB base64")
-    _, _, s46_c4_x = _parse_report_row(report_text, "#46", "C4-bn")
+    # Fresh C4-bn (8.2x) and cold fresh 1 MB base64 (316x) come from runtime-improvements.json
+    # when present, falling back to POPULAR_COMPARISON.md for older combined_10wh.json files.
+    if combined is not None and "1mb_base64_max128_cold_ms" in combined.get(
+        "pr49_stop_inside_run", {}
+    ):
+        c49 = combined["pr49_stop_inside_run"]["1mb_base64_max128_cold_ms"]
+        s49_before = f"{float(c49['base']['median']):.2f} ms"
+        s49_after = f"{float(c49['merged']['median']):.3f} ms"
+        s49_x = float(c49["speedup"])
+    else:
+        s49_before, s49_after, s49_x = _parse_report_row(report_text, "#49", "1 MB base64")
+    if combined is not None and "c4_400docs_max128_1t_fresh_ms" in combined.get(
+        "pr46_incremental_normalize", {}
+    ):
+        s46_c4_x = float(
+            combined["pr46_incremental_normalize"]["c4_400docs_max128_1t_fresh_ms"]["speedup"]
+        )
+    else:
+        _, _, s46_c4_x = _parse_report_row(report_text, "#46", "C4-bn")
 
     rows = [
         WinRow(

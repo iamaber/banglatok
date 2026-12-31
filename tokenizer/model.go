@@ -352,7 +352,7 @@ func loadJSON(source []byte) (*Tokenizer, Model, cacheIDs, error) {
 	valid, words := p.cacheablePieces(m.Version)
 	words += len(p.cacheEnds)
 	out := cacheIDs{ids: make([]uint32, 0, 2*words), ends: make([]uint32, 0, words)}
-	t.cache = newWordCache(t.text, words, nil, t.stage2Flags)
+	cache := newWordCache(t.text, words, nil, t.stage2Flags)
 	var buffer []int
 	p.eachCacheWord(valid, func(offset, length uint32) bool {
 		buffer = t.encodeCacheWord(buffer[:0], t.text[offset:offset+length])
@@ -361,10 +361,11 @@ func loadJSON(source []byte) (*Tokenizer, Model, cacheIDs, error) {
 			out.ids = append(out.ids, uint32(id))
 		}
 		out.ends = append(out.ends, uint32(len(out.ids)))
-		t.cache.add(offset, length, out.ids[start:], start)
+		cache.add(offset, length, out.ids[start:], start)
 		return true
 	})
-	t.cache.ids = out.ids
+	cache.ids = out.ids
+	t.cache = cache
 	return t, m, out, nil
 }
 

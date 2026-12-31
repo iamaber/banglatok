@@ -16,7 +16,7 @@ from html import escape
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_HF_CACHE = Path("/Users/abir/Repos/banglatok/models/hf-cache")
+DEFAULT_HF_CACHE = REPO_ROOT / "models" / "hf-cache"
 DEFAULT_EVAL_JSON = REPO_ROOT / "benchmarks" / "results" / "multi-axis-evaluation.json"
 
 BANGLA_SAMPLE = "ডেলিভারি অনেক দেরিতে এসেছে কিন্তু প্রোডাক্ট ভালো"
@@ -170,7 +170,7 @@ def _load_round_trip(eval_json: Path, label: str) -> float | None:
     return float(comp["round_trip_percent"])
 
 
-def tokenize_real(hf_cache: Path, eval_json: Path) -> list[tuple[str, str, list[TokRow]]]:
+def tokenize_real(hf_cache: Path | None, eval_json: Path) -> list[tuple[str, str, list[TokRow]]]:
     import tiktoken
     from transformers import AutoTokenizer
 
@@ -178,12 +178,11 @@ def tokenize_real(hf_cache: Path, eval_json: Path) -> list[tuple[str, str, list[
 
     tok_bt = Tokenizer.from_pretrained("bn-bpe-58k")
     enc_o200k = tiktoken.get_encoding("o200k_base")
-    tok_bb = AutoTokenizer.from_pretrained(
-        "csebuetnlp/banglabert", cache_dir=str(hf_cache), local_files_only=True
-    )
-    tok_xlmr = AutoTokenizer.from_pretrained(
-        "FacebookAI/xlm-roberta-base", cache_dir=str(hf_cache), local_files_only=True
-    )
+    hf_kwargs: dict[str, object] = {"local_files_only": True}
+    if hf_cache is not None and hf_cache.exists():
+        hf_kwargs["cache_dir"] = str(hf_cache)
+    tok_bb = AutoTokenizer.from_pretrained("csebuetnlp/banglabert", **hf_kwargs)
+    tok_xlmr = AutoTokenizer.from_pretrained("FacebookAI/xlm-roberta-base", **hf_kwargs)
 
     bb_rt = _load_round_trip(eval_json, "BanglaBERT (csebuetnlp)")
     xlmr_rt = _load_round_trip(eval_json, "XLM-R / mE5 / BGE-M3")

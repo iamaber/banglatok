@@ -399,6 +399,8 @@ class Tokenizer:
                     raise TypeError("batch must be a sequence of token ID sequences")
                 nrows, ncols = int(arr.shape[0]), int(arr.shape[1])
                 if nrows == 0:
+                    if arr.dtype.kind not in ("i", "u"):
+                        raise TypeError("token IDs must be integers")
                     return []
                 u32 = _numpy_to_u32(arr)
                 lengths = array("I", [ncols]) * nrows
@@ -416,6 +418,12 @@ class Tokenizer:
                 raise TypeError("batch must be a sequence of token ID sequences")
             nrows, ncols = int(tensor.shape[0]), int(tensor.shape[1])
             if nrows == 0:
+                if (
+                    tensor.is_floating_point()
+                    or tensor.is_complex()
+                    or str(tensor.dtype) == "torch.bool"
+                ):
+                    raise TypeError("token IDs must be integers")
                 return []
             owner, ptr, total = _torch_to_u32_buffer(tensor)
             lengths = array("I", [ncols]) * nrows
@@ -521,6 +529,7 @@ class Tokenizer:
         """
         from pathlib import Path
 
+        self._native.check_open()
         if self.algorithm != "bpe":
             raise ValueError("Hugging Face export supports BPE models only")
         _, fusion = self._native.vocabulary()
@@ -608,6 +617,7 @@ class Tokenizer:
         ``(start, end)`` character spans in normalized text (``(0, 0)`` for
         control and pad tokens).
         """
+        self._native.check_open()
         single = isinstance(texts, str)
         if not (
             isinstance(padding, bool)
@@ -637,7 +647,6 @@ class Tokenizer:
             and max_length is None
             and not return_offsets_mapping
         ):
-            self._native.check_open()
             _threads(num_threads)  # validated as for a batch; one text runs on one thread
             ids = self._native.encode_one(texts)
             if special:

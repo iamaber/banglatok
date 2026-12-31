@@ -286,7 +286,7 @@ static PyObject *fast_encode_one(PyObject *Py_UNUSED(self), PyObject *args) {
     uint32_t stack_buf[BNTOK_STACK_IDS];
     uint32_t *allocated = NULL;
     int large = text_len > BNTOK_GIL_BYTES;
-    PyThreadState *state = large ? release_gil(large) : NULL;
+    PyThreadState *state = release_gil_for_batch(large);
     long long count = g_encode_one(
         handle, text_ptr, (int)text_len, stack_buf, BNTOK_STACK_IDS, &allocated);
     reacquire_gil(state, large);
@@ -312,7 +312,7 @@ static PyObject *fast_count_one(PyObject *Py_UNUSED(self), PyObject *args) {
         return NULL;
     }
     int large = text_len > BNTOK_GIL_BYTES;
-    PyThreadState *state = large ? release_gil(large) : NULL;
+    PyThreadState *state = release_gil_for_batch(large);
     long long count = g_encode_into(handle, text_ptr, (int)text_len, NULL, 0);
     reacquire_gil(state, large);
     if (count < 0) {
@@ -801,10 +801,7 @@ static PyObject *decode_rows(
     }
 
     int large = total_ids + (batch ? (size_t)nrows : 0) > BNTOK_GIL_IDS;
-    PyThreadState *state = NULL;
-    if (batch || large) {
-        state = batch ? release_gil_for_batch(large) : release_gil(large);
-    }
+    PyThreadState *state = release_gil_for_batch(large);
     long long out_size = g_decode_batch(
         handle, total_ids ? flat : NULL, (int)total_ids, lengths, (int)nrows, skip_special,
         threads, stack_out, BNTOK_STACK_BYTES, &allocated);
@@ -907,7 +904,7 @@ static PyObject *fast_normalize(PyObject *Py_UNUSED(self), PyObject *text_obj) {
     char stack_out[BNTOK_STACK_BYTES];
     char *allocated = NULL;
     int large = len > BNTOK_GIL_BYTES;
-    PyThreadState *state = large ? release_gil(large) : NULL;
+    PyThreadState *state = release_gil_for_batch(large);
     long long size = g_normalize(ptr, (long long)len, stack_out, BNTOK_STACK_BYTES, &allocated);
     reacquire_gil(state, large);
     if (size < 0) {
