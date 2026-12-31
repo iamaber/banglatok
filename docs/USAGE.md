@@ -133,6 +133,15 @@ tok.decode([BOS_ID, 4536, EOS_ID], skip_special_tokens=True)   # 'ami'
 
 `decode` and `decode_batch` pass token IDs to the native library without converting them to JSON. `decode_batch` takes `num_threads` and processes large batches in parallel. For one sequence, pass a list, an `array("I")`, a one-dimensional NumPy integer array (or a sequence of NumPy integer scalars), or a one-dimensional PyTorch integer tensor (including unsigned integer dtypes). For a batch, pass a sequence of those rows, a two-dimensional NumPy integer array, or a two-dimensional PyTorch integer tensor (including unsigned integer dtypes).
 
+For token-by-token streaming generation, use `decode_stream` (or `DecodeStream(tok, skip_special_tokens=...)`) instead of calling `decode` on the growing prefix. It decodes in O(1) time per token, buffers incomplete multi-byte UTF-8 byte-fallback tokens, and matches `decode` output and errors:
+
+```python
+stream = tok.decode_stream(skip_special_tokens=True)
+chunks = [stream.step(token_id) for token_id in ids]
+stream.flush()   # raises ValueError if truncated UTF-8 bytes remain
+stream.reset()   # reuse the cached vocabulary for another sequence
+```
+
 ## Tokens and the vocabulary
 
 ```python
@@ -406,6 +415,7 @@ Everything is importable from `banglatok`.
 | `Tokenizer(path)` | Load a JSON or compiled `.bntok` model file |
 | `encode(text)` / `encode_batch(texts, num_threads=None)` | Token IDs, without control tokens |
 | `decode(ids, skip_special_tokens=False)` / `decode_batch(batch, skip_special_tokens=False, num_threads=None)` | Normalized text (native binary path) |
+| `decode_stream(skip_special_tokens=False)` / `DecodeStream(tok, skip_special_tokens=False)` | Incremental O(1)-per-token decoder with `step(token_id)`, `flush()` and `reset()` |
 | `count_tokens(text)` / `count_tokens_batch(texts, num_threads=None)` | `len(encode(text))`, without building ID lists |
 | `tokenize(text)` | Token strings |
 | `tok(texts, text_pair=None, add_special_tokens=True, max_length=None, padding=False, padding_side="right", num_threads=None, return_tensors=None, return_offsets_mapping=False)` | `input_ids` and `attention_mask`, plus `offset_mapping` if requested. Values are lists, NumPy arrays, or PyTorch tensors. |
