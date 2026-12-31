@@ -60,7 +60,8 @@ func TestPartialRestartMatchesFullNormalize(t *testing.T) {
 			if tok.model.Version == 3 {
 				return tok.appendV3(dst, Normalize(text), limit)
 			}
-			return tok.appendNormalized(dst, len(dst), Normalize(text), new([]viterbiState), limit)
+			ids, _ := tok.appendNormalized(dst, len(dst), Normalize(text), new([]viterbiState), limit)
+			return ids
 		}
 		for _, text := range restartTexts() {
 			if tok.model.Version == 3 {
