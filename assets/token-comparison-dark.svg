@@ -1,0 +1,254 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1149" height="544" viewBox="0 0 1149 544" role="img" aria-label="Side-by-side tokenization comparison of banglatok, GPT-4o o200k_base, BanglaBERT, and XLM-R on Bangla and Banglish">
+<style>
+text { font-family: 'Noto Sans Bengali', 'Kohinoor Bangla', 'Bangla Sangam MN', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 13px; }
+.t-default { fill: #f0f6fc; }
+.heading { font-size: 16.5px; font-weight: 700; }
+.sub { font-size: 12px; fill: #9198a1; }
+.sec-tag { font-size: 11px; font-weight: 700; letter-spacing: 0.4px; }
+.sec-quote { font-size: 13.5px; font-weight: 500; }
+.tok-name { font-size: 12.5px; font-weight: 600; }
+.tok-vocab { font-size: 10.5px; fill: #9198a1; }
+.chip-text { font-size: 13px; }
+.badge-main { font-size: 11.5px; font-weight: 700; }
+.badge-sub { font-size: 10px; font-weight: 600; }
+.note { font-size: 11px; fill: #9198a1; }
+</style>
+<rect x="0.5" y="0.5" width="1148" height="543" rx="12" fill="#0d1117" stroke="#3d444d"/>
+<text class="heading t-default" x="24" y="34">One word, one token — across Bangla and Banglish</text>
+<text class="sub" x="24" y="54">Real token pieces emitted by each tokenizer (no whitespace merging hacks or edits) · shorter, intact words lower sequence cost</text>
+<rect x="16" y="74.0" width="1117" height="204.0" rx="10" fill="#11161d" stroke="#21262d"/>
+<rect x="24.0" y="83.0" width="72" height="20" rx="10" fill="#14355a" stroke="#388bfd80" stroke-width="1"/>
+<text class="sec-tag" x="60.0" y="96.8" text-anchor="middle" style="fill: #a5d6ff;">BANGLA</text>
+<text class="sec-quote t-default" x="108.0" y="97.5">"ডেলিভারি অনেক দেরিতে এসেছে কিন্তু প্রোডাক্ট ভালো"</text>
+<line x1="16" y1="108.0" x2="1133" y2="108.0" stroke="#21262d" stroke-width="1"/>
+<rect x="17" y="112.0" width="1115" height="38.0" fill="#0f2035"/>
+<text class="tok-name" x="24.0" y="129.0" style="fill: #4493f8;">banglatok bn-bpe-58k</text>
+<text class="tok-vocab" x="24.0" y="143.0">58k vocab</text>
+<rect x="204.0" y="118.0" width="88.4" height="26.0" rx="6" fill="#14355a" stroke="#388bfd80" stroke-width="1"/>
+<text class="chip-text" x="248.2" y="135.5" text-anchor="middle" style="fill: #a5d6ff;">ডেলিভারি</text>
+<rect x="297.4" y="118.0" width="55.4" height="26.0" rx="6" fill="#1a4373" stroke="#388bfd80" stroke-width="1"/>
+<text class="chip-text" x="325.1" y="135.5" text-anchor="middle" style="fill: #a5d6ff;">অনেক</text>
+<rect x="357.8" y="118.0" width="44.0" height="26.0" rx="6" fill="#14355a" stroke="#388bfd80" stroke-width="1"/>
+<text class="chip-text" x="379.8" y="135.5" text-anchor="middle" style="fill: #a5d6ff;">দের</text>
+<rect x="406.8" y="118.0" width="52.1" height="26.0" rx="6" fill="#1a4373" stroke="#388bfd80" stroke-width="1"/>
+<text class="chip-text" x="432.8" y="135.5" text-anchor="middle" style="fill: #a5d6ff;">িতে</text>
+<rect x="463.9" y="118.0" width="64.6" height="26.0" rx="6" fill="#14355a" stroke="#388bfd80" stroke-width="1"/>
+<text class="chip-text" x="496.2" y="135.5" text-anchor="middle" style="fill: #a5d6ff;">এসেছে</text>
+<rect x="533.5" y="118.0" width="62.8" height="26.0" rx="6" fill="#1a4373" stroke="#388bfd80" stroke-width="1"/>
+<text class="chip-text" x="564.9" y="135.5" text-anchor="middle" style="fill: #a5d6ff;">কিন্তু</text>
+<rect x="601.3" y="118.0" width="88.8" height="26.0" rx="6" fill="#14355a" stroke="#388bfd80" stroke-width="1"/>
+<text class="chip-text" x="645.7" y="135.5" text-anchor="middle" style="fill: #a5d6ff;">প্রোডাক্ট</text>
+<rect x="695.1" y="118.0" width="53.2" height="26.0" rx="6" fill="#1a4373" stroke="#388bfd80" stroke-width="1"/>
+<text class="chip-text" x="721.7" y="135.5" text-anchor="middle" style="fill: #a5d6ff;">ভালো</text>
+<rect x="1011.1" y="115.5" width="114.0" height="31.0" rx="8" fill="#1f6feb" stroke="#1f6feb" stroke-width="1"/>
+<text class="badge-main" x="1068.1" y="129.0" text-anchor="middle" style="fill: #ffffff;">8 tokens</text>
+<text class="badge-sub" x="1068.1" y="140.5" text-anchor="middle" style="fill: #ffffff;">100% lossless</text>
+<line x1="24" y1="151.0" x2="1125" y2="151.0" stroke="#21262d" stroke-width="0.8"/>
+<text class="tok-name" x="24.0" y="169.0" style="fill: #f0f6fc;">GPT-4o o200k_base</text>
+<text class="tok-vocab" x="24.0" y="183.0">200k vocab</text>
+<rect x="204.0" y="158.0" width="26.4" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="217.2" y="175.5" text-anchor="middle" style="fill: #e6edf3;">ড</text>
+<rect x="235.4" y="158.0" width="42.9" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="256.9" y="175.5" text-anchor="middle" style="fill: #e6edf3;">েল</text>
+<rect x="283.3" y="158.0" width="42.9" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="304.8" y="175.5" text-anchor="middle" style="fill: #e6edf3;">িভ</text>
+<rect x="331.2" y="158.0" width="52.1" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="357.2" y="175.5" text-anchor="middle" style="fill: #e6edf3;">ারি</text>
+<rect x="388.3" y="158.0" width="55.4" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="416.0" y="175.5" text-anchor="middle" style="fill: #e6edf3;">অনেক</text>
+<rect x="448.7" y="158.0" width="26.4" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="461.9" y="175.5" text-anchor="middle" style="fill: #e6edf3;">দ</text>
+<rect x="480.1" y="158.0" width="42.9" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="501.5" y="175.5" text-anchor="middle" style="fill: #e6edf3;">ের</text>
+<rect x="528.0" y="158.0" width="52.1" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="554.0" y="175.5" text-anchor="middle" style="fill: #e6edf3;">িতে</text>
+<rect x="585.1" y="158.0" width="64.6" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="617.4" y="175.5" text-anchor="middle" style="fill: #e6edf3;">এসেছে</text>
+<rect x="654.7" y="158.0" width="62.8" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="686.1" y="175.5" text-anchor="middle" style="fill: #e6edf3;">কিন্তু</text>
+<rect x="722.5" y="158.0" width="40.0" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="742.5" y="175.5" text-anchor="middle" style="fill: #e6edf3;">প্র</text>
+<rect x="767.5" y="158.0" width="34.5" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="784.8" y="175.5" text-anchor="middle" style="fill: #e6edf3;">ো</text>
+<rect x="807.0" y="158.0" width="26.4" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="820.2" y="175.5" text-anchor="middle" style="fill: #e6edf3;">ড</text>
+<rect x="838.4" y="158.0" width="42.9" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="859.9" y="175.5" text-anchor="middle" style="fill: #e6edf3;">াক</text>
+<rect x="886.3" y="158.0" width="34.6" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="903.6" y="175.5" text-anchor="middle" style="fill: #e6edf3;">্ট</text>
+<rect x="925.9" y="158.0" width="53.2" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="952.5" y="175.5" text-anchor="middle" style="fill: #e6edf3;">ভালো</text>
+<rect x="1011.1" y="159.0" width="114.0" height="24.0" rx="8" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="badge-main" x="1068.1" y="175.0" text-anchor="middle" style="fill: #c9d1d9;">16 tokens</text>
+<line x1="24" y1="191.0" x2="1125" y2="191.0" stroke="#21262d" stroke-width="0.8"/>
+<text class="tok-name" x="24.0" y="209.0" style="fill: #f0f6fc;">BanglaBERT</text>
+<text class="tok-vocab" x="24.0" y="223.0">32k vocab</text>
+<rect x="204.0" y="198.0" width="88.4" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="248.2" y="215.5" text-anchor="middle" style="fill: #e6edf3;">ডেলিভারি</text>
+<rect x="297.4" y="198.0" width="55.4" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="325.1" y="215.5" text-anchor="middle" style="fill: #e6edf3;">অনেক</text>
+<rect x="357.8" y="198.0" width="70.8" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="393.2" y="215.5" text-anchor="middle" style="fill: #e6edf3;">দেরিতে</text>
+<rect x="433.6" y="198.0" width="64.6" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="465.9" y="215.5" text-anchor="middle" style="fill: #e6edf3;">এসেছে</text>
+<rect x="503.2" y="198.0" width="62.8" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="534.6" y="215.5" text-anchor="middle" style="fill: #e6edf3;">কিন্তু</text>
+<rect x="571.0" y="198.0" width="88.8" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="615.4" y="215.5" text-anchor="middle" style="fill: #e6edf3;">প্রোডাক্ট</text>
+<rect x="664.8" y="198.0" width="53.2" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="691.4" y="215.5" text-anchor="middle" style="fill: #e6edf3;">ভালো</text>
+<rect x="1011.1" y="195.5" width="114.0" height="31.0" rx="8" fill="#3d2e00" stroke="#9e6a03" stroke-width="1"/>
+<text class="badge-main" x="1068.1" y="209.0" text-anchor="middle" style="fill: #f2cc60;">7 tokens</text>
+<text class="badge-sub" x="1068.1" y="220.5" text-anchor="middle" style="fill: #f2cc60;">49.1% round-trip</text>
+<line x1="24" y1="231.0" x2="1125" y2="231.0" stroke="#21262d" stroke-width="0.8"/>
+<text class="tok-name" x="24.0" y="249.0" style="fill: #f0f6fc;">XLM-R / BGE-M3</text>
+<text class="tok-vocab" x="24.0" y="263.0">250k vocab</text>
+<rect x="204.0" y="238.0" width="35.6" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="221.8" y="255.5" text-anchor="middle" style="fill: #e6edf3;">ডে</text>
+<rect x="244.6" y="238.0" width="35.6" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="262.4" y="255.5" text-anchor="middle" style="fill: #e6edf3;">লি</text>
+<rect x="285.2" y="238.0" width="44.0" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="307.2" y="255.5" text-anchor="middle" style="fill: #e6edf3;">ভার</text>
+<rect x="334.2" y="238.0" width="34.5" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="351.4" y="255.5" text-anchor="middle" style="fill: #e6edf3;">ি</text>
+<rect x="373.7" y="238.0" width="55.4" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="401.4" y="255.5" text-anchor="middle" style="fill: #e6edf3;">অনেক</text>
+<rect x="434.1" y="238.0" width="26.0" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="447.1" y="255.5" text-anchor="middle" style="fill: #e6edf3;">▁</text>
+<rect x="465.1" y="238.0" width="44.0" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="487.1" y="255.5" text-anchor="middle" style="fill: #e6edf3;">দের</text>
+<rect x="514.1" y="238.0" width="52.1" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="540.1" y="255.5" text-anchor="middle" style="fill: #e6edf3;">িতে</text>
+<rect x="571.2" y="238.0" width="64.6" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="603.5" y="255.5" text-anchor="middle" style="fill: #e6edf3;">এসেছে</text>
+<rect x="640.8" y="238.0" width="62.8" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="672.2" y="255.5" text-anchor="middle" style="fill: #e6edf3;">কিন্তু</text>
+<rect x="708.6" y="238.0" width="40.0" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="728.6" y="255.5" text-anchor="middle" style="fill: #e6edf3;">প্র</text>
+<rect x="753.6" y="238.0" width="34.5" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="770.8" y="255.5" text-anchor="middle" style="fill: #e6edf3;">ো</text>
+<rect x="793.1" y="238.0" width="35.6" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="810.9" y="255.5" text-anchor="middle" style="fill: #e6edf3;">ডা</text>
+<rect x="833.7" y="238.0" width="26.4" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="846.9" y="255.5" text-anchor="middle" style="fill: #e6edf3;">ক</text>
+<rect x="865.1" y="238.0" width="34.6" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="882.4" y="255.5" text-anchor="middle" style="fill: #e6edf3;">্ট</text>
+<rect x="904.7" y="238.0" width="53.2" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="931.3" y="255.5" text-anchor="middle" style="fill: #e6edf3;">ভালো</text>
+<rect x="1011.1" y="235.5" width="114.0" height="31.0" rx="8" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="badge-main" x="1068.1" y="249.0" text-anchor="middle" style="fill: #c9d1d9;">16 tokens</text>
+<text class="badge-sub" x="1068.1" y="260.5" text-anchor="middle" style="fill: #9198a1;">93.5% round-trip</text>
+<rect x="16" y="296.0" width="1117" height="204.0" rx="10" fill="#11161d" stroke="#21262d"/>
+<rect x="24.0" y="305.0" width="78" height="20" rx="10" fill="#14355a" stroke="#388bfd80" stroke-width="1"/>
+<text class="sec-tag" x="63.0" y="318.8" text-anchor="middle" style="fill: #a5d6ff;">BANGLISH</text>
+<text class="sec-quote t-default" x="114.0" y="319.5">"dhaka theke sylhet train er time koto?"</text>
+<line x1="16" y1="330.0" x2="1133" y2="330.0" stroke="#21262d" stroke-width="1"/>
+<rect x="17" y="334.0" width="1115" height="38.0" fill="#0f2035"/>
+<text class="tok-name" x="24.0" y="351.0" style="fill: #4493f8;">banglatok bn-bpe-58k</text>
+<text class="tok-vocab" x="24.0" y="365.0">58k vocab</text>
+<rect x="204.0" y="340.0" width="54.0" height="26.0" rx="6" fill="#14355a" stroke="#388bfd80" stroke-width="1"/>
+<text class="chip-text" x="231.0" y="357.5" text-anchor="middle" style="fill: #a5d6ff;">dhaka</text>
+<rect x="263.0" y="340.0" width="51.2" height="26.0" rx="6" fill="#1a4373" stroke="#388bfd80" stroke-width="1"/>
+<text class="chip-text" x="288.6" y="357.5" text-anchor="middle" style="fill: #a5d6ff;">theke</text>
+<rect x="319.2" y="340.0" width="56.2" height="26.0" rx="6" fill="#14355a" stroke="#388bfd80" stroke-width="1"/>
+<text class="chip-text" x="347.3" y="357.5" text-anchor="middle" style="fill: #a5d6ff;">sylhet</text>
+<rect x="380.4" y="340.0" width="45.6" height="26.0" rx="6" fill="#1a4373" stroke="#388bfd80" stroke-width="1"/>
+<text class="chip-text" x="403.2" y="357.5" text-anchor="middle" style="fill: #a5d6ff;">train</text>
+<rect x="431.0" y="340.0" width="27.8" height="26.0" rx="6" fill="#14355a" stroke="#388bfd80" stroke-width="1"/>
+<text class="chip-text" x="444.9" y="357.5" text-anchor="middle" style="fill: #a5d6ff;">er</text>
+<rect x="463.8" y="340.0" width="43.2" height="26.0" rx="6" fill="#1a4373" stroke="#388bfd80" stroke-width="1"/>
+<text class="chip-text" x="485.4" y="357.5" text-anchor="middle" style="fill: #a5d6ff;">time</text>
+<rect x="512.0" y="340.0" width="43.4" height="26.0" rx="6" fill="#14355a" stroke="#388bfd80" stroke-width="1"/>
+<text class="chip-text" x="533.7" y="357.5" text-anchor="middle" style="fill: #a5d6ff;">koto</text>
+<rect x="560.4" y="340.0" width="26.0" height="26.0" rx="6" fill="#1a4373" stroke="#388bfd80" stroke-width="1"/>
+<text class="chip-text" x="573.4" y="357.5" text-anchor="middle" style="fill: #a5d6ff;">?</text>
+<rect x="1011.1" y="337.5" width="114.0" height="31.0" rx="8" fill="#1f6feb" stroke="#1f6feb" stroke-width="1"/>
+<text class="badge-main" x="1068.1" y="351.0" text-anchor="middle" style="fill: #ffffff;">8 tokens</text>
+<text class="badge-sub" x="1068.1" y="362.5" text-anchor="middle" style="fill: #ffffff;">100% lossless</text>
+<line x1="24" y1="373.0" x2="1125" y2="373.0" stroke="#21262d" stroke-width="0.8"/>
+<text class="tok-name" x="24.0" y="391.0" style="fill: #f0f6fc;">GPT-4o o200k_base</text>
+<text class="tok-vocab" x="24.0" y="405.0">200k vocab</text>
+<rect x="204.0" y="380.0" width="30.6" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="219.3" y="397.5" text-anchor="middle" style="fill: #e6edf3;">dh</text>
+<rect x="239.6" y="380.0" width="38.4" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="258.8" y="397.5" text-anchor="middle" style="fill: #e6edf3;">aka</text>
+<rect x="283.0" y="380.0" width="35.6" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="300.8" y="397.5" text-anchor="middle" style="fill: #e6edf3;">the</text>
+<rect x="323.6" y="380.0" width="30.6" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="338.9" y="397.5" text-anchor="middle" style="fill: #e6edf3;">ke</text>
+<rect x="359.2" y="380.0" width="35.6" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="377.0" y="397.5" text-anchor="middle" style="fill: #e6edf3;">syl</text>
+<rect x="399.8" y="380.0" width="35.6" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="417.6" y="397.5" text-anchor="middle" style="fill: #e6edf3;">het</text>
+<rect x="440.4" y="380.0" width="45.6" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="463.2" y="397.5" text-anchor="middle" style="fill: #e6edf3;">train</text>
+<rect x="491.0" y="380.0" width="27.8" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="504.9" y="397.5" text-anchor="middle" style="fill: #e6edf3;">er</text>
+<rect x="523.8" y="380.0" width="43.2" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="545.4" y="397.5" text-anchor="middle" style="fill: #e6edf3;">time</text>
+<rect x="572.0" y="380.0" width="26.0" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="585.0" y="397.5" text-anchor="middle" style="fill: #e6edf3;">k</text>
+<rect x="603.0" y="380.0" width="35.6" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="620.8" y="397.5" text-anchor="middle" style="fill: #e6edf3;">oto</text>
+<rect x="643.6" y="380.0" width="26.0" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="656.6" y="397.5" text-anchor="middle" style="fill: #e6edf3;">?</text>
+<rect x="1011.1" y="381.0" width="114.0" height="24.0" rx="8" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="badge-main" x="1068.1" y="397.0" text-anchor="middle" style="fill: #c9d1d9;">12 tokens</text>
+<line x1="24" y1="413.0" x2="1125" y2="413.0" stroke="#21262d" stroke-width="0.8"/>
+<text class="tok-name" x="24.0" y="431.0" style="fill: #f0f6fc;">BanglaBERT</text>
+<text class="tok-vocab" x="24.0" y="445.0">32k vocab</text>
+<rect x="204.0" y="420.0" width="30.6" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="219.3" y="437.5" text-anchor="middle" style="fill: #e6edf3;">dh</text>
+<rect x="239.6" y="420.0" width="54.8" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="267.0" y="437.5" text-anchor="middle" style="fill: #e6edf3;">##aka</text>
+<rect x="299.4" y="420.0" width="51.2" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="325.0" y="437.5" text-anchor="middle" style="fill: #e6edf3;">theke</text>
+<rect x="355.6" y="420.0" width="26.0" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="368.6" y="437.5" text-anchor="middle" style="fill: #e6edf3;">s</text>
+<rect x="386.6" y="420.0" width="44.2" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="408.7" y="437.5" text-anchor="middle" style="fill: #e6edf3;">##yl</text>
+<rect x="435.8" y="420.0" width="52.0" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="461.8" y="437.5" text-anchor="middle" style="fill: #e6edf3;">##het</text>
+<rect x="492.8" y="420.0" width="32.8" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="509.2" y="437.5" text-anchor="middle" style="fill: #e6edf3;">tra</text>
+<rect x="530.6" y="420.0" width="44.2" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="552.7" y="437.5" text-anchor="middle" style="fill: #e6edf3;">##in</text>
+<rect x="579.8" y="420.0" width="27.8" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="593.7" y="437.5" text-anchor="middle" style="fill: #e6edf3;">er</text>
+<rect x="612.6" y="420.0" width="43.2" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="634.2" y="437.5" text-anchor="middle" style="fill: #e6edf3;">time</text>
+<rect x="660.8" y="420.0" width="43.4" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="682.5" y="437.5" text-anchor="middle" style="fill: #e6edf3;">koto</text>
+<rect x="709.2" y="420.0" width="26.0" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="722.2" y="437.5" text-anchor="middle" style="fill: #e6edf3;">?</text>
+<rect x="1011.1" y="421.0" width="114.0" height="24.0" rx="8" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="badge-main" x="1068.1" y="437.0" text-anchor="middle" style="fill: #c9d1d9;">12 tokens</text>
+<line x1="24" y1="453.0" x2="1125" y2="453.0" stroke="#21262d" stroke-width="0.8"/>
+<text class="tok-name" x="24.0" y="471.0" style="fill: #f0f6fc;">XLM-R / BGE-M3</text>
+<text class="tok-vocab" x="24.0" y="485.0">250k vocab</text>
+<rect x="204.0" y="460.0" width="38.4" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="223.2" y="477.5" text-anchor="middle" style="fill: #e6edf3;">dha</text>
+<rect x="247.4" y="460.0" width="30.6" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="262.7" y="477.5" text-anchor="middle" style="fill: #e6edf3;">ka</text>
+<rect x="283.0" y="460.0" width="35.6" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="300.8" y="477.5" text-anchor="middle" style="fill: #e6edf3;">the</text>
+<rect x="323.6" y="460.0" width="30.6" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="338.9" y="477.5" text-anchor="middle" style="fill: #e6edf3;">ke</text>
+<rect x="359.2" y="460.0" width="35.6" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="377.0" y="477.5" text-anchor="middle" style="fill: #e6edf3;">syl</text>
+<rect x="399.8" y="460.0" width="35.6" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="417.6" y="477.5" text-anchor="middle" style="fill: #e6edf3;">het</text>
+<rect x="440.4" y="460.0" width="45.6" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="463.2" y="477.5" text-anchor="middle" style="fill: #e6edf3;">train</text>
+<rect x="491.0" y="460.0" width="27.8" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="504.9" y="477.5" text-anchor="middle" style="fill: #e6edf3;">er</text>
+<rect x="523.8" y="460.0" width="43.2" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="545.4" y="477.5" text-anchor="middle" style="fill: #e6edf3;">time</text>
+<rect x="572.0" y="460.0" width="43.4" height="26.0" rx="6" fill="#2d333b" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="593.7" y="477.5" text-anchor="middle" style="fill: #e6edf3;">koto</text>
+<rect x="620.4" y="460.0" width="26.0" height="26.0" rx="6" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="chip-text" x="633.4" y="477.5" text-anchor="middle" style="fill: #e6edf3;">?</text>
+<rect x="1011.1" y="461.0" width="114.0" height="24.0" rx="8" fill="#21262d" stroke="#444c56" stroke-width="1"/>
+<text class="badge-main" x="1068.1" y="477.0" text-anchor="middle" style="fill: #c9d1d9;">11 tokens</text>
+<text class="note" x="24" y="528">Leading spaces stripped inside chips for readability (standalone ▁ = space token). Round-trip rates from benchmarks/results/multi-axis-evaluation.json (7,944 held-out texts).</text>
+</svg>
