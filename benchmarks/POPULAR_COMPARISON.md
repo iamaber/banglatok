@@ -156,7 +156,7 @@ All six targeted performance PRs (#44, #46, #48, #49, #50, #53) were re-measured
 | #44 | `tok(9 rows, 1,635 B, padding=True, max_length=128, return_tensors="np")` p50 | 7,557.9 µs (7,537.4–7,565.8) | 14.1 µs (13.7–14.3) | 537x |
 | #44 | `tok(9 rows, 1,635 B, padding=True, max_length=128, return_tensors="np")` p99 | 15,122.6 µs (15,113.0–15,132.9) | 45.3 µs (42.5–71.7) | 334x |
 | #46 | `tok(1 MB U+09DF text, max_length=128)` | 13.66 ms (13.63–13.82) | 0.233 ms (0.231–0.241) | 58.6x |
-| #46 | `tok(1 MB NBSP text, max_length=128)` | 13.72 ms (13.65–13.77) | 1.51 ms (1.49–1.58) | 9.1x |
+| #46 | `tok(1 MB text, NBSP between every word, max_length=128)` | 13.72 ms (13.65–13.77) | 1.51 ms (1.49–1.58) | 9.1x |
 | #46 | `tok(400 C4-bn docs, max_length=128, num_threads=1)` | 35.94 ms (35.73–36.00) | 3.13 ms (3.08–3.26) | 11.5x |
 | #48 | Streaming decode, 2,000 tokens (naive / window vs `decode_stream()`) | 27.93 ms / 1.36 ms | 0.091 ms (0.089–0.096) | 308x / 15.0x |
 | #48 | Streaming decode, 8,000 tokens (naive / window vs `decode_stream()`) | 438.63 ms / 5.31 ms | 0.338 ms (0.330–0.358) | 1,300x / 15.7x |
@@ -170,7 +170,7 @@ All six targeted performance PRs (#44, #46, #48, #49, #50, #53) were re-measured
 | #53 | Stage-2 BPE train `real_bn_w500_avg370_m500` (`GOMAXPROCS=2`) | 491.6 ms (490.2–521.6) | 19.7 ms (19.5–20.7) | 25.0x |
 | #53 | Stage-2 BPE train `real_bn_frac_w500_m500` (`GOMAXPROCS=2`) | 441.1 ms (439.1–464.9) | 22.1 ms (22.0–23.7) | 19.9x |
 
-Notes on trade-offs: #44 only applies up to the 2,048-byte batch GIL-keep limit (and releases the GIL while a large native call is active). In #50, cooperative yielding lowered p99 tail latency from 4.95 ms to 102 µs while raising uncontended p50 from 0.75 µs to 24.3 µs; background `count_tokens_batch` throughput in the same run rose from 144.4 to 182.9 batches/s (143.9–146.9 vs 182.0–184.4). #46 and #49 run on the truncated prefix instead of normalizing or scanning the full document when `max_length` is set. #53 uses identical merge counts and output hashes across all 20 benchmark scenarios at both `GOMAXPROCS=1` and `GOMAXPROCS=2` (range 1.57x on hostile repeats up to 68.4x on `s2_zipf_1000x1000_m1000`).
+Notes on trade-offs: #44 only applies up to the 2,048-byte batch GIL-keep limit (and releases the GIL while a large native call is active). In #50, cooperative yielding lowered contended p99 tail latency from 4.95 ms to 102 µs while raising contended p50 from 0.75 µs to 24.3 µs (uncontended single-call latency is unchanged); background `count_tokens_batch` throughput in the same run rose from 144.4 to 182.9 batches/s (143.9–146.9 vs 182.0–184.4). In Go, #46 and #49 stop normalizing/encoding early once `max_length` is reached instead of processing the full document (Python still converts the input string to UTF-8). #53 produces identical merge counts and output hashes across all 20 benchmark scenarios at both `GOMAXPROCS=1` and `GOMAXPROCS=2` (range 1.57x on hostile repeats up to 68.4x on `s2_zipf_1000x1000_m1000`).
 
 ## Method
 
