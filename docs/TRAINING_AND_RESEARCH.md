@@ -31,7 +31,7 @@ make matrix
 
 A fresh clone does not contain the downloaded datasets or the vocabularies produced by these commands. Set `GO` to select a local Go executable for `make` commands (for example `GO=/path/to/go make matrix`), or `BNTOK_GO` for Python source builds via `setup.py`. Set `GOCACHE` and `GOMODCACHE` if you need writable cache directories.
 
-To train a version 3 BPE model, pass `-pretok unicode-v1` or `-pretok leadspace`. Set `-stage1-vocab` for two-stage SuperBPE. The bundled `0.6.0` models use `unicode-v1` to separate scripts, digits and punctuation. They use native leading spaces, restrict second-stage merges to words and cache the 64,000 most frequent non-piece chunks. For example:
+To train a version 3 BPE model, pass `-pretok unicode-v1` or `-pretok leadspace`. Set `-stage1-vocab` for two-stage SuperBPE. The bundled v3 models (introduced in `0.6.0`) use `unicode-v1` to separate scripts, digits and punctuation. They use native leading spaces, restrict second-stage merges to words and cache the 64,000 most frequent non-piece chunks. For example:
 
 ```sh
 bin/bntok train -algorithm bpe -pretok unicode-v1 \
