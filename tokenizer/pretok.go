@@ -87,6 +87,29 @@ func isEnglishContraction(s string) int {
 	return 0
 }
 
+// canStopBefore reports whether the chunks of text[:i], the last of which ends at i, are the same
+// whatever text[i:] holds. A later mark can change the class of text[i]: K + U+0301 is U+1E30, which
+// is not clsLatin, so it joins the 好 of 好K and turns the ' of 'sK into 's. ASCII after ASCII is safe
+// except after ', and an ideograph never composes. Other pairs may be safe but are not claimed.
+func canStopBefore(text string, i int) bool {
+	if i == len(text) {
+		return true
+	}
+	b := text[i]
+	if b < utf8.RuneSelf {
+		return b == ' ' || (b >= '\t' && b <= '\r') || (text[i-1] < utf8.RuneSelf && text[i-1] != '\'')
+	}
+	return b >= 0xE4 && b <= 0xE9 && isCJKIdeographStart(text[i:])
+}
+
+func isCJKIdeographStart(s string) bool {
+	if len(s) < 3 {
+		return false
+	}
+	b0, b1, b2 := s[0], s[1], s[2]
+	return b1&0xC0 == 0x80 && b2&0xC0 == 0x80 && (b0 > 0xE4 || b1 >= 0xB8)
+}
+
 // PreTokenize partitions an already-normalized string norm into contiguous
 // chunks such that concatenating (" " if hasSpace) + token reproduces " " + norm.
 func PreTokenize(mode, norm string, emit func(hasSpace bool, token string)) {

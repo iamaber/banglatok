@@ -804,7 +804,7 @@ func (t *Tokenizer) appendV3IfNormalized(dst []int, text string, limit int) (ids
 			}
 		}
 		hasSpace = false
-		canStopAtRunEnd := limit > 0 && (i == n || text[i] == ' ' || (text[i] >= '\t' && text[i] <= '\r'))
+		canStopAtRunEnd := limit > 0 && (i == n || text[i] < utf8.RuneSelf || (text[i] >= 0xE4 && text[i] <= 0xE9)) && canStopBefore(text, i)
 		if canStopAtRunEnd {
 			finalized := len(ids)
 			if useStage2 {
