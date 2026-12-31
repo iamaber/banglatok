@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
 	"math/rand"
 	"reflect"
 	"sort"
@@ -498,4 +499,22 @@ func TestRunBPEMergesMatchesReference(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestBPEMergeLimits(t *testing.T) {
+	if err := checkBPEMergeLimits(0, 0); err != nil {
+		t.Fatalf("expected nil for zero limits, got %v", err)
+	}
+	if err := checkBPEMergeLimits(math.MaxInt32, math.MaxInt32); err != nil {
+		t.Fatalf("expected nil at MaxInt32 boundary, got %v", err)
+	}
+	if math.MaxInt <= math.MaxInt32 {
+		t.Skip("int cannot exceed math.MaxInt32 on 32-bit platforms")
+	}
+	if err := checkBPEMergeLimits(math.MaxInt32+1, 0); err == nil || !strings.Contains(err.Error(), "word count") {
+		t.Fatalf("expected word count overflow error, got %v", err)
+	}
+	if err := checkBPEMergeLimits(0, math.MaxInt32+1); err == nil || !strings.Contains(err.Error(), "node count") {
+		t.Fatalf("expected node count overflow error, got %v", err)
+	}
 }
