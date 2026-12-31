@@ -134,10 +134,10 @@ See the [user guide](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.m
 
 ## Benchmarks
 
-Two suites measure the `v3` C-extension runtime. The Apple M5 results are from `v0.7.0`, measured on 24 December 2026. The Linux and NVIDIA L4 speeds were measured before the `v0.6.3` release:
+Two suites measure the `v3` C-extension runtime. The 15-tokenizer suite is from `v0.7.0`, measured on 24 December 2026. The Apple M5 column of the operations suite was re-measured on 31 December 2026 on `main` (`b383bb6`, after PRs #39, #41, #44, #46, #48, #49, #50, and #53). The Linux and NVIDIA L4 speeds were measured before the `v0.6.3` release:
 
 1. **Cross-tokenizer multi-axis suite (`7,935` held-out texts, `1.41 MB`, mean `178` bytes/text)** on Apple M5 (1 thread) comparing all 15 tokenizers ([raw JSON](https://github.com/iamaber/banglatok/blob/main/benchmarks/results/multi-axis-evaluation.json)).
-2. **Operations and hardware suite (`10,000` shorter BanglishRev reviews, `1.30 MB`, mean `130` bytes/text)** comparing Apple M5 (`arm64`, 10 cores) against Linux `x86_64` (12 vCPU) + NVIDIA L4 ([raw JSON](https://github.com/iamaber/banglatok/blob/main/benchmarks/results/operations-comparison.json)). Shorter inputs have higher per-call overhead, which is why single-thread `encode(text)` is `133.6 MB/s` on the 10k reviews vs `139.4 MB/s` on the 7,935-text multi-axis corpus.
+2. **Operations and hardware suite (`10,000` shorter BanglishRev reviews, `1.30 MB`, mean `130` bytes/text)** comparing Apple M5 (`arm64`, 10 cores) against Linux `x86_64` (12 vCPU) + NVIDIA L4 ([raw JSON](https://github.com/iamaber/banglatok/blob/main/benchmarks/results/operations-comparison.json)). On 31 December 2026, single-thread `encode(text)` on the 10k reviews measures `161.6 MB/s` (up from `133.6 MB/s` on 24 December 2026, reflecting runtime improvements landed since `v0.7.0` including PR #39).
 
 ### 1. Cross-tokenizer comparison (`Apple M5`, 1 thread, 7,935 held-out texts)
 
@@ -205,14 +205,14 @@ Measured on the 10,000 BanglishRev reviews (median of 10 passes after 3 warmups)
 
 | Workload | Apple M5 (`arm64`, 10T) | Linux `x86_64` (12 vCPU) + `NVIDIA L4` |
 |---|---:|---:|
-| `encode(text)` (1T) | 133.6 MB/s (17.6M tok/s) | 28.3 MB/s (3.7M tok/s) |
-| `encode_batch(..., batch=1024, all threads)` | 403.1 MB/s (53.2M tok/s) | 83.4 MB/s (11.0M tok/s) |
-| `decode_batch(..., batch=1024, all threads)` | 463.0 MB/s (61.2M tok/s) | 130.6 MB/s (17.3M tok/s) |
-| `count_tokens_batch(..., batch=1024, all threads)` | 800.6 MB/s (105.8M tok/s) | 221.2 MB/s (29.2M tok/s) |
-| `tok(long_docs, max_length=64, 1T)` early stop vs full encode (100 docs, 13 KB each) | **0.22 ms** vs 6.34 ms (`455.7k docs/s`, **28.9x** wall-time speedup) | **1.53 ms** vs 40.00 ms (`65.2k docs/s`, **26.1x** wall-time speedup) |
-| `tok(batch=1024, max_length=512, return_tensors="np")` (+ L4 H2D) | 432.2 MB/s (CPU only) | 54.8 MB/s CPU / 54.4 MB/s + `.to("cuda")` |
+| `encode(text)` (1T) | 161.6 MB/s (21.4M tok/s) | 28.3 MB/s (3.7M tok/s) |
+| `encode_batch(..., batch=1024, all threads)` | 437.0 MB/s (57.7M tok/s) | 83.4 MB/s (11.0M tok/s) |
+| `decode_batch(..., batch=1024, all threads)` | 477.1 MB/s (63.0M tok/s) | 130.6 MB/s (17.3M tok/s) |
+| `count_tokens_batch(..., batch=1024, all threads)` | 840.4 MB/s (111.0M tok/s) | 221.2 MB/s (29.2M tok/s) |
+| `tok(long_docs, max_length=64, 1T)` early stop vs full encode (100 docs, 13 KB each) | **0.21 ms** vs 6.02 ms (`470.1k docs/s`, **28.3x** wall-time speedup) | **1.53 ms** vs 40.00 ms (`65.2k docs/s`, **26.1x** wall-time speedup) |
+| `tok(batch=1024, max_length=512, return_tensors="np")` (+ L4 H2D) | 474.6 MB/s (CPU only) | 54.8 MB/s CPU / 54.4 MB/s + `.to("cuda")` |
 
-**Notes:** On `long_docs` with `max_length=64`, early-stop truncation encodes only the first 62 content tokens plus `<s>`/`</s>` (~3.6% of each 13 KB document) and skips the rest of the text, so the table reports wall time and `docs/s` rather than dividing full-document bytes by truncated time. SentencePiece baselines trained only on the original base corpus (without the added dialect/private/synthetic data). Submit measurements from other CPUs or GPUs with the [benchmark report template](https://github.com/iamaber/banglatok/issues/new?template=benchmark_report.yml).
+**Notes:** On `long_docs` with `max_length=64`, early-stop truncation encodes only the first 62 content tokens plus `<s>`/`</s>` (~3.6% of each 13 KB document) and skips the rest of the text, so the table reports wall time and `docs/s` rather than dividing full-document bytes by truncated time. SentencePiece baselines trained only on the original base corpus (without the added dialect/private/synthetic data). Targeted post-merge measurements on `b383bb6` covering small-batch GIL contention (#44), incremental normalization (#46), streaming decode (#48), mid-run stop without whitespace (#49), concurrent short-call tail latency (#50), and Stage-2 BPE training (#53) are in [POPULAR_COMPARISON.md](https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md#targeted-improvements-on-main-b383bb6-31-december-2026). Submit measurements from other CPUs or GPUs with the [benchmark report template](https://github.com/iamaber/banglatok/issues/new?template=benchmark_report.yml).
 
 ## Recipes
 
