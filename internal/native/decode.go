@@ -66,13 +66,15 @@ func decodeBatch(model *tokenizer.Tokenizer, ids []uint32, counts []uint32, skip
 	var usedBytes atomic.Int64
 	flushThreshold := min(int64(64<<10), max(1, maxBytes/int64(max(workers*4, 1))))
 	maxBytesPerID := int64(model.MaxDecodedBytesPerID())
-	parallelFor(len(b.chunks), workers, func(chunkIdx int) {
+	allowYield := len(counts) > 1 && len(ids) >= 2*yieldIDs
+	parallelWork(len(b.chunks), workers, allowYield, func(chunkIdx int, canYield bool) {
 		c := &b.chunks[chunkIdx]
 		c.buffer = byteScratch.Get().(*[]byte)
 		out := (*c.buffer)[:0]
 		defer func() { c.bytes = out }()
 		pos := c.idStart
 		var localPending int64
+		sinceYield := 0
 		curUsed := usedBytes.Load()
 		flush := func() bool {
 			if localPending == 0 {
@@ -116,6 +118,9 @@ func decodeBatch(model *tokenizer.Tokenizer, ids []uint32, counts []uint32, skip
 				}
 				b.lengths[i] = int(actual)
 				pos += n
+				if canYield {
+					yieldAfter(&sinceYield, n, yieldIDs, i+1 < c.last || len(b.chunks) > 1)
+				}
 				continue
 			}
 			if !flush() {
@@ -150,6 +155,9 @@ func decodeBatch(model *tokenizer.Tokenizer, ids []uint32, counts []uint32, skip
 			}
 			b.lengths[i] = len(out) - start
 			pos += n
+			if canYield {
+				yieldAfter(&sinceYield, n, yieldIDs, i+1 < c.last || len(b.chunks) > 1)
+			}
 		}
 		if !flush() {
 			c.err = ErrBatchSize

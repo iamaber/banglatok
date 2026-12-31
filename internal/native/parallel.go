@@ -12,7 +12,11 @@ const (
 	minParallelBytes = 8 << 10
 	minWorkerBytes   = 2 << 10
 	minChunkBytes    = 1 << 10
+	yieldBytes       = 32 << 10
+	yieldIDs         = 8 << 10
 )
+
+var activeWorkers atomic.Int64
 
 type chunk struct {
 	first, last int
@@ -28,16 +32,46 @@ func Threads(n int) int {
 	return n
 }
 
+func shouldYield() bool {
+	return activeWorkers.Load() >= int64(runtime.GOMAXPROCS(0))
+}
+
+func yieldAfter(since *int, amount, limit int, more bool) {
+	*since += amount
+	if *since >= limit && more {
+		*since = 0
+		if shouldYield() {
+			runtime.Gosched()
+		}
+	}
+}
+
+func textsAtLeast(texts []string, limit int) bool {
+	total := 0
+	for _, text := range texts {
+		total += len(text)
+		if total >= limit {
+			return true
+		}
+	}
+	return false
+}
+
 func encodeChunks(model *tokenizer.Tokenizer, texts []string, counts []int, threads, limit int) ([]chunk, int) {
 	chunks, workers := split(texts, threads)
-	parallelFor(len(chunks), workers, func(idx int) {
+	allowYield := len(texts) > 1 && textsAtLeast(texts, 2*yieldBytes)
+	parallelWork(len(chunks), workers, allowYield, func(idx int, canYield bool) {
 		c := &chunks[idx]
 		c.buffer = scratch.Get().(*[]int)
 		ids := (*c.buffer)[:0]
+		sinceYield := 0
 		for i := c.first; i < c.last; i++ {
 			start := len(ids)
 			ids = model.AppendEncodeLimit(ids, texts[i], limit)
 			counts[i] = len(ids) - start
+			if canYield {
+				yieldAfter(&sinceYield, len(texts[i]), yieldBytes, i+1 < c.last || len(chunks) > 1)
+			}
 		}
 		c.ids = ids
 	})
@@ -45,8 +79,13 @@ func encodeChunks(model *tokenizer.Tokenizer, texts []string, counts []int, thre
 }
 
 func parallelFor(n, workers int, task func(int)) {
-	workers = min(workers, n)
-	if workers <= 1 {
+	if n <= 0 {
+		return
+	}
+	workers = max(1, min(workers, n))
+	activeWorkers.Add(int64(workers))
+	defer activeWorkers.Add(-int64(workers))
+	if workers == 1 {
 		for i := range n {
 			task(i)
 		}
@@ -63,6 +102,42 @@ func parallelFor(n, workers int, task func(int)) {
 		done.Go(work)
 	}
 	work()
+	done.Wait()
+}
+
+func parallelWork(n, workers int, allowYield bool, task func(int, bool)) {
+	if n <= 0 {
+		return
+	}
+	workers = max(1, min(workers, n))
+	activeWorkers.Add(int64(workers))
+	defer activeWorkers.Add(-int64(workers))
+	saturated := allowYield && shouldYield()
+	if workers == 1 && !saturated {
+		for i := range n {
+			task(i, false)
+		}
+		return
+	}
+	// Spawn all workers when saturated so none run on a cgo-locked caller thread, where Gosched parks the OS thread.
+	var next atomic.Int64
+	work := func(canYield bool) {
+		for i := int(next.Add(1) - 1); i < n; i = int(next.Add(1) - 1) {
+			task(i, canYield)
+		}
+	}
+	var done sync.WaitGroup
+	if saturated {
+		for range workers {
+			done.Go(func() { work(true) })
+		}
+		done.Wait()
+		return
+	}
+	for range workers - 1 {
+		done.Go(func() { work(true) })
+	}
+	work(false)
 	done.Wait()
 }
 

@@ -274,8 +274,9 @@ func (r *Registry) ComputeOffsets(
 	}
 
 	chunks, workers := splitOffsets(len(ids), rowLengths, width, Threads(threads))
-	runChunk := func(c *offsetsChunk) {
+	runChunk := func(c *offsetsChunk, canYield bool) {
 		pos := c.idStart
+		sinceYield := 0
 		for i := c.first; i < c.last; i++ {
 			rowLen := width
 			if width == 0 {
@@ -332,11 +333,15 @@ func (r *Registry) ComputeOffsets(
 				}
 			}
 			pos += rowLen
+			if canYield {
+				yieldAfter(&sinceYield, rowLen, yieldIDs, i+1 < c.last || len(chunks) > 1)
+			}
 		}
 	}
 
-	parallelFor(len(chunks), workers, func(i int) {
-		runChunk(&chunks[i])
+	allowYield := count > 1 && len(ids) >= 2*yieldIDs
+	parallelWork(len(chunks), workers, allowYield, func(i int, canYield bool) {
+		runChunk(&chunks[i], canYield)
 	})
 	for i := range chunks {
 		if chunks[i].err != nil {
