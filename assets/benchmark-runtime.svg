@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="468" viewBox="0 0 960 468" role="img" aria-label="Log-scale runtime and training speedups for banglatok on Apple M5">
+<style>
+text { font: 12.5px -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; }
+.heading { font-size: 16px; font-weight: 650; fill: #1f2328; }
+.sub { font-size: 12px; fill: #59636e; }
+.row-title { font-size: 13px; font-weight: 600; fill: #1f2328; }
+.row-detail { font-size: 11px; fill: #59636e; }
+.pr { font-size: 11px; font-weight: 600; }
+.speedup { font-size: 14px; font-weight: 700; }
+.times { font-size: 11.5px; fill: #59636e; }
+.tick { font-size: 11px; fill: #59636e; }
+.note { font-size: 11px; fill: #59636e; }
+</style>
+<rect x="0.5" y="0.5" width="959" height="467" rx="12" fill="#ffffff" stroke="#d1d9e0"/>
+<text class="heading" x="26" y="34">Targeted runtime &amp; training speedups (log scale)</text>
+<text class="sub" x="26" y="54">Apple M5 · 5 alternating repeats (median) · main (b383bb6) vs baseline (aaab768) · identical IDs &amp; hashes</text>
+<text class="sub" x="722" y="76" font-weight="600">Speedup &amp; timing</text>
+<text class="sub" x="26" y="76" font-weight="600">Workload (PR)</text>
+<line x1="342.0" y1="86.0" x2="342.0" y2="402.0" stroke="#e5e9ee" stroke-width="1" stroke-dasharray="3 3"/>
+<text class="tick" x="342.0" y="418.0" text-anchor="middle">1x</text>
+<line x1="451.7" y1="86.0" x2="451.7" y2="402.0" stroke="#e5e9ee" stroke-width="1" stroke-dasharray="3 3"/>
+<text class="tick" x="451.7" y="418.0" text-anchor="middle">10x</text>
+<line x1="561.3" y1="86.0" x2="561.3" y2="402.0" stroke="#e5e9ee" stroke-width="1" stroke-dasharray="3 3"/>
+<text class="tick" x="561.3" y="418.0" text-anchor="middle">100x</text>
+<line x1="671.0" y1="86.0" x2="671.0" y2="402.0" stroke="#e5e9ee" stroke-width="1" stroke-dasharray="3 3"/>
+<text class="tick" x="671.0" y="418.0" text-anchor="middle">1,000x</text>
+<line x1="342.0" y1="86.0" x2="342.0" y2="402.0" stroke="#d1d9e0" stroke-width="1"/>
+<rect x="26" y="103.0" width="34" height="19" rx="5" fill="#dafbe1" stroke="#1a7f37" stroke-opacity="0.35" stroke-width="1"/>
+<text class="pr" x="43" y="116.5" text-anchor="middle" style="fill: #1a7f37;">#48</text>
+<text class="row-title" x="70" y="112.0">Streaming decode (8k tok vs naive)</text>
+<text class="row-detail" x="70" y="128.0">O(1) DecodeStream vs full prefix decode</text>
+<rect x="342.0" y="102.0" width="362.0" height="22.0" rx="5" fill="#f6f8fa"/>
+<rect x="342.0" y="102.0" width="341.5" height="22.0" rx="5" fill="#1a7f37"/>
+<text class="speedup" x="722.0" y="113.0" style="fill: #1a7f37;">1,300x</text>
+<text class="times" x="778.0" y="113.0">438.6 ms → 0.34 ms</text>
+<text class="row-detail" x="722.0" y="128.0">15.7x vs window</text>
+<line x1="26" y1="143.0" x2="934" y2="143.0" stroke="#e5e9ee" stroke-width="1"/>
+<rect x="26" y="157.0" width="34" height="19" rx="5" fill="#ddf4ff" stroke="#0969da" stroke-opacity="0.35" stroke-width="1"/>
+<text class="pr" x="43" y="170.5" text-anchor="middle" style="fill: #0969da;">#44</text>
+<text class="row-title" x="70" y="166.0">Small-batch GIL contention (p50)</text>
+<text class="row-detail" x="70" y="182.0">9 rows, 1.6 KB, busy Python JSON thread</text>
+<rect x="342.0" y="156.0" width="362.0" height="22.0" rx="5" fill="#f6f8fa"/>
+<rect x="342.0" y="156.0" width="336.3" height="22.0" rx="5" fill="#0969da"/>
+<text class="speedup" x="722.0" y="167.0" style="fill: #0969da;">1,167x</text>
+<text class="times" x="778.0" y="167.0">7.54 ms → 6.5 µs</text>
+<text class="row-detail" x="722.0" y="182.0">≤2 KB batch limit</text>
+<line x1="26" y1="197.0" x2="934" y2="197.0" stroke="#e5e9ee" stroke-width="1"/>
+<rect x="26" y="211.0" width="34" height="19" rx="5" fill="#fbefff" stroke="#8250df" stroke-opacity="0.35" stroke-width="1"/>
+<text class="pr" x="43" y="224.5" text-anchor="middle" style="fill: #8250df;">#49</text>
+<text class="row-title" x="70" y="220.0">Unspaced max_length=128 (cold)</text>
+<text class="row-detail" x="70" y="236.0">1 MB base64, no spaces, 32 MiB flush</text>
+<rect x="342.0" y="210.0" width="362.0" height="22.0" rx="5" fill="#f6f8fa"/>
+<rect x="342.0" y="210.0" width="274.1" height="22.0" rx="5" fill="#8250df"/>
+<text class="speedup" x="722.0" y="221.0" style="fill: #8250df;">316x</text>
+<text class="times" x="766.0" y="221.0">13.66 ms → 0.043 ms</text>
+<text class="row-detail" x="722.0" y="236.0">289x minified JSON</text>
+<line x1="26" y1="251.0" x2="934" y2="251.0" stroke="#e5e9ee" stroke-width="1"/>
+<rect x="26" y="265.0" width="34" height="19" rx="5" fill="#ddf4ff" stroke="#0969da" stroke-opacity="0.35" stroke-width="1"/>
+<text class="pr" x="43" y="278.5" text-anchor="middle" style="fill: #0969da;">#46</text>
+<text class="row-title" x="70" y="274.0">Unnormalized Bangla max_length=128</text>
+<text class="row-detail" x="70" y="290.0">1 MB U+09DF (য়), incremental NFC</text>
+<rect x="342.0" y="264.0" width="362.0" height="22.0" rx="5" fill="#f6f8fa"/>
+<rect x="342.0" y="264.0" width="193.9" height="22.0" rx="5" fill="#0969da"/>
+<text class="speedup" x="722.0" y="275.0" style="fill: #0969da;">58.6x</text>
+<text class="times" x="766.0" y="275.0">13.7 ms → 0.23 ms</text>
+<text class="row-detail" x="722.0" y="290.0">8.2x C4-bn fresh</text>
+<line x1="26" y1="305.0" x2="934" y2="305.0" stroke="#e5e9ee" stroke-width="1"/>
+<rect x="26" y="319.0" width="34" height="19" rx="5" fill="#fff8c5" stroke="#bf8700" stroke-opacity="0.35" stroke-width="1"/>
+<text class="pr" x="43" y="332.5" text-anchor="middle" style="fill: #bf8700;">#50</text>
+<text class="row-title" x="70" y="328.0">Concurrent short-call latency (p99)</text>
+<text class="row-detail" x="70" y="344.0">beside parallel count_tokens_batch (4T)</text>
+<rect x="342.0" y="318.0" width="362.0" height="22.0" rx="5" fill="#f6f8fa"/>
+<rect x="342.0" y="318.0" width="184.9" height="22.0" rx="5" fill="#bf8700"/>
+<text class="speedup" x="722.0" y="329.0" style="fill: #bf8700;">48.6x</text>
+<text class="times" x="766.0" y="329.0">4.95 ms → 102 µs</text>
+<text class="row-detail" x="722.0" y="344.0">p50: 0.75 → 24.3 µs</text>
+<line x1="26" y1="359.0" x2="934" y2="359.0" stroke="#e5e9ee" stroke-width="1"/>
+<rect x="26" y="373.0" width="34" height="19" rx="5" fill="#dafbe1" stroke="#1a7f37" stroke-opacity="0.35" stroke-width="1"/>
+<text class="pr" x="43" y="386.5" text-anchor="middle" style="fill: #1a7f37;">#53</text>
+<text class="row-title" x="70" y="382.0">Stage-2 BPE training (1000×500)</text>
+<text class="row-detail" x="70" y="398.0">GOMAXPROCS=2, identical model hashes</text>
+<rect x="342.0" y="372.0" width="362.0" height="22.0" rx="5" fill="#f6f8fa"/>
+<rect x="342.0" y="372.0" width="172.7" height="22.0" rx="5" fill="#1a7f37"/>
+<text class="speedup" x="722.0" y="383.0" style="fill: #1a7f37;">37.6x</text>
+<text class="times" x="766.0" y="383.0">1.53 s → 40.7 ms</text>
+<text class="row-detail" x="722.0" y="398.0">25.0x real Bangla</text>
+<text class="note" x="26" y="452">Longer bar = larger speedup (log₁₀ scale, 1x–2,000x). C4-bn fresh &amp; cold base64 rows re-measured with empty caches. Source: benchmarks/POPULAR_COMPARISON.md</text>
+</svg>
