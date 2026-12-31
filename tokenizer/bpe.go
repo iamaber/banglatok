@@ -933,17 +933,33 @@ type bpePair struct {
 	occ       []int32
 }
 
+func checkBPEMergeLimits(wordCount, totalNodes int) error {
+	if wordCount > math.MaxInt32 {
+		return fmt.Errorf("bpe merge word count %d exceeds int32 limit %d", wordCount, math.MaxInt32)
+	}
+	if totalNodes > math.MaxInt32 {
+		return fmt.Errorf("bpe merge node count %d exceeds int32 limit %d", totalNodes, math.MaxInt32)
+	}
+	return nil
+}
+
 func runBPEMerges(m *Model, index map[string]int, words [][]int, freq []float64, vocab, maxPieceRunes int, allow func(a, b int) bool, log io.Writer) error {
 	const (
 		deadNode    = -2
 		maxExactInt = 1 << 52
 	)
+	if err := checkBPEMergeLimits(len(words), 0); err != nil {
+		return err
+	}
 	totalNodes := 0
 	exactInt := true
 	var totalWeighted float64
 	for i, ids := range words {
 		if len(ids) < 2 || freq[i] <= 0 {
 			continue
+		}
+		if len(ids) > math.MaxInt32-totalNodes {
+			return fmt.Errorf("bpe merge node count exceeds int32 limit %d", math.MaxInt32)
 		}
 		totalNodes += len(ids)
 		if exactInt {

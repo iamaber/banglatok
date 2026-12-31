@@ -133,7 +133,7 @@ tok.decode([BOS_ID, 4536, EOS_ID], skip_special_tokens=True)   # 'ami'
 
 `decode` and `decode_batch` pass token IDs to the native library without converting them to JSON. `decode_batch` takes `num_threads` and processes large batches in parallel. For one sequence, pass a list, an `array("I")`, a one-dimensional NumPy integer array (or a sequence of NumPy integer scalars), or a one-dimensional PyTorch integer tensor (including unsigned integer dtypes). For a batch, pass a sequence of those rows, a two-dimensional NumPy integer array, or a two-dimensional PyTorch integer tensor (including unsigned integer dtypes).
 
-For token-by-token streaming generation, use `decode_stream` (or `DecodeStream(tok, skip_special_tokens=...)`) instead of calling `decode` on the growing prefix. It decodes in O(1) time per token, buffers incomplete multi-byte UTF-8 byte-fallback tokens, and matches `decode` output and errors:
+For token-by-token streaming generation, use `decode_stream` (or `DecodeStream(tok, skip_special_tokens=...)`) instead of calling `decode` on the growing prefix. It decodes in O(1) time per token, buffers incomplete multi-byte UTF-8 byte-fallback tokens, and matches `decode()` text output. Invalid-ID and invalid-UTF-8 errors are raised on the failing `step()` or `flush()` call rather than on a full sequence, and a stream created before `tok.close()` continues decoding from its cached vocabulary (whereas `decode()` raises `RuntimeError` after `close()`):
 
 ```python
 stream = tok.decode_stream(skip_special_tokens=True)
@@ -239,6 +239,8 @@ Without text arguments the command reads standard input line by line. `--model` 
 ```python
 tok.encode_batch(texts, num_threads=4)
 ```
+
+When parallel batches saturate `GOMAXPROCS`, cooperative yielding cuts concurrent short-call p99 tail latency from milliseconds to ~100 µs while raising contended median (p50) latency; uncontended single-call latency is unchanged.
 
 **Processes.** If a parent process creates a tokenizer or calls `normalize` before `fork()`, the child cannot reuse the Go runtime. Calls to banglatok in that child raise `RuntimeError`. Use `spawn` or `forkserver` and create a tokenizer in each worker:
 
