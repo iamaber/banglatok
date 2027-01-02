@@ -18,6 +18,8 @@ The bundled `v3` models (`bn-bpe-58k`, `bn-bpe-28k`) carry a CC BY-SA 4.0 licens
 - **Reserved chat / instruct special tokens:** Reserve structured slots for roles, tool calls, and thinking markers alongside `<pad>`, `<unk>`, `<s>`, and `</s>`.
 - **No silent ID breaks:** Ship `v4` under explicit new versioned model names so existing `v3` token ID contracts remain stable.
 
+See the [v4 engineering specification and acceptance tests](docs/V4_SPEC.md).
+
 ## Ecosystem integrations
 
 - **Native Hugging Face `PreTrainedTokenizer` fast backend:** Tighter integration beyond static `save_huggingface()` export so users can plug banglatok directly into `transformers` and `datasets` pipelines.
