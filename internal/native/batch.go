@@ -308,9 +308,24 @@ func encodePairBatch(model *tokenizer.Tokenizer, textsA, textsB []string, thread
 		parallelFor(count, b.workers, func(i int) {
 			first, second := b.parts[i], b.parts[count+i]
 			la, lb := len(first), len(second)
-			if budget%2 == 1 && la == budget && lb == budget {
-				// Encoding stopped at the budget, which hides the longer text.
-				la, lb = len(model.Encode(textsA[i])), len(model.Encode(textsB[i]))
+			if budget%2 == 1 && la == budget && lb == budget && textsA[i] != textsB[i] {
+				// Encoding stopped at the budget, which hides the longer text. Count the text with
+				// fewer bytes in full, and stop the other once it passes that count when it is at
+				// least twice as long in bytes (avoiding the per-run limit check when lengths are close).
+				short, long, swapped := textsA[i], textsB[i], false
+				if len(short) > len(long) {
+					short, long, swapped = long, short, true
+				}
+				ids := model.Encode(short)
+				la = len(ids)
+				if len(long)/2 >= len(short) {
+					lb = len(model.AppendEncodeLimit(ids[:0], long, la+1))
+				} else {
+					lb = len(model.AppendEncode(ids[:0], long))
+				}
+				if swapped {
+					la, lb = lb, la
+				}
 			}
 			la, lb = truncatePairLengths(la, lb, budget)
 			b.parts[i], b.parts[count+i] = first[:la], second[:lb]
