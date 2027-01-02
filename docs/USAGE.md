@@ -232,6 +232,28 @@ bn-bpe-58k
 
 Without text arguments the command reads standard input line by line. `--model` takes a bundled name or a path to a JSON or `.bntok` model. `python -m banglatok` is the same command. Input and output are always UTF-8, including on Windows.
 
+### Compare tokenizers
+
+```sh
+banglatok compare "আমি বাংলা বলি"
+banglatok compare --no-tiktoken "ami bangla boli"
+banglatok compare --hf-model iamaber/banglatok-bn-bpe-58k "আমি বাংলা বলি"
+```
+
+The comparison prints one row per tokenizer, with its name, token count and JSON
+array of token pieces in tab-separated columns. It always includes both bundled
+models (58k and 28k), with no new required dependencies. If installed, tiktoken
+adds its `o200k_base` and `cl100k_base` encodings unless `--no-tiktoken` is given.
+Install transformers separately and pass `--hf-model MODEL_ID` for each model to
+compare. Optional tokenizer resources may download when first used; unavailable
+ones are skipped with a diagnostic on stderr when loading fails. Use
+`--no-tiktoken` without `--hf-model` to keep the comparison entirely offline.
+
+Pieces reflect each tokenizer's own vocabulary and normalization; invalid
+standalone UTF-8 bytes in tiktoken pieces appear as escaped byte sequences.
+Counts include no added special tokens. To tokenize the literal word
+`compare` instead of invoking the subcommand, run `banglatok -- compare`.
+
 ## Threads and processes
 
 **Threads.** Threads can share one tokenizer. Large native calls release Python's global interpreter lock (GIL) so threads can encode in parallel. Calls with up to 2 KB of text, or 512 token IDs to decode, keep it, because getting it back from a busy Python thread can take 5 ms or more. A batch counts 4 more bytes (or one more ID) per row, and also releases the GIL if padding brings it to more than about 8,192 IDs in total (an estimate before encoding; up to 95,280 IDs for worst-case 3x NFC-expanding input, while follow-up widening and offset calls release it). A small batch releases it too while another thread is in a large native call. On free-threaded Python with the GIL disabled, every call runs directly through `ctypes.CDLL` without tracking active calls.

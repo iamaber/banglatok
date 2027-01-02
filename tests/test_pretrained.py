@@ -260,6 +260,72 @@ class CommandLineTests(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             main(["--skip-special-tokens", "আমি"])
 
+    def test_compare_bundled_models(self) -> None:
+        for text in ("আমি বাংলা বলি", "", "a\nবাংলা🙂", "compare", "-option", "a\0b"):
+            with self.subTest(text=text):
+                output = self.run_cli("compare", "--no-tiktoken", "--", text)
+                lines = output.splitlines()
+                self.assertEqual(lines[0], "Tokenizer\tTokens\tPieces")
+                self.assertEqual(len(lines), 3)
+                for row, model in zip(lines[1:], ("bn-bpe-58k", "bn-bpe-28k"), strict=True):
+                    name, count, pieces = row.split("\t")
+                    with Tokenizer.from_pretrained(model) as tokenizer:
+                        expected = tokenizer.tokenize(text)
+                    self.assertEqual(name, f"banglatok {model}")
+                    self.assertEqual(int(count), len(expected))
+                    self.assertEqual(json.loads(pieces), expected)
+        with Tokenizer.from_pretrained() as tokenizer:
+            expected = " | ".join(tokenizer.tokenize("compare")) + "\n"
+        self.assertEqual(self.run_cli("--", "compare"), expected)
+
+    def test_compare_optional_tokenizers(self) -> None:
+        encoding = types.SimpleNamespace(
+            encode_ordinary=lambda text: [1, 2],
+            decode_single_token_bytes={1: b"hi", 2: b"\xf0"}.__getitem__,
+        )
+        get_encoding = unittest.mock.Mock(side_effect=[encoding, ValueError("unavailable")])
+        hf = types.SimpleNamespace(
+            encode=unittest.mock.Mock(return_value=[4]),
+            convert_ids_to_tokens=unittest.mock.Mock(return_value=["[piece]"]),
+        )
+        from_pretrained = unittest.mock.Mock(side_effect=[hf, OSError("offline")])
+        modules = {
+            "tiktoken": types.SimpleNamespace(get_encoding=get_encoding),
+            "transformers": types.SimpleNamespace(
+                AutoTokenizer=types.SimpleNamespace(from_pretrained=from_pretrained)
+            ),
+        }
+        err = io.StringIO()
+        with unittest.mock.patch.dict(sys.modules, modules), contextlib.redirect_stderr(err):
+            out = self.run_cli("compare", "--hf-model", "test", "--hf-model", "bad", "hi")
+        lines = out.splitlines()
+        self.assertEqual(len(lines), 5)
+        self.assertEqual(lines[3].split("\t")[:2], ["tiktoken o200k_base", "2"])
+        self.assertEqual(json.loads(lines[3].split("\t")[2]), ["hi", r"\xf0"])
+        self.assertEqual(lines[4].split("\t")[:2], ["transformers test", "1"])
+        self.assertEqual(json.loads(lines[4].split("\t")[2]), ["[piece]"])
+        self.assertIn("skipped tiktoken cl100k_base", err.getvalue())
+        self.assertIn("skipped transformers bad", err.getvalue())
+        hf.encode.assert_called_once_with("hi", add_special_tokens=False)
+        from_pretrained.assert_any_call("test", trust_remote_code=False)
+
+    def test_compare_missing_optional_tokenizers_and_help(self) -> None:
+        with (
+            unittest.mock.patch.dict(sys.modules, {"tiktoken": None, "transformers": None}),
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
+            output = self.run_cli("compare", "--hf-model", "test", "বাংলা")
+        self.assertEqual(len(output.splitlines()), 3)
+        self.assertIn("transformers not installed", err.getvalue())
+        for argv, code in ((["compare", "--help"], 0), (["compare"], 2)):
+            with (
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit) as exc,
+            ):
+                main(argv)
+            self.assertEqual(exc.exception.code, code)
+
     def test_failures_print_one_line(self) -> None:
         for argv, stdin, message in (
             (["-m", "bn-bpe-59k", "ami"], b"", b"cannot load model 'bn-bpe-59k'"),
