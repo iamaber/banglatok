@@ -157,7 +157,7 @@ Refreshed on **31 December 2026** on `main` (`9b86a73`) across 4,726 frozen test
 | Speed, long documents (1T) | **137.2 MB/s** | 57.8 MB/s (`SentencePiece Unigram 27,760`) | `bn-bpe-58k` (**2.4x**) |
 | Lossless compression, all 7 buckets | **1.319 tok/w** (`100%` RT) | 1.377 tok/w (`SentencePiece BPE 57,925`, `100%` RT) | `bn-bpe-58k` (**4.3%** fewer tokens) |
 | Memory, load delta / peak RSS | 16.5 / 47.4 MiB | **4.7 / 36.9 MiB** (`SentencePiece BPE 27,760`) | External (`bn-bpe-58k` uses **3.2x–22.8x** less load RAM than mBERT, MuRIL, `o200k_base`, Qwen3, XLM-R) |
-| Subword BM25 retrieval (unpunctuated MRR@10) | 0.943–0.996 | Higher in 4 of 7 buckets (`SP BPE`/`Unigram`, `o200k_base`: +0.004 to +0.021) | External in 4 buckets; `bn-bpe-58k` in 3 |
+| Subword BM25 retrieval (unpunctuated MRR@10) | 0.943–0.996 | Higher in 4 of 7 buckets (`SP BPE`/`Unigram`, `o200k_base`: +0.004 to +0.021) | External in 4 buckets; `bn-bpe-58k` in 2; 1 tie |
 
 Only the lossy `sagorsarker` Bangla-BERT used fewer tokens/word on Banglish and Latin-script reviews (`0.07%` and `0.0%` round-trip). Both bundled models matched their Hugging Face exports on all **`7,960`** checked inputs (`0` mismatches).
 
