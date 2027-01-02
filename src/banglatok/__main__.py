@@ -1,4 +1,5 @@
 import argparse
+import importlib
 import io
 import json
 import os
@@ -88,11 +89,86 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
 
 
+def _print_compare_row(name: str, pieces: list[str]) -> None:
+    print(f"{name}\t{len(pieces)}\t{json.dumps(pieces, ensure_ascii=False)}")
+
+
+def _run_compare(argv: Sequence[str]) -> int:
+    parser = _ArgumentParser(
+        prog="banglatok compare",
+        description="Compare token counts and pieces across Bangla tokenizers.",
+    )
+    parser.add_argument("text", help="text to compare")
+    parser.add_argument(
+        "--no-tiktoken", action="store_true", help="skip optional tiktoken encodings"
+    )
+    parser.add_argument(
+        "--hf-model",
+        action="append",
+        default=[],
+        metavar="MODEL_ID",
+        help="optional Hugging Face tokenizer ID or local path (repeatable)",
+    )
+    args = parser.parse_args(argv)
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
+    print("Tokenizer\tTokens\tPieces")
+    for name in ("bn-bpe-58k", "bn-bpe-28k"):
+        with Tokenizer.from_pretrained(name) as tokenizer:
+            _print_compare_row(f"banglatok {name}", tokenizer.tokenize(args.text))
+
+    if not args.no_tiktoken:
+        try:
+            tiktoken = importlib.import_module("tiktoken")
+        except ImportError:
+            pass
+        else:
+            for name in ("o200k_base", "cl100k_base"):
+                try:
+                    encoding = tiktoken.get_encoding(name)
+                    pieces = [
+                        encoding.decode_single_token_bytes(token_id).decode(
+                            "utf-8", errors="backslashreplace"
+                        )
+                        for token_id in encoding.encode_ordinary(args.text)
+                    ]
+                except Exception as error:
+                    print(f"banglatok: skipped tiktoken {name}: {error}", file=sys.stderr)
+                    continue
+                _print_compare_row(f"tiktoken {name}", pieces)
+
+    if args.hf_model:
+        try:
+            transformers = importlib.import_module("transformers")
+        except ImportError:
+            print(
+                "banglatok: transformers not installed; skipping --hf-model entries",
+                file=sys.stderr,
+            )
+        else:
+            for model_id in args.hf_model:
+                try:
+                    hf_tokenizer = transformers.AutoTokenizer.from_pretrained(
+                        model_id, trust_remote_code=False
+                    )
+                    ids = hf_tokenizer.encode(args.text, add_special_tokens=False)
+                    pieces = list(hf_tokenizer.convert_ids_to_tokens(ids))
+                except Exception as error:
+                    print(f"banglatok: skipped transformers {model_id}: {error}", file=sys.stderr)
+                    continue
+                _print_compare_row(f"transformers {model_id}", pieces)
+    return 0
+
+
 def _run(argv: Sequence[str] | None) -> int:
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["compare"]:
+        return _run_compare(argv[1:])
     parser = _ArgumentParser(
         prog="banglatok",
         description="Tokenize Bangla, English and Banglish text. Reads standard input "
         "line by line when no text is given.",
+        epilog="Use banglatok compare --help to compare tokenizers.",
     )
     parser.add_argument("text", nargs="*", help="text to tokenize (joined with spaces)")
     parser.add_argument(
