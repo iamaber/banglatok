@@ -112,6 +112,14 @@ On the Apple M5, `return_tensors="np"` avoids building a Python list for each se
 
 All six targeted performance PRs (#44, #46, #48, #49, #50, #53) were re-measured together on a single merged Apple M5 build (`b383bb6`, CPython 3.12.13, Go 1.27.5) against `aaab768`, using 5 alternating repeats per scenario (median with min–max range). The #46 C4-bn row and #49 1 MB base64 row were subsequently re-measured with fresh string copies (empty UTF-8 cache) and cold fresh 1 MB strings (32 MiB cache flush), respectively. Token IDs matched across all checked inputs, and all Stage-2 training scenarios matched model hashes identically.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/iamaber/banglatok/main/assets/benchmark-runtime-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/iamaber/banglatok/main/assets/benchmark-runtime.svg">
+    <img alt="Log-scale bar chart of six verified banglatok internal speedups vs v0.7.0 on Apple M5" src="https://raw.githubusercontent.com/iamaber/banglatok/main/assets/benchmark-runtime.svg" width="100%">
+  </picture>
+</p>
+
 | PR | Workload & condition | `aaab768` median (min–max) | `b383bb6` median (min–max) | Speedup |
 |---|---|---:|---:|---:|
 | #44 | `encode_batch` (9 rows, 1,635 B total, busy Python JSON thread) p50 | 7,535.7 µs (7,529.8–7,537.2) | 6.5 µs (6.3–6.6) | 1,167x |

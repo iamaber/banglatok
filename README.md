@@ -6,7 +6,7 @@
   </picture>
 </p>
 
-<h1 align="center">banglatok: Fast, Lossless Bangla (Bengali) Tokenizer for Python &amp; Go</h1>
+<h1 align="center">banglatok: Fast, Lossless Bangla Tokenizer for Python &amp; Go</h1>
 
 <p align="center">
   <strong>Subword BPE and Unigram tokenizers for Bengali script, Banglish (romanized Bengali), English, and code-mixed text.</strong><br>
@@ -30,8 +30,7 @@
   <a href="#benchmarks">Benchmarks</a> ·
   <a href="https://huggingface.co/spaces/iamaber/banglatok-playground">Playground</a> ·
   <a href="https://iamaber.github.io/banglatok/">Website</a> ·
-  <a href="https://github.com/iamaber/banglatok/blob/main/ROADMAP.md">Roadmap</a> ·
-  <a href="#faq">FAQ</a>
+  <a href="https://github.com/iamaber/banglatok/blob/main/ROADMAP.md">Roadmap</a>
 </p>
 
 ---
@@ -275,23 +274,6 @@ Measured on `10,000` BanglishRev reviews (`1.30 MB`, mean `130` bytes/text, medi
 | `tok(long_docs, max_length=64, 1T)` early stop vs full (100 docs, 13 KB each) | **0.21 ms** vs 6.02 ms (`470.1k docs/s`, **28.3×**) | **1.53 ms** vs 40.00 ms (`65.2k docs/s`, **26.1×**) |
 | `tok(batch=1024, max_length=512, return_tensors="np")` (+ L4 H2D) | 474.6 MB/s (CPU only) | 54.8 MB/s CPU / 54.4 MB/s + `.to("cuda")` |
 
-<details>
-<summary><b>Internal optimizations on <code>main</code> since <code>v0.7.0</code> (for release notes &amp; systems readers)</b></summary>
-
-Six targeted optimizations landed after `v0.7.0` (`b383bb6` vs `aaab768`) — covering streaming decode, small-batch GIL contention, cold unspaced truncation, incremental Bangla normalization, cooperative concurrency, and Stage-2 BPE training. All token IDs and Stage-2 model hashes match identically. These compare banglatok against its own prior `v0.7.0` implementation, not external tokenizers.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/iamaber/banglatok/main/assets/benchmark-runtime-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/iamaber/banglatok/main/assets/benchmark-runtime.svg">
-    <img alt="Log-scale bar chart of six verified banglatok internal speedups vs v0.7.0 on Apple M5" src="https://raw.githubusercontent.com/iamaber/banglatok/main/assets/benchmark-runtime.svg" width="100%">
-  </picture>
-</p>
-
-Trade-offs and full min–max ranges for PRs #44, #46, #48, #49, #50, and #53 are documented in [POPULAR_COMPARISON.md](https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md#targeted-improvements-on-main-b383bb6-31-december-2026) (for example, #44 applies up to 2,048 bytes, and #50 cuts contended p99 from `4.95 ms` to `102 µs` while raising contended p50 from `0.75 µs` to `24.3 µs`).
-
-</details>
-
 ---
 
 ## Recipes, examples & custom models
@@ -324,27 +306,6 @@ go run ./cmd/bntok train -algorithm bpe -pretok unicode-v1 \
   -input examples/training-records.jsonl -out models/toy-v3.json
 banglatok -m models/toy-v3.json --json 'আমি বাংলা বলি। ami bangla boli'
 ```
-
----
-
-## FAQ
-
-### How do I tokenize Bangla text in Python?
-Install with `pip install banglatok` (or `uv add banglatok`), then run `from banglatok import Tokenizer; Tokenizer.from_pretrained().tokenize("আমি বাংলা বলি")`. Both pretrained vocabularies ship inside the wheel and run offline with zero dependencies.
-
-### Does banglatok support Banglish (romanized Bengali) and code-mixed text?
-Yes. Bengali script, romanized Banglish, English, Bengali/ASCII digits, punctuation, and emoji share a single `unicode-v1` pre-tokenizer and Stage-2 SuperBPE vocabulary with UTF-8 byte fallback (`0` `<unk>`).
-
-### How does banglatok compare with `tiktoken`, `BanglaBERT`, or `BNLP`?
-- **vs `tiktoken` (`o200k_base` / GPT-4o):** `bn-bpe-58k` uses 25% fewer tokens on 10,000 unseen BanglishRev reviews and 34.8% fewer on 7,944 held-out texts. Note that you cannot use `banglatok` to calculate OpenAI API billing.
-- **vs `BanglaBERT` / `XLM-R`:** `banglatok` is 100% lossless after NFC & whitespace normalization (`0` `<unk>` vs 49.1% round-trip for BanglaBERT), but its token IDs are not drop-in compatible with frozen BanglaBERT/XLM-R weights.
-- **vs `BNLP`:** BNLP's basic tokenizer splits into surface words; `banglatok` produces subword BPE/Unigram token IDs for training and serving neural models, and runs several times faster than BNLP's SentencePiece tokenizer.
-
-### Can I use banglatok in commercial projects?
-The Go/Python software and trainer are **MIT** (with the Go runtime under **BSD-3-Clause**). The bundled `v3` model files are **CC BY-SA 4.0** due to Bengali Wikipedia training data — see the [Commercial & Licensing FAQ](https://github.com/iamaber/banglatok/blob/main/MODEL_LICENSE.md#commercial--licensing-faq). Clean-room **Apache-2.0 `v4` models** (also preserving newlines and adding chat tokens) are tracked in [issue #35](https://github.com/iamaber/banglatok/issues/35).
-
-### Is `banglatok` affiliated with the ACL Findings 2026 "BANGLATOKENIZER" paper?
-No. `banglatok` (`iamaber/banglatok`) is an independent open-source library and model suite maintained by Aber Islam.
 
 ---
 
