@@ -479,15 +479,97 @@ code { font-size: 0.88em; }
   border-left: 4px solid var(--accent);
 }
 .caveat strong { color: var(--accent); }
-.caveat h3 {
+.caveat h3,
+.caveat-title {
   color: var(--accent);
   font-family: var(--sans);
   font-size: 0.82rem;
+  font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 .caveat p + p,
-.caveat h3 + p { margin-top: 0.6rem; }
+.caveat h3 + p,
+.caveat-title + p { margin-top: 0.6rem; }
+
+/* Breadcrumbs */
+.breadcrumb {
+  padding-top: 1.25rem;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.85rem;
+}
+.breadcrumb ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  list-style: none;
+}
+.breadcrumb li + li::before {
+  content: "/";
+  margin-right: 0.5rem;
+  color: var(--rule);
+}
+.breadcrumb a { text-decoration: none; }
+.breadcrumb a:hover { text-decoration: underline; text-decoration-color: var(--accent); }
+
+/* FAQ list (plain visible semantic HTML) */
+.faq {
+  margin-top: 1.75rem;
+  max-width: 52rem;
+  border-top: 1px solid var(--ink);
+}
+.faq-item {
+  padding: 1.15rem 0 1.25rem;
+  border-bottom: 1px solid var(--rule);
+}
+.faq-item h3 {
+  font-size: 1.15rem;
+  line-height: 1.35;
+}
+.faq-item p {
+  margin-top: 0.5rem;
+  color: var(--ink-soft);
+  max-width: var(--measure);
+}
+
+/* Prose lists & subheadings for guide/docs pages */
+.prose h3 {
+  margin-top: 2rem;
+  font-size: 1.22rem;
+  line-height: 1.3;
+}
+.prose ul,
+.prose ol {
+  margin: 0.9em 0 0 1.35em;
+  padding: 0;
+}
+.prose li + li { margin-top: 0.45em; }
+
+/* Compact pill badge for active nav / status notes */
+.masthead-nav a[aria-current="page"] {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+}
+
+.chapter-body > p + p { margin-top: 0.9rem; }
+.chapter-body > h3 {
+  margin-top: 2rem;
+  font-size: 1.2rem;
+  line-height: 1.3;
+}
+.chapter-body > p.sublede {
+  max-width: var(--measure);
+  margin-top: 0.55rem;
+  color: var(--ink-soft);
+}
+.chapter-body > ul.plain-list {
+  margin: 0.9rem 0 0 1.3rem;
+  max-width: var(--measure);
+  color: var(--ink-soft);
+}
+.chapter-body > ul.plain-list li + li { margin-top: 0.4rem; }
 
 .routes {
   display: flex;

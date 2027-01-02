@@ -1,4 +1,8 @@
-// Package tokenizer implements joint Unicode Unigram and BPE tokenizers in pure Go.
+// Package tokenizer implements lossless BPE and Unigram subword tokenizers for
+// Bangla (Bengali), Banglish, English, and code-mixed text in pure Go.
+//
+// Load reads a JSON or compiled .bntok model. A loaded Tokenizer is safe for
+// concurrent Encode and Decode calls.
 package tokenizer
 
 import (

@@ -1,4 +1,4 @@
-# Training and the model format
+# Train a custom Bangla BPE or Unigram tokenizer
 
 The Python wheel bundles two pretrained [models](MODELS.md) for tokenization. See the [user guide](USAGE.md) to install and use the package. To train tokenizers or prepare corpora, run the Go `bntok` command from a repository clone. The wheel does not include raw corpora.
 

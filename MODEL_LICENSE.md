@@ -42,3 +42,18 @@ and split as described in `data/CORPUS.md` and `docs/MODELS.md`. The models were
 then learned with BPE training, space fusion and word-frequency counting.
 
 Everything else in this repository and in the distributions, including the tokenizer software and the hand-authored demo vocabulary, is covered by `LICENSE` (MIT) and `THIRD_PARTY_NOTICES.md`.
+
+## Commercial & Licensing FAQ
+
+> *This summary is provided for convenience and is not legal advice. Have your legal counsel review license obligations for your specific commercial deployment.*
+
+### Why are the bundled `v3` models CC BY-SA 4.0?
+The bundled `bn-bpe-58k` and `bn-bpe-28k` vocabularies were trained partly on Bengali Wikipedia (`CC BY-SA 3.0`), so they are distributed under `CC BY-SA 4.0` (ShareAlike) to stay faithful to upstream provenance.
+
+### What is MIT vs. CC BY-SA 4.0?
+- **Software & trainer (`MIT` + Go runtime `BSD-3-Clause`):** The Go core, Python wrapper, C-ABI extension, CLI, and `cmd/bntok` trainer are permissively licensed. If you train your own vocabulary on your own permissively licensed corpus, your resulting model file has no ShareAlike obligation from banglatok.
+- **Bundled `v3` pretrained files (`CC BY-SA 4.0`):** `bn-bpe-58k.bntok`, `bn-bpe-28k.bntok`, and their Hugging Face exports carry attribution and ShareAlike terms if you modify or redistribute those model files or derivatives of them.
+
+### What if my company needs a permissive (non-ShareAlike) pretrained Bangla/Banglish model?
+- **Option 1 (Today):** Train a clean-room vocabulary with `cmd/bntok train` on your own permissive corpus (MIT/Apache-2.0/CC0/CC-BY datasets) and load it via `Tokenizer.from_file(...)`.
+- **Option 2 (Planned `v4`):** Clean-room **Apache-2.0** pretrained models (with lossless whitespace preservation and chat special tokens) are tracked in [issue #35](https://github.com/iamaber/banglatok/issues/35). Subscribe or star the repository to follow `v4`.

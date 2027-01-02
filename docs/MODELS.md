@@ -1,4 +1,4 @@
-# Bundled models
+# Bangla tokenizer models: bn-bpe-58k and bn-bpe-28k
 
 banglatok bundles two models that load offline with
 `Tokenizer.from_pretrained(name)`. The package, Python import and command are
@@ -132,6 +132,7 @@ The same-machine comparison with popular tokenizers is in
 - The training data includes mostly Wikipedia for Bangla, sentences for English, social media comments for Banglish and transcripts for dialect and conversational speech. Expect more tokens per word on legal text, medical text, code and other scripts.
 - The code-mixed bucket of the original corpus is small: 4,709 training records and 156 validation records.
 - Better compression and speed do not by themselves mean better downstream accuracy. In our experiments, hot-swapping a banglatok vocabulary into a frozen `multilingual-E5` encoder did not beat the unchanged model; downstream gains come from training natively on the vocabulary, as in `iamaber/banglatok-embed-base`.
+- The bundled `v3` models normalize whitespace (collapsing runs and newlines to a single space), reserve only 4 control tokens (`<pad>`, `<unk>`, `<s>`, `</s>`), and carry a CC BY-SA 4.0 license due to source corpus terms. Planned Apache-2.0 clean-room `v4` models with lossless whitespace/newline preservation and reserved chat/instruct tokens are tracked in [issue #35](https://github.com/iamaber/banglatok/issues/35).
 
 ## License of the model files
 
@@ -139,4 +140,4 @@ The software is MIT-licensed. The vocabularies and cached word lists are
 statistics learned from attributed text. To respect the source terms
 conservatively, all bundled `v3` model files are distributed under **CC BY-SA
 4.0**. [MODEL_LICENSE.md](../MODEL_LICENSE.md) lists the attribution for every
-source.
+source. For the planned Apache-2.0 clean-room `v4` models, see [issue #35](https://github.com/iamaber/banglatok/issues/35).

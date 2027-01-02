@@ -1,3 +1,4 @@
+// Command bntok trains, compiles, and evaluates Bangla, Banglish, and English tokenizer models.
 package main
 
 import (

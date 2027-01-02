@@ -99,8 +99,7 @@ class TokRow:
     vocab: str
     tokens: list[str]
     is_ours: bool
-    is_lossy: bool = False
-    lossy_note: str | None = None
+    round_trip: float | None
 
 
 def _estimate_text_width(text: str) -> float:
@@ -184,10 +183,10 @@ def tokenize_real(hf_cache: Path | None, eval_json: Path) -> list[tuple[str, str
     tok_bb = AutoTokenizer.from_pretrained("csebuetnlp/banglabert", **hf_kwargs)
     tok_xlmr = AutoTokenizer.from_pretrained("FacebookAI/xlm-roberta-base", **hf_kwargs)
 
+    bt_rt = _load_round_trip(eval_json, "banglatok bn-bpe-58k")
+    o200k_rt = _load_round_trip(eval_json, "tiktoken o200k_base")
     bb_rt = _load_round_trip(eval_json, "BanglaBERT (csebuetnlp)")
     xlmr_rt = _load_round_trip(eval_json, "XLM-R / mE5 / BGE-M3")
-    bb_note = f"{bb_rt:.1f}% round-trip" if bb_rt is not None else "49.1% round-trip"
-    xlmr_note = f"{xlmr_rt:.1f}% round-trip" if xlmr_rt is not None else "93.5% round-trip"
 
     sections: list[tuple[str, str, list[TokRow]]] = []
     try:
@@ -217,28 +216,28 @@ def tokenize_real(hf_cache: Path | None, eval_json: Path) -> list[tuple[str, str
                             vocab="58k vocab",
                             tokens=bt_toks,
                             is_ours=True,
+                            round_trip=bt_rt,
                         ),
                         TokRow(
                             name="GPT-4o o200k_base",
                             vocab="200k vocab",
                             tokens=o_toks,
                             is_ours=False,
+                            round_trip=o200k_rt,
                         ),
                         TokRow(
                             name="BanglaBERT",
                             vocab="32k vocab",
                             tokens=bb_toks,
                             is_ours=False,
-                            is_lossy=True,
-                            lossy_note=bb_note if title == "Bangla" else None,
+                            round_trip=bb_rt,
                         ),
                         TokRow(
                             name="XLM-R / BGE-M3",
                             vocab="250k vocab",
                             tokens=xl_toks,
                             is_ours=False,
-                            is_lossy=False,
-                            lossy_note=xlmr_note if title == "Bangla" else None,
+                            round_trip=xlmr_rt,
                         ),
                     ],
                 )
@@ -288,19 +287,19 @@ def chart(sections: list[tuple[str, str, list[TokRow]]], theme: str = "light") -
         ".sec-tag { font-size: 11px; font-weight: 700; letter-spacing: 0.4px; }",
         ".sec-quote { font-size: 13.5px; font-weight: 500; }",
         ".tok-name { font-size: 12.5px; font-weight: 600; }",
-        f".tok-vocab {{ font-size: 10.5px; fill: {c['muted']}; }}",
+        f".tok-vocab {{ font-size: 11px; fill: {c['muted']}; }}",
         ".chip-text { font-size: 13px; }",
         ".badge-main { font-size: 11.5px; font-weight: 700; }",
-        ".badge-sub { font-size: 10px; font-weight: 600; }",
+        ".badge-sub { font-size: 11px; font-weight: 500; }",
         f".note {{ font-size: 11px; fill: {c['muted']}; }}",
         "</style>",
         f'<rect x="0.5" y="0.5" width="{width - 1}" height="{height - 1}" rx="12"'
         f' fill="{c["bg"]}" stroke="{c["border"]}"/>',
         '<text class="heading t-default" x="24" y="34">'
-        "One word, one token — across Bangla and Banglish</text>",
-        '<text class="sub" x="24" y="54">Real token pieces emitted by each tokenizer'
-        " (no whitespace merging hacks or edits) · shorter, intact words lower sequence"
-        " cost</text>",
+        "Intact Bangla &amp; Banglish words — fewer tokens, 100% normalized round-trip</text>",
+        '<text class="sub" x="24" y="54">Actual pieces from each tokenizer.'
+        " Round-trip = share of 7,944 held-out texts decoded back exactly after"
+        " normalization.</text>",
     ]
 
     cur_y = top_y
@@ -387,35 +386,23 @@ def chart(sections: list[tuple[str, str, list[TokRow]]], theme: str = "light") -
                 )
                 cx += cw + chip_gap
 
-            # Count + optional round-trip callout badge
+            # Count + measured round-trip badge (amber when lossy)
             if row.is_ours:
                 b_fill = c["ours_badge_bg"]
                 b_fg = c["ours_badge_fg"]
                 b_stroke = c["ours_badge_bg"]
-                sub_text = "100% lossless"
-                sub_fg = c["ours_badge_fg"]
-            elif row.is_lossy and row.lossy_note:
+            elif row.round_trip is not None and row.round_trip < 100.0:
                 b_fill = c["warn_bg"]
                 b_fg = c["warn_text"]
                 b_stroke = c["warn_stroke"]
-                sub_text = row.lossy_note
-                sub_fg = c["warn_text"]
-            elif row.lossy_note:
-                b_fill = c["badge_bg"]
-                b_fg = c["badge_fg"]
-                b_stroke = c["other_stroke"]
-                sub_text = row.lossy_note
-                sub_fg = c["muted"]
             else:
                 b_fill = c["badge_bg"]
                 b_fg = c["badge_fg"]
                 b_stroke = c["other_stroke"]
-                sub_text = None
-                sub_fg = c["muted"]
 
             count_label = f"{len(row.tokens)} tokens"
-            if sub_text is not None:
-                bh = 31.0
+            if row.round_trip is not None:
+                bh = 32.0
                 by = row_y + (row_h - 2.0 - bh) / 2.0
                 parts.append(
                     f'<rect x="{badge_x:.1f}" y="{by:.1f}" width="{badge_w:.1f}" height="{bh:.1f}"'
@@ -427,7 +414,8 @@ def chart(sections: list[tuple[str, str, list[TokRow]]], theme: str = "light") -
                 )
                 parts.append(
                     f'<text class="badge-sub" x="{badge_x + badge_w / 2:.1f}" y="{by + 25.0:.1f}"'
-                    f' text-anchor="middle" style="fill: {sub_fg};">{escape(sub_text)}</text>'
+                    f' text-anchor="middle" style="fill: {b_fg};">'
+                    f"{row.round_trip:.3g}% round-trip</text>"
                 )
             else:
                 bh = 24.0
@@ -448,9 +436,8 @@ def chart(sections: list[tuple[str, str, list[TokRow]]], theme: str = "light") -
     footer_y = height - 16
     parts.append(
         f'<text class="note" x="24" y="{footer_y}">'
-        "Leading spaces stripped inside chips for readability (standalone ▁ = space token). "
-        "Round-trip rates from benchmarks/results/multi-axis-evaluation.json"
-        " (7,944 held-out texts)."
+        "Leading spaces are hidden inside chips; a standalone ▁ is a space token."
+        " Round-trip rates: benchmarks/results/multi-axis-evaluation.json."
         "</text>"
     )
     parts.append("</svg>")

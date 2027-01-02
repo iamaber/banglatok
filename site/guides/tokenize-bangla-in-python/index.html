@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>How to Tokenize Bangla and Banglish in Python | banglatok</title>
+    <meta name="description" content="Step-by-step Python guide to tokenizing Bangla (Bengali), Banglish and code-mixed text with banglatok, Hugging Face AutoTokenizer, NumPy and PyTorch." />
+    <meta name="theme-color" content="#f5f1e8" />
+    <link rel="canonical" href="https://iamaber.github.io/banglatok/guides/tokenize-bangla-in-python/" />
+    <link rel="icon" href="/banglatok/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/banglatok/styles.css" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="banglatok" />
+    <meta property="og:title" content="How to Tokenize Bangla and Banglish in Python | banglatok" />
+    <meta property="og:description" content="Step-by-step Python guide to tokenizing Bangla (Bengali), Banglish and code-mixed text with banglatok, Hugging Face AutoTokenizer, NumPy and PyTorch." />
+    <meta property="og:url" content="https://iamaber.github.io/banglatok/guides/tokenize-bangla-in-python/" />
+    <meta property="og:image" content="https://iamaber.github.io/banglatok/assets/social-preview.png" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta property="og:image:alt" content="banglatok: fast, lossless Bangla and Banglish tokenizers" />
+    <meta property="article:author" content="Aber Islam" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="How to Tokenize Bangla and Banglish in Python | banglatok" />
+    <meta name="twitter:description" content="Step-by-step Python guide to tokenizing Bangla (Bengali), Banglish and code-mixed text with banglatok, Hugging Face AutoTokenizer, NumPy and PyTorch." />
+    <meta name="twitter:image" content="https://iamaber.github.io/banglatok/assets/social-preview.png" />
+    <meta name="twitter:image:alt" content="banglatok: fast, lossless Bangla and Banglish tokenizers" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "headline": "How to Tokenize Bangla and Banglish in Python",
+        "description": "Step-by-step Python guide to tokenizing Bangla (Bengali), Banglish and code-mixed text with banglatok, Hugging Face AutoTokenizer, NumPy and PyTorch.",
+        "datePublished": "2027-01-02",
+        "dateModified": "2027-01-02",
+        "author": {"@type": "Person", "name": "Aber Islam", "url": "https://github.com/iamaber"},
+        "publisher": {"@type": "Person", "name": "Aber Islam"},
+        "mainEntityOfPage": "https://iamaber.github.io/banglatok/guides/tokenize-bangla-in-python/",
+        "image": "https://iamaber.github.io/banglatok/assets/social-preview.png",
+        "url": "https://iamaber.github.io/banglatok/guides/tokenize-bangla-in-python/",
+        "about": {"@id": "https://iamaber.github.io/banglatok/#software"},
+        "isPartOf": {"@type": "WebSite", "name": "banglatok", "url": "https://iamaber.github.io/banglatok/"}
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "banglatok",
+            "item": "https://iamaber.github.io/banglatok/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "How to tokenize Bangla in Python",
+            "item": "https://iamaber.github.io/banglatok/guides/tokenize-bangla-in-python/"
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#guide">Skip to guide</a>
+
+    <header class="masthead">
+      <div class="masthead-inner">
+        <a class="wordmark" href="/banglatok/" aria-label="banglatok home"><span class="wordmark-glyph" lang="bn" aria-hidden="true">ব</span><span class="wordmark-name">banglatok</span></a>
+        <p class="running-head">Python guide · <span class="nowrap">v0.7.0</span></p>
+        <nav class="masthead-nav" aria-label="Primary navigation">
+          <a href="/banglatok/guides/tokenize-bangla-in-python/" aria-current="page">Guide</a>
+          <a href="/banglatok/compare/bangla-tokenizers/">Compare</a>
+          <a href="/banglatok/docs/">Docs</a>
+          <a href="/banglatok/#embed">Embed</a>
+          <a href="https://huggingface.co/spaces/iamaber/banglatok-playground">Playground</a>
+          <a href="https://github.com/iamaber/banglatok">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="guide" class="page">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="/banglatok/">banglatok</a></li>
+          <li aria-current="page">How to tokenize Bangla in Python</li>
+        </ol>
+      </nav>
+
+      <article class="essay">
+        <header class="essay-head">
+          <h1>How to tokenize Bangla and Banglish in Python</h1>
+          <p class="deck">Offline, zero-dependency subword tokenization for Bengali script, romanized Banglish, English and code-mixed text — with exact Hugging Face parity.</p>
+          <ul class="byline" aria-label="Guide details">
+            <li>By <a href="https://github.com/iamaber">Aber Islam</a></li>
+            <li>Updated <time datetime="2027-01-02">2 Jan 2027</time></li>
+            <li>Package: <code>banglatok 0.7.0</code></li>
+            <li>Python 3.10–3.15</li>
+          </ul>
+        </header>
+
+        <div class="essay-grid">
+          <nav class="toc" aria-labelledby="toc-title">
+            <h2 id="toc-title" class="toc-title">Contents</h2>
+            <ol>
+              <li><a href="#install">Install banglatok</a></li>
+              <li><a href="#quickstart">Quickstart API</a></li>
+              <li><a href="#scripts">Bangla, Banglish &amp; mixed text</a></li>
+              <li><a href="#tensors">Batches, NumPy &amp; PyTorch</a></li>
+              <li><a href="#huggingface">Hugging Face AutoTokenizer</a></li>
+              <li><a href="#word-vs-subword">Word vs subword (BNLP)</a></li>
+              <li><a href="#caveats">Important caveats</a></li>
+              <li><a href="#faq">FAQ</a></li>
+            </ol>
+            <p class="toc-aside"><a href="/banglatok/docs/">Full API reference <span aria-hidden="true">→</span></a></p>
+          </nav>
+
+          <div class="prose">
+            <p class="first">To tokenize Bangla (Bengali) text in Python without heavy NLP downloads or shattered subwords, install <code>banglatok</code> and load one of its two offline bundled BPE vocabularies (<code>bn-bpe-58k</code> or <code>bn-bpe-28k</code>). Both run through a native Go engine with zero required Python dependencies.</p>
+
+            <h2 id="install"><span class="h-num" lang="bn" aria-hidden="true">১</span>Install banglatok</h2>
+            <p>Install from PyPI using <code>uv</code> or <code>pip</code>:</p>
+            <figure class="listing">
+              <figcaption>Terminal (uv)</figcaption>
+              <pre class="listing-copy"><code>uv add banglatok</code></pre>
+            </figure>
+            <figure class="listing">
+              <figcaption>Terminal (pip)</figcaption>
+              <pre class="listing-copy"><code>pip install banglatok</code></pre>
+            </figure>
+            <p>Prebuilt wheels cover CPython 3.10 through 3.15 on Linux (<code>x86_64</code>, <code>aarch64</code>, glibc 2.28+), macOS (<code>x86_64</code>, <code>arm64</code>, macOS 12+) and Windows (<code>x86_64</code>, Windows 10+). Both bundled models ship inside the wheel, so no network access is needed at runtime. Source builds on other platforms require Go 1.25+ and a C compiler.</p>
+
+            <h2 id="quickstart"><span class="h-num" lang="bn" aria-hidden="true">২</span>Quickstart: encode, decode, tokenize and count</h2>
+            <p>Load the tokenizer once and reuse it across requests. By default <code>from_pretrained()</code> loads the compiled <code>bn-bpe-58k</code> model (57,925 IDs); pass <code>"bn-bpe-28k"</code> for half the vocabulary size (27,760 IDs).</p>
+            <figure class="listing">
+              <figcaption>Python</figcaption>
+              <pre><code>from banglatok import Tokenizer
+
+tok = Tokenizer.from_pretrained()                 # default: "bn-bpe-58k"
+
+ids = tok.encode("আমি বাংলায় গান গাই।")           # [4587, 13835, 6546, 15019, 1102]
+text = tok.decode(ids)                            # 'আমি বাংলায় গান গাই।'
+pieces = tok.tokenize("আমি বাংলায় গান গাই।")       # [' আমি', ' বাংলায়', ' গান', ' গাই', '।']
+
+# Batch encode in one native call (order preserved)
+batch_ids = tok.encode_batch(["আমি ভালো আছি", "kemon acho?"])
+
+# Count tokens without allocating a Python list of IDs
+n = tok.count_tokens("ami bangla boli")           # 3</code></pre>
+            </figure>
+            <p>Use <code>with Tokenizer.from_pretrained() as tok:</code> to release the native model deterministically when leaving a block. Note that in v3 models, a leading space belongs to each word-initial piece (for example, <code>' বাংলায়'</code>); <code>decode()</code> strips the initial leading space from the decoded string.</p>
+
+            <aside class="caveat caveat-full" aria-label="Streaming decode availability note">
+              <p class="caveat-title">Note on streaming decode</p>
+              <p>An incremental O(1)-per-token <code>decode_stream()</code> / <code>DecodeStream</code> API exists on the <code>main</code> branch of GitHub, but it is <strong>unreleased</strong> and is not included in PyPI <code>banglatok 0.7.0</code>. On <code>0.7.0</code>, use <code>decode()</code> or <code>decode_batch()</code>.</p>
+            </aside>
+
+            <h2 id="scripts"><span class="h-num" lang="bn" aria-hidden="true">৩</span>Bengali script, Banglish and code-mixed text</h2>
+            <p>Real Bangla messages rarely stay in one script. The <code>unicode-v1</code> pre-tokenizer separates script runs, digits and punctuation before BPE merging, while word-only Stage-2 SuperBPE avoids gluing punctuation or numbers onto words.</p>
+            <figure class="listing">
+              <figcaption>Python</figcaption>
+              <pre><code>tok.tokenize("meetingটা ১০টায়, don't be late 🙂")
+# [' meeting', 'টা', ' ১০', 'টায়', ',', ' don', "'t", ' be late', ' 🙂']
+
+tok.encode("ami kal office e jabo, tumi asbe?")
+# Romanized Banglish stays in short, meaningful pieces
+
+tok.decode(tok.encode("meetingটা ১০টায়, don't be late 🙂"))
+# "meetingটা ১০টায়, don't be late 🙂"</code></pre>
+            </figure>
+            <p>Unseen Unicode characters (rare symbols, emoji sequences, other scripts) fall back to raw UTF-8 byte tokens such as <code>&lt;0xF0&gt;</code> instead of turning into <code>&lt;unk&gt;</code>. Literal text like <code>&lt;unk&gt;</code> or <code>&lt;s&gt;</code> is treated as ordinary text, never as a control token.</p>
+
+            <h2 id="tensors"><span class="h-num" lang="bn" aria-hidden="true">৪</span>Model-ready batches with NumPy and PyTorch</h2>
+            <p>Calling the tokenizer object directly returns <code>input_ids</code> and <code>attention_mask</code>, wrapped in <code>&lt;s&gt;</code> (ID <code>2</code>) and <code>&lt;/s&gt;</code> (ID <code>3</code>) by default and padded with <code>&lt;pad&gt;</code> (ID <code>0</code>). Passing <code>return_tensors="np"</code> avoids building intermediate Python lists for every row.</p>
+            <figure class="listing">
+              <figcaption>Python</figcaption>
+              <pre><code># NumPy (requires numpy installed separately)
+np_batch = tok(
+    ["আমি ভালো আছি", "kemon acho?"],
+    max_length=128,
+    padding=True,
+    return_tensors="np",
+)
+
+# PyTorch (requires torch installed separately)
+pt_batch = tok(
+    ["আমি ভালো আছি", "kemon acho?"],
+    max_length=128,
+    padding=True,
+    padding_side="right",       # or "left" for decoder-only generation
+    return_tensors="pt",
+    return_offsets_mapping=True,
+)</code></pre>
+            </figure>
+            <p><strong>Important:</strong> <code>offset_mapping</code> spans index into <code>normalize(text)</code>, not the unnormalized input string. For token-classification tasks such as NER, align your character labels against <code>banglatok.normalize(text)</code>.</p>
+            <p>For multi-process data loading on Linux with Python 3.13 or older, use <code>spawn</code> or <code>forkserver</code> rather than <code>fork()</code>, and instantiate the tokenizer inside each worker. On <code>encode_batch</code> and <code>tok(...)</code>, pass <code>num_threads=1</code> when you already parallelize across outer workers.</p>
+
+            <h2 id="huggingface"><span class="h-num" lang="bn" aria-hidden="true">৫</span>Loading with Hugging Face AutoTokenizer</h2>
+            <p>Both bundled models are published as standard Hugging Face tokenizer repositories and work with <code>transformers</code> even without installing the <code>banglatok</code> package:</p>
+            <figure class="listing">
+              <figcaption>Python</figcaption>
+              <pre><code>from transformers import AutoTokenizer
+
+hf = AutoTokenizer.from_pretrained("iamaber/banglatok-bn-bpe-58k")
+# or "iamaber/banglatok-bn-bpe-28k"
+
+hf("আমি বাংলা বলি")["input_ids"]   # exact same IDs as banglatok</code></pre>
+            </figure>
+            <p>On the <code>main</code> benchmark suite (31 Dec 2026), both exported models matched native <code>banglatok</code> IDs on all <strong>7,960 / 7,960</strong> checked inputs with zero mismatches. To export a custom BPE model trained with Go <code>bntok</code>, call <code>tok.save_huggingface("my-tokenizer-dir")</code>. If you use the low-level <code>tokenizers</code> library directly without <code>transformers</code>, set <code>hf.encode_special_tokens = True</code> so literal <code>&lt;s&gt;</code> text stays ordinary text.</p>
+
+            <h2 id="word-vs-subword"><span class="h-num" lang="bn" aria-hidden="true">৬</span>Word tokenization vs subword tokenization (BNLP vs banglatok)</h2>
+            <p>Choose the right tool for the task:</p>
+            <ul>
+              <li><strong>Word / sentence tokenization (e.g., BNLP <code>BasicTokenizer</code> / <code>NLTKTokenizer</code>):</strong> splits text into human words and sentences for rule-based NLP, lexicons, counting or classic linguistic preprocessing.</li>
+              <li><strong>Subword tokenization for ML/LLMs (<code>banglatok</code> vs BNLP <code>bn_spm</code>):</strong> maps text to a fixed integer vocabulary for transformers, embeddings, RAG chunking and language models. On 7,944 held-out texts, BNLP's 50k SentencePiece model (<code>bn_spm</code>) averages <code>1.762</code> tokens/word (<code>2.692</code> on Banglish), <code>84.8%</code> exact round-trips (784 texts with unknowns) and <code>45.2 MB/s</code> single-thread. <code>banglatok bn-bpe-58k</code> averages <code>1.319</code> tokens/word (<code>1.327</code> on Banglish), <code>100.0%</code> normalized round-trips (<code>0</code> unknowns) and <code>166.4 MB/s</code> on <code>main</code> (Apple M5).</li>
+            </ul>
+            <p>See the <a href="/banglatok/compare/bangla-tokenizers/">full 15-tokenizer comparison</a> for all per-bucket numbers, BanglishRev unseen-source reviews and caveats.</p>
+
+            <h2 id="caveats"><span class="h-num" lang="bn" aria-hidden="true">৭</span>Important caveats</h2>
+            <ul>
+              <li><strong>Whitespace normalization:</strong> before encoding, <code>banglatok</code> applies Unicode NFC, collapses every whitespace run (spaces, tabs, newlines) into one ASCII space, and trims leading/trailing whitespace. It is <strong>100% lossless after NFC and whitespace normalization</strong> — line breaks and repeated spaces do not survive round-trips in v3 models. Case, Bengali combining marks, ZWJ/ZWNJ, digits, punctuation and emoji are preserved.</li>
+              <li><strong>Custom vocabulary IDs:</strong> <code>bn-bpe-58k</code> and <code>bn-bpe-28k</code> use different token IDs than BanglaBERT, XLM-R, mBERT, MuRIL and OpenAI models. Train a new model natively on them (like <a href="https://huggingface.co/iamaber/banglatok-embed-base"><code>iamaber/banglatok-embed-base</code></a>) or reinitialize and adapt the embedding table before swapping.</li>
+              <li><strong>Token counting for external APIs:</strong> <code>count_tokens()</code> counts IDs for the selected <code>banglatok</code> model, not GPT-4o or Claude billing tokens.</li>
+              <li><strong>Truncation and UTF-8 bytes:</strong> slicing an encoded sequence mid-character when UTF-8 byte fallback is used can make <code>decode()</code> raise <code>ValueError</code>; drop incomplete trailing byte tokens or pick another boundary.</li>
+            </ul>
+
+            <h2 id="faq"><span class="h-num" lang="bn" aria-hidden="true">৮</span>FAQ</h2>
+            <div class="faq">
+              <div class="faq-item">
+                <h3>Which bundled model should I pick: <code>bn-bpe-58k</code> or <code>bn-bpe-28k</code>?</h3>
+                <p>Use <code>bn-bpe-58k</code> (default) when you want the shortest token sequences (<code>1.319</code> tok/w held-out). Use <code>bn-bpe-28k</code> when you want a smaller embedding table for training a compact model — it powers the 107M <code>iamaber/banglatok-embed-base</code> encoder.</p>
+              </div>
+              <div class="faq-item">
+                <h3>Do I need PyTorch or Hugging Face installed to use banglatok?</h3>
+                <p>No. The Python wheel has zero required runtime dependencies. NumPy, PyTorch and <code>transformers</code> are only needed if you pass <code>return_tensors="np"</code>, <code>return_tensors="pt"</code> or call <code>AutoTokenizer</code>.</p>
+              </div>
+              <div class="faq-item">
+                <h3>Why does <code>decode()</code> raise <code>ValueError</code> on some IDs?</h3>
+                <p>IDs <code>0</code>–<code>3</code> (<code>&lt;pad&gt;</code>, <code>&lt;unk&gt;</code>, <code>&lt;s&gt;</code>, <code>&lt;/s&gt;</code>) are reserved control tokens. Pass <code>skip_special_tokens=True</code> to <code>decode()</code> when decoding outputs from <code>tok(...)</code> or generation loops.</p>
+              </div>
+            </div>
+
+            <section id="resources" class="resources" aria-labelledby="resources-title">
+              <h2 id="resources-title">Next steps</h2>
+              <div class="resource-groups">
+                <div>
+                  <h3>Compare</h3>
+                  <ul>
+                    <li><a href="/banglatok/compare/bangla-tokenizers/">15-tokenizer comparison</a></li>
+                    <li><a href="https://huggingface.co/spaces/iamaber/banglatok-playground">Browser playground</a></li>
+                  </ul>
+                </div>
+                <div>
+                  <h3>Reference</h3>
+                  <ul>
+                    <li><a href="/banglatok/docs/">Docs &amp; API reference</a></li>
+                    <li><a href="https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md">Full USAGE.md on GitHub</a></li>
+                  </ul>
+                </div>
+                <div>
+                  <h3>Models</h3>
+                  <ul>
+                    <li><a href="https://huggingface.co/iamaber/banglatok-embed-base">banglatok-embed-base (107M)</a></li>
+                    <li><a href="https://huggingface.co/iamaber/banglatok-bn-bpe-58k">bn-bpe-58k on Hugging Face</a></li>
+                  </ul>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </article>
+    </main>
+
+    <footer class="colophon">
+      <div class="colophon-inner">
+        <a class="wordmark" href="/banglatok/"><span class="wordmark-glyph" lang="bn" aria-hidden="true">ব</span><span class="wordmark-name">banglatok</span></a>
+        <p><a href="/banglatok/">Home</a> · <a href="/banglatok/compare/bangla-tokenizers/">Compare</a> · <a href="/banglatok/docs/">Docs</a> · <a href="https://github.com/iamaber/banglatok">GitHub</a></p>
+      </div>
+    </footer>
+  </body>
+</html>

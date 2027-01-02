@@ -15,25 +15,50 @@
     <meta property="og:description" content="How banglatok encodes Bengali script, Banglish, English and mixed text without losing normalized text." />
     <meta property="og:url" content="https://iamaber.github.io/banglatok/articles/fast-lossless-bangla-tokenizer/" />
     <meta property="og:image" content="https://iamaber.github.io/banglatok/assets/social-preview.png" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta property="og:image:alt" content="banglatok: fast, lossless Bangla and Banglish tokenizers" />
     <meta property="article:author" content="Aber Islam" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Fast, lossless tokenization for Bangla, Banglish and mixed text" />
     <meta name="twitter:description" content="banglatok encodes Bengali script, Banglish, English and mixed text." />
     <meta name="twitter:image" content="https://iamaber.github.io/banglatok/assets/social-preview.png" />
+    <meta name="twitter:image:alt" content="banglatok: fast, lossless Bangla and Banglish tokenizers" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "TechArticle",
         "headline": "Fast, lossless tokenization for Bangla, Banglish and mixed text",
         "description": "banglatok encodes Bengali script, Banglish, English and mixed text. Decoding returns the normalized input.",
+        "datePublished": "2026-11-30",
+        "dateModified": "2027-01-02",
         "author": {"@type": "Person", "name": "Aber Islam", "url": "https://github.com/iamaber"},
         "publisher": {"@type": "Person", "name": "Aber Islam"},
         "mainEntityOfPage": "https://iamaber.github.io/banglatok/articles/fast-lossless-bangla-tokenizer/",
         "image": "https://iamaber.github.io/banglatok/assets/social-preview.png",
-        "codeRepository": "https://github.com/iamaber/banglatok",
         "url": "https://iamaber.github.io/banglatok/articles/fast-lossless-bangla-tokenizer/",
-        "sameAs": "https://pypi.org/project/banglatok/",
+        "about": {"@id": "https://iamaber.github.io/banglatok/#software"},
         "isPartOf": {"@type": "WebSite", "name": "banglatok", "url": "https://iamaber.github.io/banglatok/"}
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "banglatok",
+            "item": "https://iamaber.github.io/banglatok/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Fast, lossless Bangla tokenization",
+            "item": "https://iamaber.github.io/banglatok/articles/fast-lossless-bangla-tokenizer/"
+          }
+        ]
       }
     </script>
   </head>
@@ -45,10 +70,10 @@
         <a class="wordmark" href="/banglatok/" aria-label="banglatok home"><span class="wordmark-glyph" lang="bn" aria-hidden="true">ব</span><span class="wordmark-name">banglatok</span></a>
         <p class="running-head">Historical launch article (<span class="nowrap">v0.4.1</span>) · current <a href="/banglatok/">v0.7.0</a></p>
         <nav class="masthead-nav" aria-label="Primary navigation">
-          <a href="/banglatok/#install">Install</a>
-          <a href="/banglatok/#embed">Embed model</a>
-          <a href="/banglatok/#benchmarks">Benchmarks</a>
-          <a href="/banglatok/#documentation">Docs</a>
+          <a href="/banglatok/guides/tokenize-bangla-in-python/">Guide</a>
+          <a href="/banglatok/compare/bangla-tokenizers/">Compare</a>
+          <a href="/banglatok/docs/">Docs</a>
+          <a href="/banglatok/#embed">Embed</a>
           <a href="https://huggingface.co/spaces/iamaber/banglatok-playground">Playground</a>
           <a href="https://github.com/iamaber/banglatok">GitHub</a>
         </nav>
@@ -56,19 +81,25 @@
     </header>
 
     <main id="article" class="page">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="/banglatok/">banglatok</a></li>
+          <li aria-current="page">Fast, lossless Bangla tokenization</li>
+        </ol>
+      </nav>
       <article class="essay">
         <header class="essay-head">
           <h1>Fast, lossless tokenization for Bangla, Banglish and mixed text</h1>
           <p class="deck">banglatok encodes Bengali script, Latin script and text that mixes them. Decoding returns the normalized input.</p>
           <ul class="byline" aria-label="Article details">
             <li>By <a href="https://github.com/iamaber">Aber Islam</a></li>
+            <li>Published <time datetime="2026-11-30">30 Nov 2026</time> · Updated <time datetime="2027-01-02">2 Jan 2027</time></li>
             <li>Historical archive: banglatok 0.4.1</li>
             <li><a href="/banglatok/">Current release: v0.7.0 <span aria-hidden="true">→</span></a></li>
-            <li><a href="https://huggingface.co/iamaber/banglatok-embed-base">banglatok-embed-base <span aria-hidden="true">↗</span></a></li>
           </ul>
           <aside class="caveat caveat-full" aria-label="Current release notice">
-            <h3>Historical launch article (v0.4.1)</h3>
-            <p>This article records the <code>banglatok 0.4.1</code> release and its original benchmarks. The current release is <a href="/banglatok/"><strong>banglatok v0.7.0</strong></a> (<code>1.317</code> tokens/word and <code>139.4 MB/s</code> single-thread on 7,935 held-out texts with v3 BPE and <code>unicode-v1</code> pre-tokenization). For a production downstream encoder trained natively on <code>bn-bpe-28k</code>, see <a href="https://huggingface.co/iamaber/banglatok-embed-base"><code>iamaber/banglatok-embed-base</code></a> (<a href="https://github.com/iamaber/banglatok-embed">GitHub</a>).</p>
+            <p class="caveat-title">Historical launch article (v0.4.1)</p>
+            <p>This article records the <code>banglatok 0.4.1</code> release and its original benchmarks. For the current <a href="/banglatok/"><strong>banglatok v0.7.0 homepage</strong></a> and the refreshed 15-tokenizer suite measured on <code>main</code> (31 Dec 2026: <code>1.319</code> tokens/word and <code>166.4 MB/s</code> single-thread on 7,944 held-out texts), see the <a href="/banglatok/compare/bangla-tokenizers/"><strong>Bangla tokenizer comparison</strong></a>. For a production downstream encoder trained natively on <code>bn-bpe-28k</code>, see <a href="https://huggingface.co/iamaber/banglatok-embed-base"><code>iamaber/banglatok-embed-base</code></a> (<a href="https://github.com/iamaber/banglatok-embed">GitHub</a>).</p>
           </aside>
         </header>
 

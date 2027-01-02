@@ -1,40 +1,69 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="title desc">
-  <title id="title">banglatok social preview</title>
-  <desc id="desc">Fast, lossless Bangla and Banglish tokenizers for Python and Go.</desc>
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0b1020"/>
-      <stop offset="1" stop-color="#17103d"/>
-    </linearGradient>
-    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#22d3ee"/>
-      <stop offset="1" stop-color="#a78bfa"/>
-    </linearGradient>
-  </defs>
-  <rect width="1280" height="640" rx="36" fill="url(#bg)"/>
-  <circle cx="1120" cy="90" r="240" fill="#7c3aed" opacity="0.16"/>
-  <circle cx="1240" cy="560" r="290" fill="#22d3ee" opacity="0.08"/>
-  <rect x="72" y="70" width="188" height="44" rx="22" fill="#ffffff" opacity="0.08"/>
-  <circle cx="98" cy="92" r="7" fill="#22d3ee"/>
-  <text x="118" y="99" fill="#cbd5e1" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="20" font-weight="600">OPEN SOURCE</text>
-  <text x="72" y="254" fill="#ffffff" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="92" font-weight="760" letter-spacing="-4">banglatok</text>
-  <rect x="72" y="282" width="620" height="8" rx="4" fill="url(#accent)"/>
-  <text x="72" y="356" fill="#e2e8f0" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="36" font-weight="600">Fast, lossless Bangla + Banglish tokenizers</text>
-  <text x="72" y="408" fill="#94a3b8" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="25">Python · Go · BPE · Hugging Face · zero runtime dependencies</text>
-  <g transform="translate(72 478)">
-    <rect width="176" height="64" rx="16" fill="#22d3ee" opacity="0.14" stroke="#22d3ee" stroke-opacity="0.55"/>
-    <text x="88" y="41" text-anchor="middle" fill="#a5f3fc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="25">meeting</text>
-    <rect x="192" width="92" height="64" rx="16" fill="#a78bfa" opacity="0.16" stroke="#a78bfa" stroke-opacity="0.60"/>
-    <text x="238" y="41" text-anchor="middle" fill="#ddd6fe" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="27">টা</text>
-    <rect x="300" width="112" height="64" rx="16" fill="#22d3ee" opacity="0.14" stroke="#22d3ee" stroke-opacity="0.55"/>
-    <text x="356" y="41" text-anchor="middle" fill="#a5f3fc" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="27">১০টায়</text>
-    <rect x="428" width="170" height="64" rx="16" fill="#a78bfa" opacity="0.16" stroke="#a78bfa" stroke-opacity="0.60"/>
-    <text x="513" y="41" text-anchor="middle" fill="#ddd6fe" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="23">don't be late</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="title desc" text-rendering="geometricPrecision">
+  <title id="title">banglatok — Fast, lossless Bangla (Bengali) &amp; Banglish tokenizers</title>
+  <desc id="desc">25–35% fewer tokens than GPT-4o, 166 MB/s native Go, 0 Python deps. bn-bpe-58k splits "meetingটা ১০টায়, don't be late" into 8 tokens: meeting, টা, ১০, টায়, comma, don, 't, be late. Install with pip install banglatok.</desc>
+  <style>
+    text { font-family: 'Helvetica Neue', Helvetica, 'Segoe UI', Arial, sans-serif; fill: #17191e; }
+    .bn { font-family: 'Kohinoor Bangla', 'Noto Sans Bengali', 'Bangla Sangam MN', 'Nirmala UI', sans-serif; font-size: 52px; font-weight: 600; }
+    .la { font-size: 50px; font-weight: 500; }
+    .cap { font-size: 20px; fill: #cdc4b2; }
+    .stat { font-size: 54px; font-weight: 700; letter-spacing: -1px; }
+    .label { font-size: 21px; fill: #565a62; }
+  </style>
+
+  <!-- Full-bleed paper: platforms crop and round the corners themselves. -->
+  <rect width="1280" height="640" fill="#f5f1e8"/>
+
+  <!-- Brand lockup, same construction as banglatok-wordmark.svg -->
+  <rect x="74" y="58" width="116" height="116" rx="22" fill="#f5f1e8" stroke="#17191e" stroke-width="5"/>
+  <text x="132" y="142" text-anchor="middle" style="font-family: 'Noto Serif Bengali', 'Kohinoor Bangla', 'Noto Sans Bengali', 'Bangla Sangam MN', 'Nirmala UI', sans-serif; font-size: 78px; font-weight: 700; fill: #b3311d;">ব</text>
+  <line x1="225" y1="59" x2="708" y2="59" stroke="#17191e" stroke-width="6" stroke-linecap="round"/>
+  <text x="216" y="161" style="font-size: 112px; font-weight: 700; letter-spacing: -4.5px;">banglatok</text>
+
+  <text x="70" y="249" style="font-family: 'Iowan Old Style', Charter, Georgia, serif; font-size: 46.6px; font-weight: 700;">Fast, lossless Bangla (Bengali) &amp; Banglish tokenizers</text>
+
+  <!-- Real bn-bpe-58k pieces (leading spaces hidden). Each token hangs from its own matra. -->
+  <rect y="290" width="1280" height="176" fill="#17191e"/>
+  <text class="cap" x="72" y="329" style="font-family: 'Kohinoor Bangla', 'Noto Sans Bengali', 'Bangla Sangam MN', 'Nirmala UI', sans-serif; font-weight: 400;">meetingটা ১০টায়, don't be late</text>
+  <text class="cap" x="1208" y="329" text-anchor="end">bn-bpe-58k · 8 tokens</text>
+  <g>
+    <rect x="72" y="350" width="237" height="92" fill="#f5f1e8"/>
+    <rect x="72" y="350" width="237" height="7" fill="#b3311d"/>
+    <text class="la" x="96.9" y="418">meeting</text>
+    <rect x="317" y="350" width="103" height="92" fill="#f6d8cb"/>
+    <rect x="317" y="350" width="103" height="7" fill="#f2937a"/>
+    <text class="bn" x="346.6" y="418">টা</text>
+    <rect x="428" y="350" width="111" height="92" fill="#f5f1e8"/>
+    <rect x="428" y="350" width="111" height="7" fill="#b3311d"/>
+    <text class="bn" x="454.4" y="418">১০</text>
+    <rect x="547" y="350" width="134" height="92" fill="#f6d8cb"/>
+    <rect x="547" y="350" width="134" height="7" fill="#f2937a"/>
+    <text class="bn" x="577.1" y="418">টায়</text>
+    <rect x="689" y="350" width="64" height="92" fill="#f5f1e8"/>
+    <rect x="689" y="350" width="64" height="7" fill="#b3311d"/>
+    <text class="la" x="713.9" y="418">,</text>
+    <rect x="761" y="350" width="141" height="92" fill="#f6d8cb"/>
+    <rect x="761" y="350" width="141" height="7" fill="#f2937a"/>
+    <text class="la" x="787.6" y="418">don</text>
+    <rect x="910" y="350" width="81" height="92" fill="#f5f1e8"/>
+    <rect x="910" y="350" width="81" height="7" fill="#b3311d"/>
+    <text class="la" x="933.4" y="418">'t</text>
+    <rect x="999" y="350" width="209" height="92" fill="#f6d8cb"/>
+    <rect x="999" y="350" width="209" height="7" fill="#f2937a"/>
+    <text class="la" x="1024.1" y="418">be late</text>
   </g>
-  <g transform="translate(925 220)">
-    <rect width="244" height="244" rx="46" fill="#ffffff" opacity="0.07" stroke="#ffffff" stroke-opacity="0.14"/>
-    <path d="M58 76h128M58 122h82M58 168h108" stroke="url(#accent)" stroke-width="16" stroke-linecap="round"/>
-    <circle cx="171" cy="122" r="12" fill="#a78bfa"/>
-  </g>
-  <text x="1208" y="586" text-anchor="end" fill="#64748b" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="20">github.com/iamaber/banglatok</text>
+
+  <!-- Proof -->
+  <text class="stat" x="70" y="541">25–35%</text>
+  <text class="label" x="72" y="577">fewer tokens than GPT-4o</text>
+  <line x1="350" y1="503" x2="350" y2="579" stroke="#cdc4b2" stroke-width="2"/>
+  <text class="stat" x="379" y="541">166 MB/s</text>
+  <text class="label" x="382" y="577">native Go</text>
+  <line x1="646" y1="503" x2="646" y2="579" stroke="#cdc4b2" stroke-width="2"/>
+  <text class="stat" x="677" y="541">0</text>
+  <text class="label" x="677" y="577">Python deps</text>
+
+  <!-- Install -->
+  <rect x="868" y="498" width="340" height="50" rx="8" fill="#b3311d"/>
+  <text x="1038" y="531" text-anchor="middle" style="font-family: Menlo, Consolas, 'DejaVu Sans Mono', monospace; font-size: 23px; fill: #ffffff;">pip install banglatok</text>
+  <text class="label" x="1208" y="577" text-anchor="end" style="fill: #17191e;">github.com/iamaber/banglatok</text>
 </svg>

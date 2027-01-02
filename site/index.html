@@ -3,36 +3,84 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Fast Bangla and Banglish tokenization with banglatok</title>
-    <meta name="description" content="A fast, lossless Bangla tokenizer for Bengali, English, Banglish and code-mixed text. Powers iamaber/banglatok-embed-base. Install from PyPI or compare tokenizers in your browser." />
+    <title>Bangla Tokenizer for Python: Fast Bengali &amp; Banglish BPE | banglatok</title>
+    <meta name="description" content="Fast, lossless Bangla (Bengali) tokenizer for Python. Bengali script, Banglish, English and code-mixed text. pip install banglatok; zero dependencies." />
     <meta name="theme-color" content="#f5f1e8" />
     <link rel="canonical" href="https://iamaber.github.io/banglatok/" />
     <link rel="icon" href="/banglatok/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/banglatok/styles.css" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="banglatok" />
-    <meta property="og:title" content="Fast Bangla and Banglish tokenization with banglatok" />
-    <meta property="og:description" content="Lossless tokenization for Bangla, English, Banglish and code-mixed text, powering iamaber/banglatok-embed-base." />
+    <meta property="og:title" content="Bangla Tokenizer for Python: Fast Bengali &amp; Banglish BPE | banglatok" />
+    <meta property="og:description" content="Fast, lossless Bangla (Bengali) tokenizer for Python. Bengali script, Banglish, English and code-mixed text. pip install banglatok; zero dependencies." />
     <meta property="og:url" content="https://iamaber.github.io/banglatok/" />
     <meta property="og:image" content="https://iamaber.github.io/banglatok/assets/social-preview.png" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta property="og:image:alt" content="banglatok: fast, lossless Bangla and Banglish tokenizers" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Fast Bangla and Banglish tokenization with banglatok" />
-    <meta name="twitter:description" content="Lossless tokenization for Bangla, English, Banglish and code-mixed text, powering iamaber/banglatok-embed-base." />
+    <meta name="twitter:title" content="Bangla Tokenizer for Python: Fast Bengali &amp; Banglish BPE | banglatok" />
+    <meta name="twitter:description" content="Fast, lossless Bangla (Bengali) tokenizer for Python. Bengali script, Banglish, English and code-mixed text. pip install banglatok; zero dependencies." />
     <meta name="twitter:image" content="https://iamaber.github.io/banglatok/assets/social-preview.png" />
+    <meta name="twitter:image:alt" content="banglatok: fast, lossless Bangla and Banglish tokenizers" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "SoftwareApplication",
-        "name": "banglatok",
-        "description": "Fast, lossless subword tokenizers for Bangla, English and Banglish, including code-mixed text.",
-        "applicationCategory": "DeveloperApplication",
-        "operatingSystem": "Linux, macOS, Windows",
-        "softwareVersion": "0.7.0",
-        "author": {"@type": "Person", "name": "Aber Islam"},
-        "license": "https://github.com/iamaber/banglatok#license",
-        "url": "https://iamaber.github.io/banglatok/",
-        "downloadUrl": "https://pypi.org/project/banglatok/",
-        "codeRepository": "https://github.com/iamaber/banglatok"
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://iamaber.github.io/banglatok/#website",
+            "name": "banglatok",
+            "url": "https://iamaber.github.io/banglatok/",
+            "publisher": {
+              "@type": "Person",
+              "name": "Aber Islam",
+              "url": "https://github.com/iamaber"
+            }
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://iamaber.github.io/banglatok/#software",
+            "name": "banglatok",
+            "description": "Fast, lossless subword tokenizer for Bangla (Bengali), Banglish, English and code-mixed text, with zero Python runtime dependencies.",
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "Linux, macOS, Windows",
+            "softwareVersion": "0.7.0",
+            "author": {
+              "@type": "Person",
+              "name": "Aber Islam",
+              "url": "https://github.com/iamaber"
+            },
+            "license": "https://github.com/iamaber/banglatok#license",
+            "url": "https://iamaber.github.io/banglatok/",
+            "downloadUrl": "https://pypi.org/project/banglatok/",
+            "offers": {
+              "@type": "Offer",
+              "price": 0,
+              "priceCurrency": "USD"
+            },
+            "sameAs": [
+              "https://pypi.org/project/banglatok/",
+              "https://github.com/iamaber/banglatok"
+            ]
+          },
+          {
+            "@type": "SoftwareSourceCode",
+            "@id": "https://iamaber.github.io/banglatok/#source",
+            "name": "banglatok",
+            "codeRepository": "https://github.com/iamaber/banglatok",
+            "programmingLanguage": ["Go", "Python", "C"],
+            "license": "https://github.com/iamaber/banglatok/blob/main/LICENSE",
+            "author": {
+              "@type": "Person",
+              "name": "Aber Islam",
+              "url": "https://github.com/iamaber"
+            },
+            "targetProduct": {
+              "@id": "https://iamaber.github.io/banglatok/#software"
+            }
+          }
+        ]
       }
     </script>
   </head>
@@ -44,11 +92,10 @@
         <a class="wordmark" href="/banglatok/" aria-label="banglatok home"><span class="wordmark-glyph" lang="bn" aria-hidden="true">ব</span><span class="wordmark-name">banglatok</span></a>
         <p class="running-head">Tokenizer for <span lang="bn">বাংলা</span>, Banglish and code-mixed text · <span class="nowrap">v0.7.0</span></p>
         <nav class="masthead-nav" aria-label="Primary navigation">
-          <a href="#install">Install</a>
-          <a href="#embed">Embed model</a>
-          <a href="#benchmarks">Benchmarks</a>
-          <a href="#models">Models</a>
-          <a href="#documentation">Docs</a>
+          <a href="/banglatok/guides/tokenize-bangla-in-python/">Guide</a>
+          <a href="/banglatok/compare/bangla-tokenizers/">Compare</a>
+          <a href="/banglatok/docs/">Docs</a>
+          <a href="#embed">Embed</a>
           <a href="/banglatok/articles/fast-lossless-bangla-tokenizer/">Article</a>
           <a href="https://github.com/iamaber/banglatok">GitHub</a>
         </nav>
@@ -58,11 +105,11 @@
     <main id="main" class="page">
       <section class="opening" aria-labelledby="hero-title">
         <div class="opening-main">
-          <h1 id="hero-title">Fast, lossless tokenization for Bangla, Banglish and code-mixed text.</h1>
-          <p class="lede">banglatok keeps Bangla and Banglish words intact across scripts, decodes losslessly back to normalized input, and powers the 107M retrieval model <a href="https://huggingface.co/iamaber/banglatok-embed-base"><code>iamaber/banglatok-embed-base</code></a>.</p>
+          <h1 id="hero-title">Fast, lossless Bangla tokenizer for Bengali script, Banglish and code-mixed text.</h1>
+          <p class="lede">banglatok keeps Bangla and Banglish words intact across scripts, is 100% lossless after NFC and whitespace normalization, and powers the 107M retrieval model <a href="https://huggingface.co/iamaber/banglatok-embed-base"><code>iamaber/banglatok-embed-base</code></a>.</p>
           <p class="actions">
             <a class="action action-primary" href="https://huggingface.co/spaces/iamaber/banglatok-playground">Try the playground <span aria-hidden="true">↗</span></a>
-            <a class="action" href="https://huggingface.co/iamaber/banglatok-embed-base">Use banglatok-embed-base <span aria-hidden="true">↗</span></a>
+            <a class="action" href="/banglatok/guides/tokenize-bangla-in-python/">Python guide <span aria-hidden="true">→</span></a>
             <a class="action" href="#install">Install banglatok <span aria-hidden="true">↓</span></a>
           </p>
         </div>
@@ -70,7 +117,7 @@
         <aside class="opening-facts" aria-labelledby="facts-title">
           <h2 id="facts-title" class="facts-title">At a glance</h2>
           <dl class="facts">
-            <div><dt>Install</dt><dd><code>uv add banglatok</code></dd></div>
+            <div><dt>Install</dt><dd><code>pip install banglatok</code> or <code>uv add banglatok</code></dd></div>
             <div><dt>Downstream</dt><dd><a href="https://huggingface.co/iamaber/banglatok-embed-base"><code>iamaber/banglatok-embed-base</code></a> (107M, <a href="https://github.com/iamaber/banglatok-embed">GitHub</a>)</dd></div>
             <div><dt>Contract</dt><dd><code>decode(encode(text)) == normalize(text)</code></dd></div>
             <div><dt>Runtime</dt><dd>Zero required Python dependencies; runs offline</dd></div>
@@ -90,7 +137,7 @@
             <li class="run run-latin"><span class="run-text">don't be late</span><span class="run-label">English</span></li>
             <li class="run run-emoji"><span class="run-text">🙂</span><span class="run-label">emoji</span></li>
           </ol>
-          <figcaption id="specimen-caption">One ordinary message: an English word with an attached Bengali suffix, Bengali digits, punctuation and emoji. banglatok encodes it in 9 tokens and decodes back to the normalized input, with byte fallback instead of unknown output tokens.</figcaption>
+          <figcaption id="specimen-caption">One ordinary message: an English word with an attached Bengali suffix, Bengali digits, punctuation and emoji. banglatok encodes it in 9 tokens and is 100% lossless after NFC and whitespace normalization, using UTF-8 byte fallback instead of unknown output tokens.</figcaption>
         </figure>
       </section>
 
@@ -101,16 +148,17 @@
           <p class="chapter-lede">Both bundled vocabularies ship inside the wheel, so production needs no model download or network request.</p>
           <figure class="listing">
             <figcaption>Terminal</figcaption>
-            <pre class="listing-copy"><code>uv add banglatok</code></pre>
+            <pre class="listing-copy"><code>pip install banglatok   # or: uv add banglatok</code></pre>
           </figure>
           <figure class="listing">
             <figcaption>Python</figcaption>
             <pre><code>from banglatok import Tokenizer
 
 tok = Tokenizer.from_pretrained()
-tok.tokenize("meetingটা ১০টায়, don't be late 🙂")</code></pre>
+tok.tokenize("meetingটা ১০টায়, don't be late 🙂")
+# [' meeting', 'টা', ' ১০', 'টায়', ',', ' don', "'t", ' be late', ' 🙂']</code></pre>
           </figure>
-          <p class="note">Prebuilt wheels cover CPython 3.10 through 3.15 on Linux, macOS and Windows. The <a href="https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md">user guide</a> covers the full API and CLI.</p>
+          <p class="note">Prebuilt wheels cover CPython 3.10 through 3.15 on Linux, macOS and Windows. Read the <a href="/banglatok/guides/tokenize-bangla-in-python/">Python tokenization guide</a> or the <a href="/banglatok/docs/">documentation and API reference</a>.</p>
         </div>
       </section>
 
@@ -118,7 +166,13 @@ tok.tokenize("meetingটা ১০টায়, don't be late 🙂")</code></pre
         <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০২</span><span class="chapter-word">Downstream</span></p>
         <div class="chapter-body">
           <h2 id="embed-title">Powered by banglatok: <code>iamaber/banglatok-embed-base</code></h2>
-          <p class="chapter-lede"><a href="https://huggingface.co/iamaber/banglatok-embed-base"><code>iamaber/banglatok-embed-base</code></a> is a 107M (<code>427 MB</code>) Bangla and Banglish retrieval model trained natively on <code>bn-bpe-28k</code>, cutting embedding parameters from <code>192M</code> (XLM-R vocabulary at the same 768 width) to <code>21.3M</code>.</p>
+          <p class="chapter-lede"><a href="https://huggingface.co/iamaber/banglatok-embed-base"><code>iamaber/banglatok-embed-base</code></a> is a 107M (<code>427 MB</code>) Bangla and Banglish retrieval encoder trained natively on <code>bn-bpe-28k</code>, cutting embedding parameters from <code>192M</code> (XLM-R vocabulary at 768 width) to <code>21.3M</code>.</p>
+          <dl class="figures">
+            <div><dt><code>belebele-bn-latn</code> nDCG@10 (vs 0.387 for <code>BGE-M3</code>)</dt><dd>0.774</dd></div>
+            <div><dt>Smaller than <code>BGE-M3</code> (107M vs 568M params)</dt><dd>5.3×</dd></div>
+            <div><dt>Native Bangla dense avg (vs 0.849 for <code>BGE-M3</code>)</dt><dd>0.833</dd></div>
+          </dl>
+          <p class="note">On zero-shot romanized Bengali retrieval (<code>belebele-bn-latn</code>, 488 docs), <code>banglatok-embed-base</code> doubles <code>BGE-M3</code> (0.774 vs 0.387 nDCG@10) at one-fifth the parameter count. On native Bengali-script dense retrieval, <code>BGE-M3</code> still averages slightly higher (0.849 vs 0.833).</p>
           <ul class="routes">
             <li><a href="https://huggingface.co/iamaber/banglatok-embed-base">Model card on Hugging Face <span aria-hidden="true">↗</span></a></li>
             <li><a href="https://github.com/iamaber/banglatok-embed">Source and retrieval benchmarks on GitHub <span aria-hidden="true">↗</span></a></li>
@@ -132,8 +186,8 @@ tok.tokenize("meetingটা ১০টায়, don't be late 🙂")</code></pre
           <h2 id="proof-title">Behavior and guarantees</h2>
           <ol class="clauses">
             <li>
-              <h3>Lossless after normalization</h3>
-              <p><code>decode(encode(text))</code> returns NFC-normalized text with whitespace collapsed and trimmed. UTF-8 byte fallback means no unknown output tokens.</p>
+              <h3>100% lossless after normalization</h3>
+              <p><code>decode(encode(text))</code> returns NFC-normalized text with whitespace runs collapsed to one space and trimmed at both ends. Line breaks and repeated spaces are not preserved in v3 models; UTF-8 byte fallback eliminates unknown output tokens.</p>
             </li>
             <li>
               <h3>No runtime dependencies</h3>
@@ -145,7 +199,7 @@ tok.tokenize("meetingটা ১০টায়, don't be late 🙂")</code></pre
             </li>
             <li>
               <h3>Fast across scripts</h3>
-              <p>On 7,944 held-out texts across Bangla, Banglish, English and mixed scripts, <code>bn-bpe-58k</code> uses 35% fewer tokens than GPT-4o's <code>o200k_base</code> (25% fewer on 10,000 reviews from a source it never trained on) and encodes at 166.4 MB/s on one Apple M5 thread.</p>
+              <p><code>bn-bpe-58k</code> uses <strong>25% fewer tokens</strong> than GPT-4o's <code>o200k_base</code> on 10,000 unseen-source BanglishRev reviews and <strong>35% fewer tokens</strong> on 7,944 held-out texts. Single-thread speed of 166.4 MB/s was measured on <code>main</code> (31 Dec 2026, Apple M5).</p>
             </li>
           </ol>
         </div>
@@ -155,26 +209,27 @@ tok.tokenize("meetingটা ১০টায়, don't be late 🙂")</code></pre
         <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৪</span><span class="chapter-word">Evidence</span></p>
         <div class="chapter-body">
           <h2 id="benchmark-title">Benchmark results</h2>
-          <p class="chapter-lede">Measured on 7,944 held-out texts (4,726 frozen test records from the training sources plus 3,218 fresh BanglishRev reviews) covering Bangla, Banglish, English and mixed scripts on one Apple M5 thread. For Linux <code>x86_64</code> + NVIDIA L4 throughput and the 10,000-review BanglishRev breakdown, see the full benchmark report.</p>
+          <p class="chapter-lede">Two views keep comparisons honest: <strong>25% fewer tokens</strong> than GPT-4o <code>o200k_base</code> on 10,000 unseen-source BanglishRev reviews (<code>1.340</code> vs <code>1.780</code> tok/w), and <strong>35% fewer tokens</strong> (<code>1.319</code> vs <code>2.024</code> tok/w) on 7,944 held-out texts across Bangla, Banglish, English and mixed scripts.</p>
 
           <dl class="figures">
-            <div><dt>Tokens per word, <code>bn-bpe-58k</code></dt><dd>1.32</dd></div>
-            <div><dt>Fewer tokens than GPT-4o's <code>o200k_base</code> (25% on 10,000 unseen-source reviews)</dt><dd>35%</dd></div>
-            <div><dt>Single-thread encoding, Apple M5 MB/s</dt><dd>166.4</dd></div>
+            <div><dt>Fewer tokens vs GPT-4o, 10k unseen BanglishRev reviews</dt><dd>25%</dd></div>
+            <div><dt>Fewer tokens vs GPT-4o, 7,944 held-out texts</dt><dd>35%</dd></div>
+            <div><dt>Single-thread MB/s, <code>main</code> (31 Dec 2026, Apple M5)</dt><dd>166.4</dd></div>
           </dl>
 
           <figure class="plate">
             <img src="/banglatok/assets/benchmark.svg" width="1016" height="384" loading="lazy" alt="Benchmark chart comparing tokens per word and single-thread speed on 7,944 held-out texts. banglatok bn-bpe-58k uses 1.32 tokens per word and encodes at 166.4 MB/s on one Apple M5 thread; bn-bpe-28k uses 1.48 and 172.0 MB/s; SentencePiece Unigram 58k uses 1.38 and 48.5 MB/s; tiktoken o200k_base uses 2.02 and 32.4 MB/s." />
-            <figcaption><span class="plate-label">Plate 1</span> 7,944 held-out texts (Bangla, Banglish, English, mixed) · Apple M5 · Python 3.12.13</figcaption>
+            <figcaption><span class="plate-label">Plate 1</span> 7,944 held-out texts (4,726 frozen test records + 3,218 fresh BanglishRev reviews) · measured on <code>main</code> (<code>9b86a73</code>, 31 Dec 2026) · Apple M5 · Python 3.12.13</figcaption>
           </figure>
 
           <aside class="caveat" aria-label="Benchmark limitation">
-            <p><strong>Tokenizer benchmarks do not by themselves establish model accuracy.</strong> Shorter sequences cut compute and fit more text into context limits; for end-to-end retrieval accuracy trained natively on <code>bn-bpe-28k</code>, see <a href="#embed"><code>iamaber/banglatok-embed-base</code></a>.</p>
+            <p><strong>Transparency note:</strong> The <code>166.4 MB/s</code> speed and <code>7,944</code>-text figures above were measured on <code>main</code> (31 Dec 2026, commit <code>9b86a73</code>), after the <code>v0.7.0</code> wheel release. Tokenizer benchmarks do not by themselves establish model accuracy; for native end-to-end retrieval accuracy, see <a href="#embed"><code>iamaber/banglatok-embed-base</code></a>.</p>
           </aside>
 
           <ul class="routes">
-            <li><a href="https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md">Read the method, x86_64/L4 and full results <span aria-hidden="true">→</span></a></li>
-            <li><a href="https://github.com/iamaber/banglatok/issues/19">Submit an independent result <span aria-hidden="true">→</span></a></li>
+            <li><a href="/banglatok/compare/bangla-tokenizers/">Full 15-tokenizer comparison &amp; per-bucket table <span aria-hidden="true">→</span></a></li>
+            <li><a href="https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md">Raw method &amp; x86_64/L4 report <span aria-hidden="true">↗</span></a></li>
+            <li><a href="https://github.com/iamaber/banglatok/issues/19">Submit an independent result <span aria-hidden="true">↗</span></a></li>
           </ul>
         </div>
       </section>
@@ -186,7 +241,7 @@ tok.tokenize("meetingটা ১০টায়, don't be late 🙂")</code></pre
           <p class="chapter-lede">Both models use version 3 BPE. They store leading spaces in word-initial tokens, separate scripts, digits and punctuation before encoding, and use word-only SuperBPE merges. Both ship in the Python wheel and as standard Hugging Face tokenizer files.</p>
           <div class="table-scroll" role="region" aria-labelledby="models-caption" tabindex="0">
             <table class="data">
-              <caption id="models-caption">Measured on 7,944 held-out Bangla, Banglish, English and mixed-script texts (Apple M5, 1 thread).</caption>
+              <caption id="models-caption">Measured on 7,944 held-out Bangla, Banglish, English and mixed-script texts (<code>main</code>, 31 Dec 2026, Apple M5, 1 thread).</caption>
               <thead>
                 <tr><th scope="col">Model</th><th scope="col" class="num">Vocabulary</th><th scope="col" class="num">Tokens/word</th><th scope="col" class="num">1T MB/s</th><th scope="col">Choose it when</th></tr>
               </thead>
@@ -216,28 +271,66 @@ tok.tokenize("meetingটা ১০টায়, don't be late 🙂")</code></pre
         </div>
       </section>
 
+      <section id="faq" class="chapter" aria-labelledby="faq-title">
+        <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৭</span><span class="chapter-word">FAQ</span></p>
+        <div class="chapter-body">
+          <h2 id="faq-title">Frequently asked questions</h2>
+          <div class="faq">
+            <div class="faq-item">
+              <h3>How do I tokenize Bangla in Python?</h3>
+              <p>Install the zero-dependency wheel with <code>pip install banglatok</code> (or <code>uv add banglatok</code>), then run <code>tok = Tokenizer.from_pretrained()</code> and call <code>tok.tokenize("আমি বাংলায় গান গাই।")</code> or <code>tok.encode(...)</code>. See the full <a href="/banglatok/guides/tokenize-bangla-in-python/">Python tokenization guide</a> for batching, Hugging Face <code>AutoTokenizer</code>, NumPy and PyTorch examples.</p>
+            </div>
+            <div class="faq-item">
+              <h3>Does banglatok support Banglish (romanized Bengali) and code-mixed text?</h3>
+              <p>Yes. Both bundled models trained on Banglish, Bengali dialect speech transcripts, synthetic Banglish and mixed-script records. The <code>unicode-v1</code> pre-tokenizer cleanly splits Bengali script, Latin letters, Bengali digits and punctuation so messages like <code>meetingটা ১০টায়</code> keep words and suffixes intact.</p>
+            </div>
+            <div class="faq-item">
+              <h3>How does banglatok compare to OpenAI tiktoken (<code>o200k_base</code> / <code>cl100k_base</code>)?</h3>
+              <p>On 10,000 unseen-source BanglishRev reviews, <code>bn-bpe-58k</code> uses <strong>25% fewer tokens</strong> than GPT-4o's <code>o200k_base</code> (<code>1.340</code> vs <code>1.780</code> tok/w). On 7,944 held-out texts it uses <strong>35% fewer tokens</strong> than <code>o200k_base</code> (<code>1.319</code> vs <code>2.024</code>) and <strong>75% fewer</strong> than <code>cl100k_base</code> (<code>5.211</code>). Note that <code>banglatok</code> cannot be used to bill or prompt OpenAI's APIs; it is for your own models, counting and pipelines.</p>
+            </div>
+            <div class="faq-item">
+              <h3>How does banglatok compare to BanglaBERT and XLM-R tokenizers?</h3>
+              <p>On the 7,944 held-out texts, BanglaBERT (<code>csebuetnlp</code>) produces <code>1.703</code> tok/w with <code>49.1%</code> exact round-trips (856 texts with <code>[UNK]</code>), and XLM-R / multilingual-E5 / BGE-M3 produces <code>1.927</code> tok/w with <code>93.5%</code> round-trips. <code>bn-bpe-58k</code> produces <code>1.319</code> tok/w with <code>100.0%</code> normalized round-trips and <code>0</code> unknowns. However, banglatok uses its own token IDs, so do not drop it into a frozen BanglaBERT or XLM-R encoder without retraining embeddings.</p>
+            </div>
+            <div class="faq-item">
+              <h3>How is banglatok different from BNLP?</h3>
+              <p>BNLP provides word tokenizers and the SentencePiece subword model <code>bn_spm</code> (50k vocab). On 7,944 held-out texts, <code>bn_spm</code> yields <code>1.762</code> tok/w (<code>2.692</code> on Banglish), <code>84.8%</code> round-trip fidelity (784 texts with unknowns) and <code>45.2 MB/s</code> single-thread. banglatok is a lossless subword tokenizer built for both Bengali script and Banglish. See the <a href="/banglatok/compare/bangla-tokenizers/">full 15-tokenizer comparison</a>.</p>
+            </div>
+            <div class="faq-item">
+              <h3>What license are banglatok and its bundled models under?</h3>
+              <p>The Python/Go software and docs are <strong>MIT</strong>, the Go native runtime bundled in wheels is <strong>BSD-3-Clause</strong>, and the bundled v3 model files (<code>bn-bpe-58k</code>, <code>bn-bpe-28k</code>) are <strong>CC BY-SA 4.0</strong> because they incorporate attributed corpora such as Bengali Wikipedia. An upcoming Apache-2.0-licensed v4 model line is tracked in <a href="https://github.com/iamaber/banglatok/issues/35">GitHub issue #35</a>.</p>
+            </div>
+            <div class="faq-item">
+              <h3>Is this the ACL Findings 2026 <code>BANGLATOKENIZER</code> paper?</h3>
+              <p>No. <code>banglatok</code> is an independent open-source Go/Python tokenizer library and pretrained model family by Aber Islam and is unrelated to the ACL Findings 2026 <code>BANGLATOKENIZER</code> paper.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="chapter" aria-labelledby="article-title">
-        <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৭</span><span class="chapter-word">Launch article</span></p>
+        <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৮</span><span class="chapter-word">Launch article</span></p>
         <div class="chapter-body">
           <article class="feature">
             <h2 id="article-title"><a href="/banglatok/articles/fast-lossless-bangla-tokenizer/">Fast, lossless tokenization for Bangla, Banglish and mixed text</a></h2>
             <p>Historical <code>v0.4.1</code> write-up explaining how banglatok handles Banglish, attached suffixes, normalization and byte fallback.</p>
-            <p class="feature-byline">By Aber Islam · <a href="/banglatok/articles/fast-lossless-bangla-tokenizer/">Read the launch article <span aria-hidden="true">→</span></a></p>
+            <p class="feature-byline">By Aber Islam · Published 30 Nov 2026 · <a href="/banglatok/articles/fast-lossless-bangla-tokenizer/">Read the launch article <span aria-hidden="true">→</span></a></p>
           </article>
         </div>
       </section>
 
       <section id="documentation" class="chapter" aria-labelledby="docs-title">
-        <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৮</span><span class="chapter-word">Index</span></p>
+        <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৯</span><span class="chapter-word">Index</span></p>
         <div class="chapter-body">
           <h2 id="docs-title">Documentation</h2>
           <ul class="index">
+            <li><a href="/banglatok/guides/tokenize-bangla-in-python/"><span class="index-kind">Guide</span><span class="index-title">Tokenize Bangla in Python</span><span class="index-desc">Install, quickstart, Banglish, Hugging Face AutoTokenizer and BNLP vs banglatok</span></a></li>
+            <li><a href="/banglatok/compare/bangla-tokenizers/"><span class="index-kind">Comparison</span><span class="index-title">15 Bangla tokenizers</span><span class="index-desc">Full held-out benchmark, per-bucket breakdown, BanglishRev and L4 numbers</span></a></li>
+            <li><a href="/banglatok/docs/"><span class="index-kind">Reference</span><span class="index-title">Docs &amp; API reference</span><span class="index-desc">Python API, CLI, normalization, special tokens, Go library and licensing</span></a></li>
             <li><a href="https://huggingface.co/iamaber/banglatok-embed-base"><span class="index-kind">Embeddings</span><span class="index-title">banglatok-embed-base</span><span class="index-desc">107M retrieval encoder trained natively on bn-bpe-28k</span></a></li>
             <li><a href="https://github.com/iamaber/banglatok-embed"><span class="index-kind">Source</span><span class="index-title">banglatok-embed</span><span class="index-desc">Embedding training, evaluation and script-gated hybrid search</span></a></li>
-            <li><a href="https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md"><span class="index-kind">Guide</span><span class="index-title">User guide</span><span class="index-desc">Install, API, CLI, recipes and troubleshooting</span></a></li>
-            <li><a href="https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md"><span class="index-kind">Reference</span><span class="index-title">Model notes</span><span class="index-desc">Training data, checksums, downstream model and limitations</span></a></li>
+            <li><a href="https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md"><span class="index-kind">Models</span><span class="index-title">Model notes</span><span class="index-desc">Training data, checksums, downstream model and limitations</span></a></li>
             <li><a href="https://github.com/iamaber/banglatok/blob/main/docs/TRAINING_AND_RESEARCH.md"><span class="index-kind">Research</span><span class="index-title">Train your own</span><span class="index-desc">Corpus format, commands and model contract</span></a></li>
-            <li><a href="https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md"><span class="index-kind">Evidence</span><span class="index-title">Benchmarks</span><span class="index-desc">Reproducible method, arm64 vs x86_64 + L4 results and caveats</span></a></li>
             <li><a href="https://pypi.org/project/banglatok/"><span class="index-kind">Package</span><span class="index-title">PyPI</span><span class="index-desc">Install the latest release and inspect wheels</span></a></li>
             <li><a href="https://huggingface.co/iamaber/banglatok-bn-bpe-58k"><span class="index-kind">Model</span><span class="index-title">bn-bpe-58k</span><span class="index-desc">Default Hugging Face tokenizer files</span></a></li>
             <li><a href="https://huggingface.co/iamaber/banglatok-bn-bpe-28k"><span class="index-kind">Model</span><span class="index-title">bn-bpe-28k</span><span class="index-desc">Smaller-vocabulary Hugging Face tokenizer files</span></a></li>

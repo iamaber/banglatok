@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bangla Tokenizer Comparison: banglatok vs tiktoken, BanglaBERT, SentencePiece &amp; BNLP</title>
+    <meta name="description" content="Benchmark of 15 Bangla tokenizers: banglatok vs tiktoken o200k_base, BanglaBERT, XLM-R, MuRIL, SentencePiece, Qwen3 and BNLP on 7,944 held-out texts." />
+    <meta name="theme-color" content="#f5f1e8" />
+    <link rel="canonical" href="https://iamaber.github.io/banglatok/compare/bangla-tokenizers/" />
+    <link rel="icon" href="/banglatok/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/banglatok/styles.css" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="banglatok" />
+    <meta property="og:title" content="Bangla Tokenizer Comparison: banglatok vs tiktoken, BanglaBERT, SentencePiece &amp; BNLP" />
+    <meta property="og:description" content="Benchmark of 15 Bangla tokenizers: banglatok vs tiktoken o200k_base, BanglaBERT, XLM-R, MuRIL, SentencePiece, Qwen3 and BNLP on 7,944 held-out texts." />
+    <meta property="og:url" content="https://iamaber.github.io/banglatok/compare/bangla-tokenizers/" />
+    <meta property="og:image" content="https://iamaber.github.io/banglatok/assets/social-preview.png" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta property="og:image:alt" content="banglatok: fast, lossless Bangla and Banglish tokenizers" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Bangla Tokenizer Comparison: banglatok vs tiktoken, BanglaBERT, SentencePiece &amp; BNLP" />
+    <meta name="twitter:description" content="Benchmark of 15 Bangla tokenizers: banglatok vs tiktoken o200k_base, BanglaBERT, XLM-R, MuRIL, SentencePiece, Qwen3 and BNLP on 7,944 held-out texts." />
+    <meta name="twitter:image" content="https://iamaber.github.io/banglatok/assets/social-preview.png" />
+    <meta name="twitter:image:alt" content="banglatok: fast, lossless Bangla and Banglish tokenizers" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "headline": "Bangla Tokenizer Comparison: banglatok vs tiktoken, BanglaBERT, SentencePiece & BNLP",
+        "description": "Benchmark of 15 Bangla tokenizers across 7,944 held-out texts, per-bucket scripts, 10,000 unseen BanglishRev reviews and Linux x86_64 + NVIDIA L4 throughput.",
+        "datePublished": "2027-01-02",
+        "dateModified": "2027-01-02",
+        "author": {"@type": "Person", "name": "Aber Islam", "url": "https://github.com/iamaber"},
+        "publisher": {"@type": "Person", "name": "Aber Islam"},
+        "mainEntityOfPage": "https://iamaber.github.io/banglatok/compare/bangla-tokenizers/",
+        "image": "https://iamaber.github.io/banglatok/assets/social-preview.png",
+        "url": "https://iamaber.github.io/banglatok/compare/bangla-tokenizers/",
+        "about": {"@id": "https://iamaber.github.io/banglatok/#software"},
+        "isPartOf": {"@type": "WebSite", "name": "banglatok", "url": "https://iamaber.github.io/banglatok/"}
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "banglatok",
+            "item": "https://iamaber.github.io/banglatok/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Bangla tokenizer comparison",
+            "item": "https://iamaber.github.io/banglatok/compare/bangla-tokenizers/"
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to comparison</a>
+
+    <header class="masthead">
+      <div class="masthead-inner">
+        <a class="wordmark" href="/banglatok/" aria-label="banglatok home"><span class="wordmark-glyph" lang="bn" aria-hidden="true">ব</span><span class="wordmark-name">banglatok</span></a>
+        <p class="running-head">15-tokenizer benchmark · updated <span class="nowrap">2 Jan 2027</span></p>
+        <nav class="masthead-nav" aria-label="Primary navigation">
+          <a href="/banglatok/guides/tokenize-bangla-in-python/">Guide</a>
+          <a href="/banglatok/compare/bangla-tokenizers/" aria-current="page">Compare</a>
+          <a href="/banglatok/docs/">Docs</a>
+          <a href="/banglatok/#embed">Embed</a>
+          <a href="https://huggingface.co/spaces/iamaber/banglatok-playground">Playground</a>
+          <a href="https://github.com/iamaber/banglatok">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main" class="page">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="/banglatok/">banglatok</a></li>
+          <li aria-current="page">Bangla tokenizer comparison</li>
+        </ol>
+      </nav>
+
+      <header class="essay-head">
+        <h1>Bangla tokenizer comparison</h1>
+        <p class="deck">Comparing banglatok against tiktoken, BanglaBERT, Bangla-BERT, XLM-R, multilingual-E5, BGE-M3, MuRIL, mBERT, Qwen3, SentencePiece and BNLP across compression, round-trip fidelity, speed, memory and script buckets.</p>
+        <ul class="byline" aria-label="Benchmark metadata">
+          <li>Updated <time datetime="2027-01-02">2 Jan 2027</time></li>
+          <li>7,944 held-out suite: <code>main</code> (<code>9b86a73</code>, 31 Dec 2026)</li>
+          <li>Apple M5 · Python 3.12.13 · 1 thread</li>
+        </ul>
+      </header>
+
+      <section id="held-out" class="chapter" aria-labelledby="held-out-title">
+        <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০১</span><span class="chapter-word">7,944 texts</span></p>
+        <div class="chapter-body">
+          <h2 id="held-out-title">15-tokenizer held-out benchmark</h2>
+          <p class="chapter-lede">Measured on <strong>7,944 held-out texts</strong> (4,726 frozen test records from training sources plus 3,218 fresh BanglishRev reviews; <code>1,425,488</code> UTF-8 bytes) on one Apple M5 thread. Speeds are medians of 5 shuffled passes from <a href="https://github.com/iamaber/banglatok/blob/main/benchmarks/results/multi-axis-evaluation.json"><code>multi-axis-evaluation.json</code></a>, measured on <code>main</code> (<code>9b86a73</code>, 31 Dec 2026).</p>
+
+          <figure class="plate">
+            <img src="/banglatok/assets/benchmark.svg" width="1016" height="384" loading="lazy" alt="Benchmark chart comparing tokens per word and single-thread speed on 7,944 held-out texts across banglatok, SentencePiece, and tiktoken o200k_base." />
+            <figcaption><span class="plate-label">Plate 1</span> Lower tokens/word and higher MB/s are better · 7,944 held-out texts · Apple M5 · 1 thread</figcaption>
+          </figure>
+
+          <div class="table-scroll" role="region" aria-labelledby="all15-caption" tabindex="0">
+            <table class="data">
+              <caption id="all15-caption">All 15 tokenizers sorted by overall tokens/word (lower is better). Round-trip measures <code>decode(encode(norm)) == norm</code> after NFC and whitespace normalization.</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Tokenizer</th>
+                  <th scope="col" class="num">Vocab</th>
+                  <th scope="col" class="num">Tok/w ↓</th>
+                  <th scope="col" class="num">RT %</th>
+                  <th scope="col" class="num">UNK</th>
+                  <th scope="col" class="num">1T MB/s ↑</th>
+                  <th scope="col" class="num">B64 MB/s ↑</th>
+                  <th scope="col" class="num">Load Δ MiB</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="ours"><th scope="row">banglatok <code>bn-bpe-58k</code></th><td class="num">57,925</td><td class="num"><strong>1.319</strong></td><td class="num"><strong>100.0%</strong></td><td class="num"><strong>0</strong></td><td class="num">166.4</td><td class="num"><strong>178.6</strong></td><td class="num">16.5</td></tr>
+                <tr><th scope="row">SentencePiece BPE (base corpus)</th><td class="num">57,925</td><td class="num">1.377</td><td class="num">100.0%</td><td class="num">0</td><td class="num">20.5</td><td class="num">20.5</td><td class="num">12.7</td></tr>
+                <tr><th scope="row">SentencePiece Unigram (base corpus)</th><td class="num">57,925</td><td class="num">1.381</td><td class="num">100.0%</td><td class="num">0</td><td class="num">48.5</td><td class="num">48.2</td><td class="num">20.6</td></tr>
+                <tr class="ours"><th scope="row">banglatok <code>bn-bpe-28k</code></th><td class="num">27,760</td><td class="num">1.477</td><td class="num"><strong>100.0%</strong></td><td class="num"><strong>0</strong></td><td class="num"><strong>172.0</strong></td><td class="num">176.5</td><td class="num">13.9</td></tr>
+                <tr><th scope="row">SentencePiece Unigram (base corpus)</th><td class="num">27,760</td><td class="num">1.510</td><td class="num">100.0%</td><td class="num">0</td><td class="num">52.1</td><td class="num">51.5</td><td class="num">8.8</td></tr>
+                <tr><th scope="row">SentencePiece BPE (base corpus)</th><td class="num">27,760</td><td class="num">1.521</td><td class="num">100.0%</td><td class="num">0</td><td class="num">19.4</td><td class="num">19.3</td><td class="num"><strong>4.7</strong></td></tr>
+                <tr><th scope="row">MuRIL (Google)</th><td class="num">197,258</td><td class="num">1.553</td><td class="num">47.9%</td><td class="num">614</td><td class="num">10.0</td><td class="num">10.0</td><td class="num">58.2</td></tr>
+                <tr><th scope="row">Bangla-BERT (sagorsarker)</th><td class="num">101,975</td><td class="num">1.659</td><td class="num">0.6%</td><td class="num">5,866</td><td class="num">7.8</td><td class="num">7.9</td><td class="num">34.2</td></tr>
+                <tr><th scope="row">BanglaBERT (csebuetnlp)</th><td class="num">32,000</td><td class="num">1.703</td><td class="num">49.1%</td><td class="num">856</td><td class="num">10.5</td><td class="num">10.6</td><td class="num">13.3</td></tr>
+                <tr><th scope="row">BNLP <code>bn_spm</code> (SentencePiece)</th><td class="num">50,000</td><td class="num">1.762</td><td class="num">84.8%</td><td class="num">784</td><td class="num">45.2</td><td class="num">44.9</td><td class="num">22.0</td></tr>
+                <tr><th scope="row">XLM-R / multilingual-E5 / BGE-M3</th><td class="num">250,002</td><td class="num">1.927</td><td class="num">93.5%</td><td class="num">50</td><td class="num">7.9</td><td class="num">8.0</td><td class="num">377.1</td></tr>
+                <tr><th scope="row">tiktoken <code>o200k_base</code> (GPT-4o)</th><td class="num">200,019</td><td class="num">2.024</td><td class="num">100.0%</td><td class="num">0</td><td class="num">32.4</td><td class="num">15.2</td><td class="num">75.7</td></tr>
+                <tr><th scope="row">mBERT cased</th><td class="num">119,547</td><td class="num">2.388</td><td class="num">47.5%</td><td class="num">1,089</td><td class="num">8.9</td><td class="num">8.9</td><td class="num">52.2</td></tr>
+                <tr><th scope="row">Qwen3</th><td class="num">151,669</td><td class="num">4.621</td><td class="num">100.0%</td><td class="num">0</td><td class="num">6.5</td><td class="num">6.7</td><td class="num">123.8</td></tr>
+                <tr><th scope="row">tiktoken <code>cl100k_base</code> (GPT-4)</th><td class="num">100,277</td><td class="num">5.211</td><td class="num">100.0%</td><td class="num">0</td><td class="num">20.7</td><td class="num">12.1</td><td class="num">39.4</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="note">On this 7,944-text suite, <code>bn-bpe-58k</code> uses <strong>34.8% fewer tokens</strong> than GPT-4o's <code>o200k_base</code> (<code>1.319</code> vs <code>2.024</code>), <strong>4.3% fewer</strong> than same-size SentencePiece BPE (<code>1.377</code>) and matches its Hugging Face export on all <strong>7,960 / 7,960</strong> checked inputs. Candidate package versions: <code>sentencepiece 0.2.3</code>, <code>tiktoken 0.14.0</code>, <code>tokenizers 0.23.3</code>, <code>transformers 5.22.2</code>.</p>
+        </div>
+      </section>
+
+      <section id="buckets" class="chapter" aria-labelledby="buckets-title">
+        <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০২</span><span class="chapter-word">By script</span></p>
+        <div class="chapter-body">
+          <h2 id="buckets-title">Per-bucket breakdown (tokens/word)</h2>
+          <p class="chapter-lede">Overall averages hide script specialization: monolingual Bengali tokenizers inflate on Banglish, while English-heavy LLM tokenizers shatter Bengali script.</p>
+          <div class="table-scroll" role="region" aria-labelledby="buckets-caption" tabindex="0">
+            <table class="data">
+              <caption id="buckets-caption">Tokens per word across all 7 buckets in the 7,944 held-out suite (lower is better). Bucket sizes: Bangla 1,500; Banglish 1,500; English 1,500; code-mixed 226; Bangla reviews 1,500; Latin reviews 1,500; mixed-script 218.</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Tokenizer</th>
+                  <th scope="col" class="num">Bangla</th>
+                  <th scope="col" class="num">Banglish</th>
+                  <th scope="col" class="num">English</th>
+                  <th scope="col" class="num">Code-mix</th>
+                  <th scope="col" class="num">BN rev</th>
+                  <th scope="col" class="num">Lat rev</th>
+                  <th scope="col" class="num">Mixed</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="ours"><th scope="row">banglatok <code>bn-bpe-58k</code></th><td class="num"><strong>1.355</strong></td><td class="num">1.327</td><td class="num"><strong>0.999</strong></td><td class="num"><strong>1.437</strong></td><td class="num"><strong>1.333</strong></td><td class="num">1.327</td><td class="num"><strong>1.411</strong></td></tr>
+                <tr class="ours"><th scope="row">banglatok <code>bn-bpe-28k</code></th><td class="num">1.534</td><td class="num">1.484</td><td class="num">1.096</td><td class="num">1.603</td><td class="num">1.483</td><td class="num">1.481</td><td class="num">1.570</td></tr>
+                <tr><th scope="row">SP BPE 57,925</th><td class="num">1.369</td><td class="num">1.345</td><td class="num">1.353</td><td class="num">1.486</td><td class="num">1.386</td><td class="num">1.391</td><td class="num">1.449</td></tr>
+                <tr><th scope="row">SP Unigram 57,925</th><td class="num">1.377</td><td class="num">1.342</td><td class="num">1.347</td><td class="num">1.486</td><td class="num">1.390</td><td class="num">1.392</td><td class="num">1.463</td></tr>
+                <tr><th scope="row">MuRIL (Google)</th><td class="num">1.480</td><td class="num">1.929</td><td class="num">1.312</td><td class="num">1.862</td><td class="num">1.499</td><td class="num">1.489</td><td class="num">1.489</td></tr>
+                <tr><th scope="row">Bangla-BERT (sagorsarker)</th><td class="num">2.021</td><td class="num"><strong>1.208</strong>*</td><td class="num">1.287</td><td class="num">1.564</td><td class="num">1.859</td><td class="num"><strong>1.230</strong>*</td><td class="num">1.686</td></tr>
+                <tr><th scope="row">BanglaBERT (csebuetnlp)</th><td class="num">1.436</td><td class="num">2.330</td><td class="num">1.751</td><td class="num">2.005</td><td class="num">1.339</td><td class="num">2.096</td><td class="num">1.537</td></tr>
+                <tr><th scope="row">BNLP <code>bn_spm</code></th><td class="num">1.361</td><td class="num">2.692</td><td class="num">1.831</td><td class="num">2.159</td><td class="num">1.390</td><td class="num">2.150</td><td class="num">1.563</td></tr>
+                <tr><th scope="row">XLM-R / mE5 / BGE-M3</th><td class="num">2.201</td><td class="num">1.853</td><td class="num">1.378</td><td class="num">2.007</td><td class="num">2.020</td><td class="num">1.508</td><td class="num">1.920</td></tr>
+                <tr><th scope="row">tiktoken <code>o200k_base</code></th><td class="num">2.422</td><td class="num">1.831</td><td class="num">1.188</td><td class="num">2.072</td><td class="num">2.255</td><td class="num">1.410</td><td class="num">2.059</td></tr>
+                <tr><th scope="row">mBERT cased</th><td class="num">2.871</td><td class="num">2.016</td><td class="num">1.378</td><td class="num">2.512</td><td class="num">2.800</td><td class="num">1.595</td><td class="num">2.501</td></tr>
+                <tr><th scope="row">Qwen3</th><td class="num">6.921</td><td class="num">2.040</td><td class="num">1.243</td><td class="num">3.984</td><td class="num">6.279</td><td class="num">1.493</td><td class="num">5.309</td></tr>
+                <tr><th scope="row">tiktoken <code>cl100k_base</code></th><td class="num">7.923</td><td class="num">2.028</td><td class="num">1.242</td><td class="num">4.419</td><td class="num">7.289</td><td class="num">1.504</td><td class="num">6.074</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="note">*Only the lossy <code>sagorsarker</code> Bangla-BERT scores lower on Banglish and Latin reviews; it lowercases, strips accents and emits <code>[UNK]</code> in <code>5,866</code> of <code>7,944</code> texts (<code>0.07%</code> Banglish and <code>0.0%</code> Latin-review round-trip). Among lossless tokenizers, <code>bn-bpe-58k</code> leads in every bucket.</p>
+        </div>
+      </section>
+
+      <section id="banglishrev" class="chapter" aria-labelledby="banglishrev-title">
+        <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৩</span><span class="chapter-word">Unseen source</span></p>
+        <div class="chapter-body">
+          <h2 id="banglishrev-title">10,000 unseen-source BanglishRev reviews</h2>
+          <p class="chapter-lede">Neither bundled model trained on BanglishRev e-commerce reviews (<code>1,297,966</code> UTF-8 bytes). On this out-of-distribution review corpus, <code>bn-bpe-58k</code> uses <strong>25% fewer tokens</strong> than GPT-4o's <code>o200k_base</code> (<code>1.340</code> vs <code>1.780</code> tok/w).</p>
+          <div class="table-scroll" role="region" aria-labelledby="rev-caption" tabindex="0">
+            <table class="data">
+              <caption id="rev-caption">Selected rows from <a href="https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md">POPULAR_COMPARISON.md</a> (2 Dec 2026 <code>v0.6.0</code> baseline, Apple M5). Speed shows single-call / batch-64 MB/s.</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Tokenizer</th>
+                  <th scope="col" class="num">Tok/w ↓</th>
+                  <th scope="col" class="num">RT %</th>
+                  <th scope="col" class="num">UNK</th>
+                  <th scope="col" class="num">BN</th>
+                  <th scope="col" class="num">Latin</th>
+                  <th scope="col" class="num">Mixed</th>
+                  <th scope="col" class="num">1T / B64 MB/s</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="ours"><th scope="row">banglatok <code>bn-bpe-58k</code></th><td class="num"><strong>1.340</strong></td><td class="num"><strong>100%</strong></td><td class="num"><strong>0</strong></td><td class="num"><strong>1.338</strong></td><td class="num">1.335</td><td class="num"><strong>1.384</strong></td><td class="num">79.6 / <strong>91.8</strong></td></tr>
+                <tr class="ours"><th scope="row">banglatok <code>bn-bpe-28k</code></th><td class="num">1.499</td><td class="num"><strong>100%</strong></td><td class="num"><strong>0</strong></td><td class="num">1.489</td><td class="num">1.497</td><td class="num">1.552</td><td class="num"><strong>82.0</strong> / 91.3</td></tr>
+                <tr><th scope="row">SP Unigram 57,925</th><td class="num">1.410</td><td class="num">100%</td><td class="num">0</td><td class="num">1.397</td><td class="num">1.414</td><td class="num">1.440</td><td class="num">44.0 / 41.0</td></tr>
+                <tr><th scope="row">tiktoken <code>o200k_base</code></th><td class="num">1.780</td><td class="num">100%</td><td class="num">0</td><td class="num">2.254</td><td class="num">1.420</td><td class="num">2.050</td><td class="num">37.1 / 12.6</td></tr>
+                <tr><th scope="row">XLM-R / mE5 / BGE-M3</th><td class="num">1.740</td><td class="num">98.16%</td><td class="num">109</td><td class="num">2.024</td><td class="num">1.520</td><td class="num">1.927</td><td class="num">6.5 / 6.4</td></tr>
+                <tr><th scope="row">BanglaBERT (csebuetnlp)</th><td class="num">1.771</td><td class="num">51.10%</td><td class="num">1,110</td><td class="num">1.343</td><td class="num">2.099</td><td class="num">1.515</td><td class="num">9.1 / 9.1</td></tr>
+                <tr><th scope="row">BNLP <code>bn_spm</code></th><td class="num">1.825</td><td class="num">80.14%</td><td class="num">1,932</td><td class="num">1.396</td><td class="num">2.157</td><td class="num">1.545</td><td class="num">40.4 / 39.3</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="linux-l4" class="chapter" aria-labelledby="l4-title">
+        <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৪</span><span class="chapter-word">Operations</span></p>
+        <div class="chapter-body">
+          <h2 id="l4-title">Apple M5 vs Linux <code>x86_64</code> + NVIDIA L4</h2>
+          <p class="chapter-lede">Operations benchmark on the same 10,000 BanglishRev reviews (<code>bn-bpe-58k</code>, median of 10 passes). Apple M5 ran <code>main</code> (<code>b383bb6</code>, 31 Dec 2026); the 12-vCPU Linux <code>x86_64</code> + L4 host ran an earlier pre-<code>v0.6.3</code> build (5 Dec 2026, PyTorch <code>2.14.1+cu130</code>, CUDA <code>13.0</code>).</p>
+          <div class="table-scroll" role="region" aria-labelledby="l4-caption" tabindex="0">
+            <table class="data">
+              <caption id="l4-caption">Throughput comparison (<code>bn-bpe-58k</code>). Because the two hosts ran different versions, columns do not isolate hardware alone.</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Operation</th>
+                  <th scope="col" class="num">Apple M5 (10T, <code>b383bb6</code>)</th>
+                  <th scope="col" class="num">Linux x86_64 (12 vCPU) + L4</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row"><code>encode(text)</code> (1T)</th><td class="num">161.6 MB/s (21.4M tok/s)</td><td class="num">28.3 MB/s (3.7M tok/s)</td></tr>
+                <tr><th scope="row"><code>encode_batch</code> 1,024 (all threads)</th><td class="num">437.0 MB/s (57.7M tok/s)</td><td class="num">83.4 MB/s (11.0M tok/s)</td></tr>
+                <tr><th scope="row"><code>decode_batch</code> 1,024 (all threads)</th><td class="num">477.1 MB/s (63.0M tok/s)</td><td class="num">130.6 MB/s (17.3M tok/s)</td></tr>
+                <tr><th scope="row"><code>count_tokens_batch</code> 1,024 (all threads)</th><td class="num">840.4 MB/s (111.0M tok/s)</td><td class="num">221.2 MB/s (29.2M tok/s)</td></tr>
+                <tr><th scope="row"><code>long_docs</code> <code>max_length=64</code> early stop (1T)</th><td class="num">0.21 ms (28.3× faster)</td><td class="num">1.53 ms (26.1× faster)</td></tr>
+                <tr><th scope="row"><code>tok(..., return_tensors="np")</code> 1,024</th><td class="num">474.6 MB/s</td><td class="num">54.8 MB/s CPU / 54.4 MB/s + H2D</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="caveats" class="chapter" aria-labelledby="caveats-title">
+        <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৫</span><span class="chapter-word">Caveats</span></p>
+        <div class="chapter-body">
+          <h2 id="caveats-title">Candid caveats &amp; where externals win</h2>
+          <aside class="caveat caveat-full" aria-label="Benchmark limitations">
+            <p class="caveat-title">Read every comparison with these limits</p>
+            <p><strong>SentencePiece corpus difference:</strong> the matched-size SentencePiece Unigram and BPE baselines trained only on the original public corpus, without the added dialect speech, private speech transcripts or synthetic Banglish. Gaps reflect training data as well as pre-tokenization and word-only SuperBPE.</p>
+            <p><strong>Apple M5 vs Linux version skew:</strong> the Apple M5 and Linux <code>x86_64</code> + L4 columns ran different commits (31 Dec 2026 vs 5 Dec 2026). No independent external reproduction has been published yet (<a href="https://github.com/iamaber/banglatok/issues/19">submit one on issue #19</a>).</p>
+            <p><strong>Memory &amp; subword BM25 tradeoffs:</strong> <code>SentencePiece BPE 27,760</code> uses less load RAM (<code>4.7 MiB</code> vs <code>16.5 MiB</code> for <code>bn-bpe-58k</code>). On unpunctuated subword BM25 retrieval (MRR@10 across 7 buckets), external tokenizers edged out <code>bn-bpe-58k</code> in 4 of 7 buckets (by <code>+0.004</code> to <code>+0.021</code>: <code>SP BPE 57,925</code> on Bangla reviews and Banglish, <code>SP Unigram 57,925</code> on English, and <code>o200k_base</code> on Latin reviews), while <code>bn-bpe-58k</code> led in 2 buckets with 1 tie.</p>
+            <p><strong>Lossy models compress Latin text further:</strong> <code>sagorsarker</code>'s Bangla-BERT lowercases and drops characters, so its lower Latin tokens/word comes at the cost of <code>0.6%</code> overall round-trips.</p>
+          </aside>
+        </div>
+      </section>
+
+      <section id="try" class="chapter chapter-inverse" aria-labelledby="try-title">
+        <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৬</span><span class="chapter-word">Try it</span></p>
+        <div class="chapter-body">
+          <h2 id="try-title">Test on your own text or use the retrieval encoder</h2>
+          <p class="chapter-lede">Paste your own Bangla, Banglish or mixed-script text into the browser playground to inspect 10 tokenizer configurations locally, or evaluate downstream retrieval accuracy with <a href="https://huggingface.co/iamaber/banglatok-embed-base"><code>iamaber/banglatok-embed-base</code></a> (<strong>0.774 vs 0.387 nDCG@10</strong> vs <code>BGE-M3</code> on zero-shot <code>belebele-bn-latn</code> at 5.3× smaller size; <code>BGE-M3</code> still averages 0.849 vs 0.833 on native Bangla dense retrieval).</p>
+          <p class="actions">
+            <a class="action action-primary" href="https://huggingface.co/spaces/iamaber/banglatok-playground">Open the browser playground <span aria-hidden="true">↗</span></a>
+            <a class="action" href="https://huggingface.co/iamaber/banglatok-embed-base" style="border-color: var(--paper); color: var(--paper);">banglatok-embed-base <span aria-hidden="true">↗</span></a>
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="colophon">
+      <div class="colophon-inner">
+        <a class="wordmark" href="/banglatok/"><span class="wordmark-glyph" lang="bn" aria-hidden="true">ব</span><span class="wordmark-name">banglatok</span></a>
+        <p><a href="/banglatok/">Home</a> · <a href="/banglatok/guides/tokenize-bangla-in-python/">Python guide</a> · <a href="/banglatok/docs/">Docs</a> · <a href="https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md">Raw report</a></p>
+      </div>
+    </footer>
+  </body>
+</html>

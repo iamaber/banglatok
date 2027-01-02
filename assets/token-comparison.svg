@@ -7,15 +7,15 @@ text { font-family: 'Noto Sans Bengali', 'Kohinoor Bangla', 'Bangla Sangam MN', 
 .sec-tag { font-size: 11px; font-weight: 700; letter-spacing: 0.4px; }
 .sec-quote { font-size: 13.5px; font-weight: 500; }
 .tok-name { font-size: 12.5px; font-weight: 600; }
-.tok-vocab { font-size: 10.5px; fill: #59636e; }
+.tok-vocab { font-size: 11px; fill: #59636e; }
 .chip-text { font-size: 13px; }
 .badge-main { font-size: 11.5px; font-weight: 700; }
-.badge-sub { font-size: 10px; font-weight: 600; }
+.badge-sub { font-size: 11px; font-weight: 500; }
 .note { font-size: 11px; fill: #59636e; }
 </style>
 <rect x="0.5" y="0.5" width="1148" height="543" rx="12" fill="#ffffff" stroke="#d1d9e0"/>
-<text class="heading t-default" x="24" y="34">One word, one token — across Bangla and Banglish</text>
-<text class="sub" x="24" y="54">Real token pieces emitted by each tokenizer (no whitespace merging hacks or edits) · shorter, intact words lower sequence cost</text>
+<text class="heading t-default" x="24" y="34">Intact Bangla &amp; Banglish words — fewer tokens, 100% normalized round-trip</text>
+<text class="sub" x="24" y="54">Actual pieces from each tokenizer. Round-trip = share of 7,944 held-out texts decoded back exactly after normalization.</text>
 <rect x="16" y="74.0" width="1117" height="204.0" rx="10" fill="#fafbfc" stroke="#e5e9ee"/>
 <rect x="24.0" y="83.0" width="72" height="20" rx="10" fill="#ddf4ff" stroke="#80ccff" stroke-width="1"/>
 <text class="sec-tag" x="60.0" y="96.8" text-anchor="middle" style="fill: #0550ae;">BANGLA</text>
@@ -40,9 +40,9 @@ text { font-family: 'Noto Sans Bengali', 'Kohinoor Bangla', 'Bangla Sangam MN', 
 <text class="chip-text" x="645.7" y="135.5" text-anchor="middle" style="fill: #0550ae;">প্রোডাক্ট</text>
 <rect x="695.1" y="118.0" width="53.2" height="26.0" rx="6" fill="#c4e7ff" stroke="#80ccff" stroke-width="1"/>
 <text class="chip-text" x="721.7" y="135.5" text-anchor="middle" style="fill: #0550ae;">ভালো</text>
-<rect x="1011.1" y="115.5" width="114.0" height="31.0" rx="8" fill="#0969da" stroke="#0969da" stroke-width="1"/>
-<text class="badge-main" x="1068.1" y="129.0" text-anchor="middle" style="fill: #ffffff;">8 tokens</text>
-<text class="badge-sub" x="1068.1" y="140.5" text-anchor="middle" style="fill: #ffffff;">100% lossless</text>
+<rect x="1011.1" y="115.0" width="114.0" height="32.0" rx="8" fill="#0969da" stroke="#0969da" stroke-width="1"/>
+<text class="badge-main" x="1068.1" y="128.5" text-anchor="middle" style="fill: #ffffff;">8 tokens</text>
+<text class="badge-sub" x="1068.1" y="140.0" text-anchor="middle" style="fill: #ffffff;">100% round-trip</text>
 <line x1="24" y1="151.0" x2="1125" y2="151.0" stroke="#e5e9ee" stroke-width="0.8"/>
 <text class="tok-name" x="24.0" y="169.0" style="fill: #1f2328;">GPT-4o o200k_base</text>
 <text class="tok-vocab" x="24.0" y="183.0">200k vocab</text>
@@ -78,8 +78,9 @@ text { font-family: 'Noto Sans Bengali', 'Kohinoor Bangla', 'Bangla Sangam MN', 
 <text class="chip-text" x="903.6" y="175.5" text-anchor="middle" style="fill: #1f2328;">্ট</text>
 <rect x="925.9" y="158.0" width="53.2" height="26.0" rx="6" fill="#e5e7eb" stroke="#d1d5db" stroke-width="1"/>
 <text class="chip-text" x="952.5" y="175.5" text-anchor="middle" style="fill: #1f2328;">ভালো</text>
-<rect x="1011.1" y="159.0" width="114.0" height="24.0" rx="8" fill="#eaeef2" stroke="#d1d5db" stroke-width="1"/>
-<text class="badge-main" x="1068.1" y="175.0" text-anchor="middle" style="fill: #57606a;">16 tokens</text>
+<rect x="1011.1" y="155.0" width="114.0" height="32.0" rx="8" fill="#eaeef2" stroke="#d1d5db" stroke-width="1"/>
+<text class="badge-main" x="1068.1" y="168.5" text-anchor="middle" style="fill: #57606a;">16 tokens</text>
+<text class="badge-sub" x="1068.1" y="180.0" text-anchor="middle" style="fill: #57606a;">100% round-trip</text>
 <line x1="24" y1="191.0" x2="1125" y2="191.0" stroke="#e5e9ee" stroke-width="0.8"/>
 <text class="tok-name" x="24.0" y="209.0" style="fill: #1f2328;">BanglaBERT</text>
 <text class="tok-vocab" x="24.0" y="223.0">32k vocab</text>
@@ -97,9 +98,9 @@ text { font-family: 'Noto Sans Bengali', 'Kohinoor Bangla', 'Bangla Sangam MN', 
 <text class="chip-text" x="615.4" y="215.5" text-anchor="middle" style="fill: #1f2328;">প্রোডাক্ট</text>
 <rect x="664.8" y="198.0" width="53.2" height="26.0" rx="6" fill="#f3f4f6" stroke="#d1d5db" stroke-width="1"/>
 <text class="chip-text" x="691.4" y="215.5" text-anchor="middle" style="fill: #1f2328;">ভালো</text>
-<rect x="1011.1" y="195.5" width="114.0" height="31.0" rx="8" fill="#fff8c5" stroke="#d4a72c" stroke-width="1"/>
-<text class="badge-main" x="1068.1" y="209.0" text-anchor="middle" style="fill: #7d4e00;">7 tokens</text>
-<text class="badge-sub" x="1068.1" y="220.5" text-anchor="middle" style="fill: #7d4e00;">49.1% round-trip</text>
+<rect x="1011.1" y="195.0" width="114.0" height="32.0" rx="8" fill="#fff8c5" stroke="#d4a72c" stroke-width="1"/>
+<text class="badge-main" x="1068.1" y="208.5" text-anchor="middle" style="fill: #7d4e00;">7 tokens</text>
+<text class="badge-sub" x="1068.1" y="220.0" text-anchor="middle" style="fill: #7d4e00;">49.1% round-trip</text>
 <line x1="24" y1="231.0" x2="1125" y2="231.0" stroke="#e5e9ee" stroke-width="0.8"/>
 <text class="tok-name" x="24.0" y="249.0" style="fill: #1f2328;">XLM-R / BGE-M3</text>
 <text class="tok-vocab" x="24.0" y="263.0">250k vocab</text>
@@ -135,9 +136,9 @@ text { font-family: 'Noto Sans Bengali', 'Kohinoor Bangla', 'Bangla Sangam MN', 
 <text class="chip-text" x="882.4" y="255.5" text-anchor="middle" style="fill: #1f2328;">্ট</text>
 <rect x="904.7" y="238.0" width="53.2" height="26.0" rx="6" fill="#e5e7eb" stroke="#d1d5db" stroke-width="1"/>
 <text class="chip-text" x="931.3" y="255.5" text-anchor="middle" style="fill: #1f2328;">ভালো</text>
-<rect x="1011.1" y="235.5" width="114.0" height="31.0" rx="8" fill="#eaeef2" stroke="#d1d5db" stroke-width="1"/>
-<text class="badge-main" x="1068.1" y="249.0" text-anchor="middle" style="fill: #57606a;">16 tokens</text>
-<text class="badge-sub" x="1068.1" y="260.5" text-anchor="middle" style="fill: #59636e;">93.5% round-trip</text>
+<rect x="1011.1" y="235.0" width="114.0" height="32.0" rx="8" fill="#fff8c5" stroke="#d4a72c" stroke-width="1"/>
+<text class="badge-main" x="1068.1" y="248.5" text-anchor="middle" style="fill: #7d4e00;">16 tokens</text>
+<text class="badge-sub" x="1068.1" y="260.0" text-anchor="middle" style="fill: #7d4e00;">93.5% round-trip</text>
 <rect x="16" y="296.0" width="1117" height="204.0" rx="10" fill="#fafbfc" stroke="#e5e9ee"/>
 <rect x="24.0" y="305.0" width="78" height="20" rx="10" fill="#ddf4ff" stroke="#80ccff" stroke-width="1"/>
 <text class="sec-tag" x="63.0" y="318.8" text-anchor="middle" style="fill: #0550ae;">BANGLISH</text>
@@ -162,9 +163,9 @@ text { font-family: 'Noto Sans Bengali', 'Kohinoor Bangla', 'Bangla Sangam MN', 
 <text class="chip-text" x="533.7" y="357.5" text-anchor="middle" style="fill: #0550ae;">koto</text>
 <rect x="560.4" y="340.0" width="26.0" height="26.0" rx="6" fill="#c4e7ff" stroke="#80ccff" stroke-width="1"/>
 <text class="chip-text" x="573.4" y="357.5" text-anchor="middle" style="fill: #0550ae;">?</text>
-<rect x="1011.1" y="337.5" width="114.0" height="31.0" rx="8" fill="#0969da" stroke="#0969da" stroke-width="1"/>
-<text class="badge-main" x="1068.1" y="351.0" text-anchor="middle" style="fill: #ffffff;">8 tokens</text>
-<text class="badge-sub" x="1068.1" y="362.5" text-anchor="middle" style="fill: #ffffff;">100% lossless</text>
+<rect x="1011.1" y="337.0" width="114.0" height="32.0" rx="8" fill="#0969da" stroke="#0969da" stroke-width="1"/>
+<text class="badge-main" x="1068.1" y="350.5" text-anchor="middle" style="fill: #ffffff;">8 tokens</text>
+<text class="badge-sub" x="1068.1" y="362.0" text-anchor="middle" style="fill: #ffffff;">100% round-trip</text>
 <line x1="24" y1="373.0" x2="1125" y2="373.0" stroke="#e5e9ee" stroke-width="0.8"/>
 <text class="tok-name" x="24.0" y="391.0" style="fill: #1f2328;">GPT-4o o200k_base</text>
 <text class="tok-vocab" x="24.0" y="405.0">200k vocab</text>
@@ -192,8 +193,9 @@ text { font-family: 'Noto Sans Bengali', 'Kohinoor Bangla', 'Bangla Sangam MN', 
 <text class="chip-text" x="620.8" y="397.5" text-anchor="middle" style="fill: #1f2328;">oto</text>
 <rect x="643.6" y="380.0" width="26.0" height="26.0" rx="6" fill="#e5e7eb" stroke="#d1d5db" stroke-width="1"/>
 <text class="chip-text" x="656.6" y="397.5" text-anchor="middle" style="fill: #1f2328;">?</text>
-<rect x="1011.1" y="381.0" width="114.0" height="24.0" rx="8" fill="#eaeef2" stroke="#d1d5db" stroke-width="1"/>
-<text class="badge-main" x="1068.1" y="397.0" text-anchor="middle" style="fill: #57606a;">12 tokens</text>
+<rect x="1011.1" y="377.0" width="114.0" height="32.0" rx="8" fill="#eaeef2" stroke="#d1d5db" stroke-width="1"/>
+<text class="badge-main" x="1068.1" y="390.5" text-anchor="middle" style="fill: #57606a;">12 tokens</text>
+<text class="badge-sub" x="1068.1" y="402.0" text-anchor="middle" style="fill: #57606a;">100% round-trip</text>
 <line x1="24" y1="413.0" x2="1125" y2="413.0" stroke="#e5e9ee" stroke-width="0.8"/>
 <text class="tok-name" x="24.0" y="431.0" style="fill: #1f2328;">BanglaBERT</text>
 <text class="tok-vocab" x="24.0" y="445.0">32k vocab</text>
@@ -221,8 +223,9 @@ text { font-family: 'Noto Sans Bengali', 'Kohinoor Bangla', 'Bangla Sangam MN', 
 <text class="chip-text" x="682.5" y="437.5" text-anchor="middle" style="fill: #1f2328;">koto</text>
 <rect x="709.2" y="420.0" width="26.0" height="26.0" rx="6" fill="#e5e7eb" stroke="#d1d5db" stroke-width="1"/>
 <text class="chip-text" x="722.2" y="437.5" text-anchor="middle" style="fill: #1f2328;">?</text>
-<rect x="1011.1" y="421.0" width="114.0" height="24.0" rx="8" fill="#eaeef2" stroke="#d1d5db" stroke-width="1"/>
-<text class="badge-main" x="1068.1" y="437.0" text-anchor="middle" style="fill: #57606a;">12 tokens</text>
+<rect x="1011.1" y="417.0" width="114.0" height="32.0" rx="8" fill="#fff8c5" stroke="#d4a72c" stroke-width="1"/>
+<text class="badge-main" x="1068.1" y="430.5" text-anchor="middle" style="fill: #7d4e00;">12 tokens</text>
+<text class="badge-sub" x="1068.1" y="442.0" text-anchor="middle" style="fill: #7d4e00;">49.1% round-trip</text>
 <line x1="24" y1="453.0" x2="1125" y2="453.0" stroke="#e5e9ee" stroke-width="0.8"/>
 <text class="tok-name" x="24.0" y="471.0" style="fill: #1f2328;">XLM-R / BGE-M3</text>
 <text class="tok-vocab" x="24.0" y="485.0">250k vocab</text>
@@ -248,7 +251,8 @@ text { font-family: 'Noto Sans Bengali', 'Kohinoor Bangla', 'Bangla Sangam MN', 
 <text class="chip-text" x="593.7" y="477.5" text-anchor="middle" style="fill: #1f2328;">koto</text>
 <rect x="620.4" y="460.0" width="26.0" height="26.0" rx="6" fill="#f3f4f6" stroke="#d1d5db" stroke-width="1"/>
 <text class="chip-text" x="633.4" y="477.5" text-anchor="middle" style="fill: #1f2328;">?</text>
-<rect x="1011.1" y="461.0" width="114.0" height="24.0" rx="8" fill="#eaeef2" stroke="#d1d5db" stroke-width="1"/>
-<text class="badge-main" x="1068.1" y="477.0" text-anchor="middle" style="fill: #57606a;">11 tokens</text>
-<text class="note" x="24" y="528">Leading spaces stripped inside chips for readability (standalone ▁ = space token). Round-trip rates from benchmarks/results/multi-axis-evaluation.json (7,944 held-out texts).</text>
+<rect x="1011.1" y="457.0" width="114.0" height="32.0" rx="8" fill="#fff8c5" stroke="#d4a72c" stroke-width="1"/>
+<text class="badge-main" x="1068.1" y="470.5" text-anchor="middle" style="fill: #7d4e00;">11 tokens</text>
+<text class="badge-sub" x="1068.1" y="482.0" text-anchor="middle" style="fill: #7d4e00;">93.5% round-trip</text>
+<text class="note" x="24" y="528">Leading spaces are hidden inside chips; a standalone ▁ is a space token. Round-trip rates: benchmarks/results/multi-axis-evaluation.json.</text>
 </svg>

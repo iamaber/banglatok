@@ -2,8 +2,22 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://iamaber.github.io/banglatok/</loc>
+    <lastmod>2027-01-02</lastmod>
   </url>
   <url>
     <loc>https://iamaber.github.io/banglatok/articles/fast-lossless-bangla-tokenizer/</loc>
+    <lastmod>2027-01-02</lastmod>
+  </url>
+  <url>
+    <loc>https://iamaber.github.io/banglatok/guides/tokenize-bangla-in-python/</loc>
+    <lastmod>2027-01-02</lastmod>
+  </url>
+  <url>
+    <loc>https://iamaber.github.io/banglatok/compare/bangla-tokenizers/</loc>
+    <lastmod>2027-01-02</lastmod>
+  </url>
+  <url>
+    <loc>https://iamaber.github.io/banglatok/docs/</loc>
+    <lastmod>2027-01-02</lastmod>
   </url>
 </urlset>

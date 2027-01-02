@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Documentation &amp; API Reference | banglatok Bangla Tokenizer</title>
+    <meta name="description" content="Documentation and API reference for banglatok: Python API, CLI, normalization contract, special tokens, Hugging Face export, Go library and licensing." />
+    <meta name="theme-color" content="#f5f1e8" />
+    <link rel="canonical" href="https://iamaber.github.io/banglatok/docs/" />
+    <link rel="icon" href="/banglatok/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/banglatok/styles.css" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="banglatok" />
+    <meta property="og:title" content="Documentation &amp; API Reference | banglatok Bangla Tokenizer" />
+    <meta property="og:description" content="Documentation and API reference for banglatok: Python API, CLI, normalization contract, special tokens, Hugging Face export, Go library and licensing." />
+    <meta property="og:url" content="https://iamaber.github.io/banglatok/docs/" />
+    <meta property="og:image" content="https://iamaber.github.io/banglatok/assets/social-preview.png" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta property="og:image:alt" content="banglatok: fast, lossless Bangla and Banglish tokenizers" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Documentation &amp; API Reference | banglatok Bangla Tokenizer" />
+    <meta name="twitter:description" content="Documentation and API reference for banglatok: Python API, CLI, normalization contract, special tokens, Hugging Face export, Go library and licensing." />
+    <meta name="twitter:image" content="https://iamaber.github.io/banglatok/assets/social-preview.png" />
+    <meta name="twitter:image:alt" content="banglatok: fast, lossless Bangla and Banglish tokenizers" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "banglatok",
+            "item": "https://iamaber.github.io/banglatok/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Documentation",
+            "item": "https://iamaber.github.io/banglatok/docs/"
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to documentation</a>
+
+    <header class="masthead">
+      <div class="masthead-inner">
+        <a class="wordmark" href="/banglatok/" aria-label="banglatok home"><span class="wordmark-glyph" lang="bn" aria-hidden="true">ব</span><span class="wordmark-name">banglatok</span></a>
+        <p class="running-head">Documentation &amp; API · <span class="nowrap">v0.7.0</span></p>
+        <nav class="masthead-nav" aria-label="Primary navigation">
+          <a href="/banglatok/guides/tokenize-bangla-in-python/">Guide</a>
+          <a href="/banglatok/compare/bangla-tokenizers/">Compare</a>
+          <a href="/banglatok/docs/" aria-current="page">Docs</a>
+          <a href="/banglatok/#embed">Embed</a>
+          <a href="https://huggingface.co/spaces/iamaber/banglatok-playground">Playground</a>
+          <a href="https://github.com/iamaber/banglatok">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main" class="page">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="/banglatok/">banglatok</a></li>
+          <li aria-current="page">Documentation</li>
+        </ol>
+      </nav>
+
+      <header class="essay-head">
+        <h1>Documentation &amp; API reference</h1>
+        <p class="deck">Install, Python and Go APIs, CLI flags, normalization rules, special token IDs, Hugging Face interoperability and licensing for banglatok.</p>
+        <ul class="byline" aria-label="Documentation details">
+          <li>Release: <code>v0.7.0</code></li>
+          <li>Updated <time datetime="2027-01-02">2 Jan 2027</time></li>
+          <li><a href="https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md">Source USAGE.md <span aria-hidden="true">↗</span></a></li>
+        </ul>
+      </header>
+
+      <section id="install" class="chapter" aria-labelledby="install-title">
+        <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০১</span><span class="chapter-word">Install</span></p>
+        <div class="chapter-body">
+          <h2 id="install-title">Installation</h2>
+          <p class="chapter-lede">Zero required Python runtime dependencies. Prebuilt wheels support CPython 3.10–3.15 on Linux (<code>x86_64</code>/<code>aarch64</code>, glibc 2.28+), macOS (<code>x86_64</code>/<code>arm64</code>, 12+) and Windows (<code>x86_64</code>, 10+).</p>
+          <figure class="listing">
+            <figcaption>Terminal</figcaption>
+            <pre class="listing-copy"><code>pip install banglatok
+uv add banglatok
+uvx banglatok "আমি বাংলা বলি"</code></pre>
+          </figure>
+          <p class="note">Source builds require Go 1.25+ and a C compiler (MinGW-w64 GCC on Windows). Verify with <code>banglatok --version</code>.</p>
+        </div>
+      </section>
+
+      <section id="python-api" class="chapter" aria-labelledby="python-api-title">
+        <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০২</span><span class="chapter-word">Python API</span></p>
+        <div class="chapter-body">
+          <h2 id="python-api-title">Python API reference</h2>
+          <p class="chapter-lede">All symbols are importable directly from <code>banglatok</code>.</p>
+          <div class="table-scroll" role="region" aria-labelledby="api-caption" tabindex="0">
+            <table class="data">
+              <caption id="api-caption">Core Python API surface for <code>banglatok 0.7.0</code>.</caption>
+              <thead>
+                <tr><th scope="col">Member</th><th scope="col">Behavior</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row"><code>Tokenizer.from_pretrained(name="bn-bpe-58k")</code></th><td>Load bundled model (<code>"bn-bpe-58k"</code> or <code>"bn-bpe-28k"</code>) offline from precompiled <code>.bntok</code></td></tr>
+                <tr><th scope="row"><code>Tokenizer(path)</code></th><td>Load a JSON or compiled <code>.bntok</code> model file</td></tr>
+                <tr><th scope="row"><code>encode(text)</code> / <code>encode_batch(texts, num_threads=None)</code></th><td>Return token IDs without control tokens</td></tr>
+                <tr><th scope="row"><code>decode(ids, skip_special_tokens=False)</code></th><td>Decode IDs (list, <code>array("I")</code>, 1D NumPy or PyTorch integer tensor) to normalized text</td></tr>
+                <tr><th scope="row"><code>decode_batch(batch, skip_special_tokens=False, num_threads=None)</code></th><td>Parallel native batch decode (sequences, 2D NumPy or 2D PyTorch integer tensor)</td></tr>
+                <tr><th scope="row"><code>count_tokens(text)</code> / <code>count_tokens_batch(texts, num_threads=None)</code></th><td>Count token IDs without allocating Python ID lists</td></tr>
+                <tr><th scope="row"><code>tokenize(text)</code></th><td>Return token piece strings (leading space marks word-initial pieces in v3)</td></tr>
+                <tr><th scope="row"><code>tok(texts, text_pair=None, add_special_tokens=True, max_length=None, padding=False, padding_side="right", num_threads=None, return_tensors=None, return_offsets_mapping=False)</code></th><td>Return <code>input_ids</code>, <code>attention_mask</code> and optional <code>offset_mapping</code> as Python lists, <code>int64</code> NumPy arrays (<code>"np"</code>) or <code>int64</code> PyTorch tensors (<code>"pt"</code>)</td></tr>
+                <tr><th scope="row"><code>id_to_token(id)</code>, <code>token_to_id(token)</code>, <code>get_vocab()</code></th><td>Vocabulary lookup helpers</td></tr>
+                <tr><th scope="row"><code>vocab_size</code>, <code>algorithm</code>, <code>closed</code></th><td>Read-only model properties</td></tr>
+                <tr><th scope="row"><code>save_huggingface(directory)</code></th><td>Export <code>tokenizer.json</code> and <code>tokenizer_config.json</code> with exact ID parity (BPE models)</td></tr>
+                <tr><th scope="row"><code>close()</code> / <code>with ... as tok:</code></th><td>Release native Go model memory</td></tr>
+                <tr><th scope="row"><code>normalize(text)</code></th><td>Unicode NFC plus whitespace collapse and trim</td></tr>
+                <tr><th scope="row"><code>available_models()</code>, <code>DEFAULT_MODEL</code></th><td>Bundled model registry (<code>['bn-bpe-28k', 'bn-bpe-58k']</code>)</td></tr>
+                <tr><th scope="row"><code>decode_stream()</code> / <code>DecodeStream</code></th><td><em>Unreleased on <code>main</code> (not in <code>0.7.0</code>):</em> O(1)-per-token incremental streaming decoder</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="note"><strong>Multiprocessing note:</strong> Do not call <code>fork()</code> after creating a tokenizer or calling <code>normalize()</code>. Use <code>spawn</code> or <code>forkserver</code> and initialize one tokenizer per worker.</p>
+        </div>
+      </section>
+
+      <section id="cli" class="chapter" aria-labelledby="cli-title">
+        <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৩</span><span class="chapter-word">CLI</span></p>
+        <div class="chapter-body">
+          <h2 id="cli-title">Command line interface</h2>
+          <p class="chapter-lede"><code>banglatok</code> and <code>python -m banglatok</code> always read and write UTF-8, including on Windows.</p>
+          <figure class="listing">
+            <figcaption>Terminal</figcaption>
+            <pre><code>banglatok "আমি বাংলা বলি"
+#  আমি |  বাংলা |  বলি
+
+echo "ami bangla boli" | banglatok --ids
+# 4536 6705 11077
+
+banglatok --json "ami valo"
+# {"ids": [4536, 4613], "tokens": [" ami", " valo"]}
+
+banglatok --count --model bn-bpe-28k &lt; lines.txt
+echo "4536 6705 11077" | banglatok --decode
+banglatok --list-models</code></pre>
+          </figure>
+        </div>
+      </section>
+
+      <section id="normalization" class="chapter" aria-labelledby="norm-title">
+        <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৪</span><span class="chapter-word">Contract</span></p>
+        <div class="chapter-body">
+          <h2 id="norm-title">Normalization &amp; lossless contract</h2>
+          <p class="sublede">Every input passes through Unicode NFC normalization, collapses each whitespace run (spaces, tabs, newlines) into one space, and trims leading and trailing whitespace. Case, Bengali marks, ZWJ/ZWNJ, digits, punctuation and emoji are preserved without transliteration or stemming.</p>
+          <figure class="listing">
+            <figcaption>Python</figcaption>
+            <pre><code>from banglatok import normalize
+
+normalize("  আমি\tবাংলা \n বলি  ")   # 'আমি বাংলা বলি'
+# Guarantee: decode(encode(text)) == normalize(text)</code></pre>
+          </figure>
+          <p class="note">Line breaks and repeated spaces are therefore not recoverable in v3 models. Characters outside the learned vocabulary fall back to UTF-8 bytes so unknown output tokens are never emitted.</p>
+        </div>
+      </section>
+
+      <section id="special-tokens" class="chapter" aria-labelledby="special-title">
+        <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৫</span><span class="chapter-word">Tokens</span></p>
+        <div class="chapter-body">
+          <h2 id="special-title">Special token IDs</h2>
+          <p class="sublede"><code>encode()</code> never inserts control tokens. Calling <code>tok(...)</code> wraps sequences with <code>&lt;s&gt;</code> … <code>&lt;/s&gt;</code> when <code>add_special_tokens=True</code> (default) and formats pairs as <code>&lt;s&gt; A &lt;/s&gt; &lt;/s&gt; B &lt;/s&gt;</code>.</p>
+          <div class="table-scroll" role="region" aria-labelledby="special-caption" tabindex="0">
+            <table class="data">
+              <caption id="special-caption">Reserved control tokens exported via <code>SPECIAL_TOKENS</code>.</caption>
+              <thead>
+                <tr><th scope="col" class="num">ID</th><th scope="col">String</th><th scope="col">Python constant</th><th scope="col">Role</th></tr>
+              </thead>
+              <tbody>
+                <tr><td class="num">0</td><td><code>&lt;pad&gt;</code></td><td><code>PAD_ID</code></td><td>Batch padding</td></tr>
+                <tr><td class="num">1</td><td><code>&lt;unk&gt;</code></td><td><code>UNK_ID</code></td><td>Reserved; never emitted (UTF-8 byte fallback is used instead)</td></tr>
+                <tr><td class="num">2</td><td><code>&lt;s&gt;</code></td><td><code>BOS_ID</code></td><td>Beginning of sequence</td></tr>
+                <tr><td class="num">3</td><td><code>&lt;/s&gt;</code></td><td><code>EOS_ID</code></td><td>End of sequence</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="note"><code>decode()</code> raises <code>ValueError</code> on IDs 0–3 unless <code>skip_special_tokens=True</code> is passed.</p>
+        </div>
+      </section>
+
+      <section id="huggingface" class="chapter" aria-labelledby="hf-title">
+        <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৬</span><span class="chapter-word">Hugging Face</span></p>
+        <div class="chapter-body">
+          <h2 id="hf-title">Hugging Face export &amp; import</h2>
+          <p class="sublede">Load the published models directly via <code>transformers</code> without installing <code>banglatok</code>, or export any custom BPE model with <code>save_huggingface()</code>.</p>
+          <figure class="listing">
+            <figcaption>Python</figcaption>
+            <pre><code>from transformers import AutoTokenizer
+
+hf = AutoTokenizer.from_pretrained("iamaber/banglatok-bn-bpe-58k")  # or bn-bpe-28k
+hf("আমি বাংলা বলি")["input_ids"]                                     # exact ID parity
+
+# Export your own trained BPE model:
+tok.save_huggingface("custom-hf-dir")</code></pre>
+          </figure>
+          <p class="note">If using the standalone <code>tokenizers</code> crate without <code>transformers</code>, set <code>hf.encode_special_tokens = True</code> so literal <code>&lt;s&gt;</code> in input text remains ordinary text. Note: building from source with Go 1.27+ uses Unicode 17 instead of Unicode 15 (used in published wheels), which can differ for newly added combining marks.</p>
+        </div>
+      </section>
+
+      <section id="go-library" class="chapter" aria-labelledby="go-title">
+        <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৭</span><span class="chapter-word">Go library</span></p>
+        <div class="chapter-body">
+          <h2 id="go-title">Go package &amp; trainer</h2>
+          <p class="sublede">The core engine is a pure Go module (Go 1.25+) that you can embed directly in Go services or run via the <code>cmd/bntok</code> trainer.</p>
+          <figure class="listing">
+            <figcaption>Terminal</figcaption>
+            <pre class="listing-copy"><code>go get github.com/iamaber/banglatok/tokenizer</code></pre>
+          </figure>
+          <figure class="listing">
+            <figcaption>Train a custom v3 BPE model</figcaption>
+            <pre><code>go run ./cmd/bntok train -algorithm bpe -pretok unicode-v1 \
+  -stage1-vocab 360 -vocab 400 -stage2-word-only \
+  -input examples/training-records.jsonl -out models/toy-v3.json</code></pre>
+          </figure>
+          <p class="note">See <a href="https://github.com/iamaber/banglatok/blob/main/docs/TRAINING_AND_RESEARCH.md">TRAINING_AND_RESEARCH.md</a> for corpus format, flags and model schema.</p>
+        </div>
+      </section>
+
+      <section id="licensing" class="chapter" aria-labelledby="license-title">
+        <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৮</span><span class="chapter-word">License</span></p>
+        <div class="chapter-body">
+          <h2 id="license-title">Licensing</h2>
+          <div class="table-scroll" role="region" aria-labelledby="license-caption" tabindex="0">
+            <table class="data">
+              <caption id="license-caption">SPDX expression: <code>MIT AND BSD-3-Clause AND CC-BY-SA-4.0</code>.</caption>
+              <thead>
+                <tr><th scope="col">Component</th><th scope="col">License</th><th scope="col">Details</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Software, docs &amp; demo model</th><td><strong>MIT</strong></td><td><a href="https://github.com/iamaber/banglatok/blob/main/LICENSE"><code>LICENSE</code></a></td></tr>
+                <tr><th scope="row">Go native runtime in wheels</th><td><strong>BSD-3-Clause</strong></td><td><a href="https://github.com/iamaber/banglatok/blob/main/THIRD_PARTY_NOTICES.md"><code>THIRD_PARTY_NOTICES.md</code></a></td></tr>
+                <tr><th scope="row">Bundled v3 models (<code>bn-bpe-58k</code>, <code>bn-bpe-28k</code>)</th><td><strong>CC BY-SA 4.0</strong></td><td><a href="https://github.com/iamaber/banglatok/blob/main/MODEL_LICENSE.md"><code>MODEL_LICENSE.md</code></a> (attribution for all training sources)</td></tr>
+                <tr><th scope="row">Upcoming v4 model line</th><td><strong>Apache-2.0</strong> (planned)</td><td>Tracked in <a href="https://github.com/iamaber/banglatok/issues/35">GitHub issue #35</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="github-docs" class="chapter" aria-labelledby="deep-links-title">
+        <p class="chapter-mark" aria-hidden="true"><span class="chapter-num" lang="bn">০৯</span><span class="chapter-word">Markdown</span></p>
+        <div class="chapter-body">
+          <h2 id="deep-links-title">Deep links on GitHub</h2>
+          <ul class="index">
+            <li><a href="https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md"><span class="index-kind">Guide</span><span class="index-title">USAGE.md</span><span class="index-desc">Full recipes: Datasets.map, DataLoader, GPT-2 from scratch and troubleshooting</span></a></li>
+            <li><a href="https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md"><span class="index-kind">Models</span><span class="index-title">MODELS.md</span><span class="index-desc">Training sources, record counts, SHA-256 checksums and limitations</span></a></li>
+            <li><a href="https://github.com/iamaber/banglatok/blob/main/docs/TRAINING_AND_RESEARCH.md"><span class="index-kind">Training</span><span class="index-title">TRAINING_AND_RESEARCH.md</span><span class="index-desc">Corpus schema, Stage-1/Stage-2 training options and model contract</span></a></li>
+            <li><a href="https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md"><span class="index-kind">Evidence</span><span class="index-title">POPULAR_COMPARISON.md</span><span class="index-desc">Full benchmark methodology, BanglishRev, L4 and targeted PR speedups</span></a></li>
+            <li><a href="https://github.com/iamaber/banglatok/blob/main/data/CORPUS.md"><span class="index-kind">Data</span><span class="index-title">CORPUS.md</span><span class="index-desc">Corpus preparation, splits and source provenance</span></a></li>
+            <li><a href="https://github.com/iamaber/banglatok/blob/main/CITATION.cff"><span class="index-kind">Cite</span><span class="index-title">CITATION.cff</span><span class="index-desc">Citation metadata for banglatok</span></a></li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <footer class="colophon">
+      <div class="colophon-inner">
+        <a class="wordmark" href="/banglatok/"><span class="wordmark-glyph" lang="bn" aria-hidden="true">ব</span><span class="wordmark-name">banglatok</span></a>
+        <p><a href="/banglatok/">Home</a> · <a href="/banglatok/guides/tokenize-bangla-in-python/">Python guide</a> · <a href="/banglatok/compare/bangla-tokenizers/">Compare</a> · <a href="https://github.com/iamaber/banglatok">GitHub</a></p>
+      </div>
+    </footer>
+  </body>
+</html>
