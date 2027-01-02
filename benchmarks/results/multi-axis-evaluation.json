@@ -1,7 +1,8 @@
 {
- "created_utc": "2026-12-24T04:28:39.403675+00:00",
+ "created_utc": "2026-12-31T05:35:09.010491+00:00",
  "python": "3.12.13",
  "platform": "macOS-27.2.1-arm64-arm-64bit",
+ "cpu_model": "Apple M5",
  "packages": {
   "banglatok": "0.7.0",
   "sentencepiece": "0.2.3",
@@ -9,7 +10,7 @@
   "tokenizers": "0.23.3",
   "transformers": "5.22.2"
  },
- "harness_sha256": "abf007b2f0bab766722d13881fa53a4a4bc3d813fca57e87cf26baa91b010545",
+ "harness_sha256": "82c7a90d23bde84bd6be4038c665fb6309770e659a81b554e7635d8eaa0967f6",
  "baseline": "banglatok bn-bpe-58k",
  "seed": 20261207,
  "repeats": 5,
@@ -18,9 +19,9 @@
  "review_limit": 5000,
  "per_bucket_cap": 1500,
  "corpus_summary": {
-  "total_texts": 7935,
-  "utf8_bytes": 1414726,
-  "ordered_text_sha256": "a492505d7067dd18f403da50bb82b3cd0083a21499b5c50a24ddac61ea0ed823",
+  "total_texts": 7944,
+  "utf8_bytes": 1425488,
+  "ordered_text_sha256": "353fb3cc7d583af3eb5a21ec434948c67adbc774027a17aa8f48c29c918ae34f",
   "buckets": {
    "bangla": 1500,
    "bangla-reviews": 1500,
@@ -28,10 +29,10 @@
    "code-mixed": 226,
    "english": 1500,
    "latin-reviews": 1500,
-   "mixed-script": 209
+   "mixed-script": 218
   },
   "long_docs": 12,
-  "long_docs_utf8_bytes": 179096
+  "long_docs_utf8_bytes": 181731
  },
  "candidates": {
   "banglatok bn-bpe-58k": {
@@ -142,139 +143,139 @@
  },
  "speed": {
   "banglatok bn-bpe-58k": {
-   "short_single_MB_per_s": 139.39,
-   "short_batch64_MB_per_s": 169.48,
-   "long_single_MB_per_s": 110.49,
-   "short_single_ms": 10.15,
-   "short_batch64_ms": 8.35,
-   "long_single_ms": 1.62
+   "short_single_MB_per_s": 166.4,
+   "short_batch64_MB_per_s": 178.64,
+   "long_single_MB_per_s": 137.21,
+   "short_single_ms": 8.57,
+   "short_batch64_ms": 7.98,
+   "long_single_ms": 1.32
   },
   "banglatok bn-bpe-28k": {
-   "short_single_MB_per_s": 144.93,
-   "short_batch64_MB_per_s": 168.69,
-   "long_single_MB_per_s": 116.51,
-   "short_single_ms": 9.76,
-   "short_batch64_ms": 8.39,
-   "long_single_ms": 1.54
+   "short_single_MB_per_s": 172.01,
+   "short_batch64_MB_per_s": 176.47,
+   "long_single_MB_per_s": 147.21,
+   "short_single_ms": 8.29,
+   "short_batch64_ms": 8.08,
+   "long_single_ms": 1.23
   },
   "BNLP bn_spm (SentencePiece)": {
-   "short_single_MB_per_s": 44.06,
-   "short_batch64_MB_per_s": 44.23,
-   "long_single_MB_per_s": 47.36,
-   "short_single_ms": 32.11,
-   "short_batch64_ms": 31.99,
-   "long_single_ms": 3.78
+   "short_single_MB_per_s": 45.21,
+   "short_batch64_MB_per_s": 44.9,
+   "long_single_MB_per_s": 48.91,
+   "short_single_ms": 31.53,
+   "short_batch64_ms": 31.75,
+   "long_single_ms": 3.72
   },
   "SentencePiece Unigram 57,925": {
-   "short_single_MB_per_s": 47.35,
-   "short_batch64_MB_per_s": 46.24,
-   "long_single_MB_per_s": 51.39,
-   "short_single_ms": 29.88,
-   "short_batch64_ms": 30.59,
-   "long_single_ms": 3.48
+   "short_single_MB_per_s": 48.51,
+   "short_batch64_MB_per_s": 48.17,
+   "long_single_MB_per_s": 51.34,
+   "short_single_ms": 29.39,
+   "short_batch64_ms": 29.59,
+   "long_single_ms": 3.54
   },
   "SentencePiece BPE 57,925": {
-   "short_single_MB_per_s": 20.09,
-   "short_batch64_MB_per_s": 20.4,
-   "long_single_MB_per_s": 15.97,
-   "short_single_ms": 70.42,
-   "short_batch64_ms": 69.34,
-   "long_single_ms": 11.21
+   "short_single_MB_per_s": 20.52,
+   "short_batch64_MB_per_s": 20.51,
+   "long_single_MB_per_s": 16.51,
+   "short_single_ms": 69.45,
+   "short_batch64_ms": 69.5,
+   "long_single_ms": 11.01
   },
   "SentencePiece Unigram 27,760": {
-   "short_single_MB_per_s": 49.89,
-   "short_batch64_MB_per_s": 49.78,
-   "long_single_MB_per_s": 57.47,
-   "short_single_ms": 28.36,
-   "short_batch64_ms": 28.42,
-   "long_single_ms": 3.12
+   "short_single_MB_per_s": 52.07,
+   "short_batch64_MB_per_s": 51.55,
+   "long_single_MB_per_s": 57.81,
+   "short_single_ms": 27.38,
+   "short_batch64_ms": 27.65,
+   "long_single_ms": 3.14
   },
   "SentencePiece BPE 27,760": {
-   "short_single_MB_per_s": 18.91,
-   "short_batch64_MB_per_s": 19.23,
-   "long_single_MB_per_s": 15.14,
-   "short_single_ms": 74.81,
-   "short_batch64_ms": 73.59,
-   "long_single_ms": 11.83
+   "short_single_MB_per_s": 19.4,
+   "short_batch64_MB_per_s": 19.33,
+   "long_single_MB_per_s": 16.09,
+   "short_single_ms": 73.47,
+   "short_batch64_ms": 73.73,
+   "long_single_ms": 11.29
   },
   "tiktoken o200k_base": {
-   "short_single_MB_per_s": 31.5,
-   "short_batch64_MB_per_s": 14.37,
-   "long_single_MB_per_s": 31.38,
-   "short_single_ms": 44.92,
-   "short_batch64_ms": 98.43,
-   "long_single_ms": 5.71
+   "short_single_MB_per_s": 32.44,
+   "short_batch64_MB_per_s": 15.21,
+   "long_single_MB_per_s": 31.91,
+   "short_single_ms": 43.94,
+   "short_batch64_ms": 93.7,
+   "long_single_ms": 5.7
   },
   "tiktoken cl100k_base": {
-   "short_single_MB_per_s": 20.08,
-   "short_batch64_MB_per_s": 11.9,
-   "long_single_MB_per_s": 20.32,
-   "short_single_ms": 70.45,
-   "short_batch64_ms": 118.85,
-   "long_single_ms": 8.81
+   "short_single_MB_per_s": 20.69,
+   "short_batch64_MB_per_s": 12.12,
+   "long_single_MB_per_s": 20.84,
+   "short_single_ms": 68.91,
+   "short_batch64_ms": 117.6,
+   "long_single_ms": 8.72
   },
   "BanglaBERT (csebuetnlp)": {
-   "short_single_MB_per_s": 9.92,
-   "short_batch64_MB_per_s": 10.01,
-   "long_single_MB_per_s": 11.23,
-   "short_single_ms": 142.59,
-   "short_batch64_ms": 141.36,
-   "long_single_ms": 15.94
+   "short_single_MB_per_s": 10.52,
+   "short_batch64_MB_per_s": 10.6,
+   "long_single_MB_per_s": 11.85,
+   "short_single_ms": 135.56,
+   "short_batch64_ms": 134.54,
+   "long_single_ms": 15.33
   },
   "Bangla-BERT (sagorsarker)": {
-   "short_single_MB_per_s": 7.39,
-   "short_batch64_MB_per_s": 7.35,
-   "long_single_MB_per_s": 8.39,
-   "short_single_ms": 191.38,
-   "short_batch64_ms": 192.53,
-   "long_single_ms": 21.33
+   "short_single_MB_per_s": 7.82,
+   "short_batch64_MB_per_s": 7.86,
+   "long_single_MB_per_s": 8.99,
+   "short_single_ms": 182.2,
+   "short_batch64_ms": 181.33,
+   "long_single_ms": 20.22
   },
   "MuRIL (Google)": {
-   "short_single_MB_per_s": 9.43,
-   "short_batch64_MB_per_s": 9.33,
-   "long_single_MB_per_s": 10.69,
-   "short_single_ms": 149.98,
-   "short_batch64_ms": 151.63,
-   "long_single_ms": 16.75
+   "short_single_MB_per_s": 9.96,
+   "short_batch64_MB_per_s": 10.01,
+   "long_single_MB_per_s": 11.07,
+   "short_single_ms": 143.08,
+   "short_batch64_ms": 142.41,
+   "long_single_ms": 16.42
   },
   "mBERT cased": {
-   "short_single_MB_per_s": 8.3,
-   "short_batch64_MB_per_s": 8.32,
-   "long_single_MB_per_s": 9.35,
-   "short_single_ms": 170.42,
-   "short_batch64_ms": 170.07,
-   "long_single_ms": 19.15
+   "short_single_MB_per_s": 8.92,
+   "short_batch64_MB_per_s": 8.91,
+   "long_single_MB_per_s": 9.92,
+   "short_single_ms": 159.77,
+   "short_batch64_ms": 159.91,
+   "long_single_ms": 18.31
   },
   "XLM-R / mE5 / BGE-M3": {
-   "short_single_MB_per_s": 7.02,
-   "short_batch64_MB_per_s": 7.04,
-   "long_single_MB_per_s": 7.0,
-   "short_single_ms": 201.46,
-   "short_batch64_ms": 201.08,
-   "long_single_ms": 25.59
+   "short_single_MB_per_s": 7.89,
+   "short_batch64_MB_per_s": 7.97,
+   "long_single_MB_per_s": 7.98,
+   "short_single_ms": 180.7,
+   "short_batch64_ms": 178.77,
+   "long_single_ms": 22.77
   },
   "Qwen3": {
-   "short_single_MB_per_s": 6.04,
-   "short_batch64_MB_per_s": 6.03,
-   "long_single_MB_per_s": 6.41,
-   "short_single_ms": 234.28,
-   "short_batch64_ms": 234.79,
-   "long_single_ms": 27.93
+   "short_single_MB_per_s": 6.46,
+   "short_batch64_MB_per_s": 6.67,
+   "long_single_MB_per_s": 6.85,
+   "short_single_ms": 220.69,
+   "short_batch64_ms": 213.74,
+   "long_single_ms": 26.54
   }
  },
  "compression": {
   "banglatok bn-bpe-58k": {
    "all": {
-    "texts": 7935,
-    "tokens": 153224,
-    "whitespace_words": 116314,
-    "tokens_per_word": 1.3173306738655708,
-    "characters_per_token": 4.549319949877304,
-    "exact_round_trips": 7935,
+    "texts": 7944,
+    "tokens": 154581,
+    "whitespace_words": 117222,
+    "tokens_per_word": 1.3187029738445002,
+    "characters_per_token": 4.54099792341879,
+    "exact_round_trips": 7944,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": null,
-    "byte_fallback_token_percent": null,
+    "byte_fallback_tokens": 188,
+    "byte_fallback_token_percent": 0.12161908643364967,
     "over_510_token_percent": 0.0,
     "sequence_p95": 66
    },
@@ -287,38 +288,38 @@
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": null,
-    "byte_fallback_token_percent": null,
+    "byte_fallback_tokens": 24,
+    "byte_fallback_token_percent": 0.04212891447830361,
     "over_510_token_percent": 0.0,
     "sequence_p95": 138
    },
    "bangla-reviews": {
     "texts": 1500,
-    "tokens": 27503,
-    "whitespace_words": 20698,
-    "tokens_per_word": 1.3287757271233935,
-    "characters_per_token": 4.466821801258044,
+    "tokens": 27868,
+    "whitespace_words": 20907,
+    "tokens_per_word": 1.3329506863729852,
+    "characters_per_token": 4.444093584039041,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": null,
-    "byte_fallback_token_percent": null,
+    "byte_fallback_tokens": 8,
+    "byte_fallback_token_percent": 0.02870676044208411,
     "over_510_token_percent": 0.0,
     "sequence_p95": 52
    },
    "banglish": {
     "texts": 1500,
-    "tokens": 24818,
-    "whitespace_words": 18738,
-    "tokens_per_word": 1.324474330238019,
-    "characters_per_token": 4.305181722943026,
+    "tokens": 24838,
+    "whitespace_words": 18714,
+    "tokens_per_word": 1.327241637276905,
+    "characters_per_token": 4.312263467267896,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": null,
-    "byte_fallback_token_percent": null,
+    "byte_fallback_tokens": 32,
+    "byte_fallback_token_percent": 0.12883484982687818,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 46
+    "sequence_p95": 43
    },
    "code-mixed": {
     "texts": 226,
@@ -329,68 +330,68 @@
     "exact_round_trips": 226,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": null,
-    "byte_fallback_token_percent": null,
+    "byte_fallback_tokens": 0,
+    "byte_fallback_token_percent": 0.0,
     "over_510_token_percent": 0.0,
     "sequence_p95": 58
    },
    "english": {
     "texts": 1500,
-    "tokens": 9583,
-    "whitespace_words": 9545,
-    "tokens_per_word": 1.003981141959141,
-    "characters_per_token": 4.997704267974538,
+    "tokens": 9527,
+    "whitespace_words": 9541,
+    "tokens_per_word": 0.9985326485693323,
+    "characters_per_token": 5.022462475070851,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": null,
-    "byte_fallback_token_percent": null,
+    "byte_fallback_tokens": 0,
+    "byte_fallback_token_percent": 0.0,
     "over_510_token_percent": 0.0,
     "sequence_p95": 11
    },
    "latin-reviews": {
     "texts": 1500,
-    "tokens": 22251,
-    "whitespace_words": 16781,
-    "tokens_per_word": 1.325963887730171,
-    "characters_per_token": 4.30241337467979,
+    "tokens": 22432,
+    "whitespace_words": 16910,
+    "tokens_per_word": 1.3265523358959195,
+    "characters_per_token": 4.291057417974322,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": null,
-    "byte_fallback_token_percent": null,
+    "byte_fallback_tokens": 63,
+    "byte_fallback_token_percent": 0.280848787446505,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 41
+    "sequence_p95": 42
    },
    "mixed-script": {
-    "texts": 209,
-    "tokens": 7527,
-    "whitespace_words": 5335,
-    "tokens_per_word": 1.4108716026241799,
-    "characters_per_token": 4.142553474159691,
-    "exact_round_trips": 209,
+    "texts": 218,
+    "tokens": 8374,
+    "whitespace_words": 5933,
+    "tokens_per_word": 1.4114276082926007,
+    "characters_per_token": 4.09947456412706,
+    "exact_round_trips": 218,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": null,
-    "byte_fallback_token_percent": null,
+    "byte_fallback_tokens": 61,
+    "byte_fallback_token_percent": 0.7284451874850728,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 93
+    "sequence_p95": 119
    }
   },
   "banglatok bn-bpe-28k": {
    "all": {
-    "texts": 7935,
-    "tokens": 171760,
-    "whitespace_words": 116314,
-    "tokens_per_word": 1.4766924016025587,
-    "characters_per_token": 4.058366325104798,
-    "exact_round_trips": 7935,
+    "texts": 7944,
+    "tokens": 173183,
+    "whitespace_words": 117222,
+    "tokens_per_word": 1.4773933220726485,
+    "characters_per_token": 4.053238481837131,
+    "exact_round_trips": 7944,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": null,
-    "byte_fallback_token_percent": null,
-    "over_510_token_percent": 0.01260239445494644,
-    "sequence_p95": 75
+    "byte_fallback_tokens": 287,
+    "byte_fallback_token_percent": 0.16572065387480295,
+    "over_510_token_percent": 0.012588116817724069,
+    "sequence_p95": 74
    },
    "bangla": {
     "texts": 1500,
@@ -401,38 +402,38 @@
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": null,
-    "byte_fallback_token_percent": null,
+    "byte_fallback_tokens": 36,
+    "byte_fallback_token_percent": 0.055826936496859735,
     "over_510_token_percent": 0.06666666666666667,
     "sequence_p95": 153
    },
    "bangla-reviews": {
     "texts": 1500,
-    "tokens": 30615,
-    "whitespace_words": 20698,
-    "tokens_per_word": 1.4791284182046573,
-    "characters_per_token": 4.012771517230116,
+    "tokens": 31006,
+    "whitespace_words": 20907,
+    "tokens_per_word": 1.48304395656957,
+    "characters_per_token": 3.99432367928788,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": null,
-    "byte_fallback_token_percent": null,
+    "byte_fallback_tokens": 8,
+    "byte_fallback_token_percent": 0.025801457782364704,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 57
+    "sequence_p95": 59
    },
    "banglish": {
     "texts": 1500,
-    "tokens": 27684,
-    "whitespace_words": 18738,
-    "tokens_per_word": 1.4774255523535063,
-    "characters_per_token": 3.8594856234648174,
+    "tokens": 27776,
+    "whitespace_words": 18714,
+    "tokens_per_word": 1.4842364005557336,
+    "characters_per_token": 3.856134792626728,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": null,
-    "byte_fallback_token_percent": null,
+    "byte_fallback_tokens": 74,
+    "byte_fallback_token_percent": 0.2664170506912442,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 52
+    "sequence_p95": 50
    },
    "code-mixed": {
     "texts": 226,
@@ -443,67 +444,67 @@
     "exact_round_trips": 226,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": null,
-    "byte_fallback_token_percent": null,
+    "byte_fallback_tokens": 42,
+    "byte_fallback_token_percent": 0.8233679670652814,
     "over_510_token_percent": 0.0,
     "sequence_p95": 65
    },
    "english": {
     "texts": 1500,
-    "tokens": 10511,
-    "whitespace_words": 9545,
-    "tokens_per_word": 1.1012048192771084,
-    "characters_per_token": 4.5564646560745885,
+    "tokens": 10459,
+    "whitespace_words": 9541,
+    "tokens_per_word": 1.096216329525207,
+    "characters_per_token": 4.574911559422507,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": null,
-    "byte_fallback_token_percent": null,
+    "byte_fallback_tokens": 0,
+    "byte_fallback_token_percent": 0.0,
     "over_510_token_percent": 0.0,
     "sequence_p95": 12
    },
    "latin-reviews": {
     "texts": 1500,
-    "tokens": 24972,
-    "whitespace_words": 16781,
-    "tokens_per_word": 1.4881115547345212,
-    "characters_per_token": 3.833613647284959,
+    "tokens": 25041,
+    "whitespace_words": 16910,
+    "tokens_per_word": 1.4808397397989355,
+    "characters_per_token": 3.843975879557526,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": null,
-    "byte_fallback_token_percent": null,
+    "byte_fallback_tokens": 63,
+    "byte_fallback_token_percent": 0.25158739666946206,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 46
+    "sequence_p95": 49
    },
    "mixed-script": {
-    "texts": 209,
-    "tokens": 8392,
-    "whitespace_words": 5335,
-    "tokens_per_word": 1.573008434864105,
-    "characters_per_token": 3.715562440419447,
-    "exact_round_trips": 209,
+    "texts": 218,
+    "tokens": 9315,
+    "whitespace_words": 5933,
+    "tokens_per_word": 1.5700320242710264,
+    "characters_per_token": 3.6853462157809984,
+    "exact_round_trips": 218,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": null,
-    "byte_fallback_token_percent": null,
+    "byte_fallback_tokens": 64,
+    "byte_fallback_token_percent": 0.6870638754696726,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 106
+    "sequence_p95": 128
    }
   },
   "BNLP bn_spm (SentencePiece)": {
    "all": {
-    "texts": 7935,
-    "tokens": 205276,
-    "whitespace_words": 116314,
-    "tokens_per_word": 1.7648434410303144,
-    "characters_per_token": 3.395745240554181,
-    "exact_round_trips": 6766,
-    "round_trip_percent": 85.2678008821676,
-    "texts_with_unknowns": 761,
+    "texts": 7944,
+    "tokens": 206599,
+    "whitespace_words": 117222,
+    "tokens_per_word": 1.7624592653256215,
+    "characters_per_token": 3.397654393293288,
+    "exact_round_trips": 6740,
+    "round_trip_percent": 84.84390735146022,
+    "texts_with_unknowns": 784,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
-    "over_510_token_percent": 0.01260239445494644,
+    "over_510_token_percent": 0.012588116817724069,
     "sequence_p95": 81
    },
    "bangla": {
@@ -522,31 +523,31 @@
    },
    "bangla-reviews": {
     "texts": 1500,
-    "tokens": 28840,
-    "whitespace_words": 20698,
-    "tokens_per_word": 1.3933713402261088,
-    "characters_per_token": 4.259743411927878,
-    "exact_round_trips": 1290,
-    "round_trip_percent": 86.0,
-    "texts_with_unknowns": 187,
+    "tokens": 29069,
+    "whitespace_words": 20907,
+    "tokens_per_word": 1.3903955612952599,
+    "characters_per_token": 4.260483676769066,
+    "exact_round_trips": 1277,
+    "round_trip_percent": 85.13333333333334,
+    "texts_with_unknowns": 203,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 53
+    "sequence_p95": 54
    },
    "banglish": {
     "texts": 1500,
-    "tokens": 50322,
-    "whitespace_words": 18738,
-    "tokens_per_word": 2.685558757604867,
-    "characters_per_token": 2.1232462938674934,
-    "exact_round_trips": 1196,
-    "round_trip_percent": 79.73333333333333,
-    "texts_with_unknowns": 90,
+    "tokens": 50371,
+    "whitespace_words": 18714,
+    "tokens_per_word": 2.6916212461258953,
+    "characters_per_token": 2.126382243751365,
+    "exact_round_trips": 1183,
+    "round_trip_percent": 78.86666666666666,
+    "texts_with_unknowns": 92,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.06666666666666667,
-    "sequence_p95": 93
+    "sequence_p95": 89
    },
    "code-mixed": {
     "texts": 226,
@@ -564,10 +565,10 @@
    },
    "english": {
     "texts": 1500,
-    "tokens": 17562,
-    "whitespace_words": 9545,
-    "tokens_per_word": 1.8399161864850708,
-    "characters_per_token": 2.7270811980412253,
+    "tokens": 17469,
+    "whitespace_words": 9541,
+    "tokens_per_word": 1.830940153023792,
+    "characters_per_token": 2.739080657164119,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
@@ -578,45 +579,45 @@
    },
    "latin-reviews": {
     "texts": 1500,
-    "tokens": 36123,
-    "whitespace_words": 16781,
-    "tokens_per_word": 2.152613074310232,
-    "characters_per_token": 2.650195166514409,
-    "exact_round_trips": 1176,
-    "round_trip_percent": 78.4,
-    "texts_with_unknowns": 319,
+    "tokens": 36352,
+    "whitespace_words": 16910,
+    "tokens_per_word": 2.149733885274985,
+    "characters_per_token": 2.647914832746479,
+    "exact_round_trips": 1174,
+    "round_trip_percent": 78.26666666666667,
+    "texts_with_unknowns": 320,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 66
+    "sequence_p95": 69
    },
    "mixed-script": {
-    "texts": 209,
-    "tokens": 8362,
-    "whitespace_words": 5335,
-    "tokens_per_word": 1.5673851921274602,
-    "characters_per_token": 3.728892609423583,
-    "exact_round_trips": 131,
-    "round_trip_percent": 62.67942583732057,
-    "texts_with_unknowns": 75,
+    "texts": 218,
+    "tokens": 9271,
+    "whitespace_words": 5933,
+    "tokens_per_word": 1.5626158772964773,
+    "characters_per_token": 3.70283680293388,
+    "exact_round_trips": 133,
+    "round_trip_percent": 61.00917431192661,
+    "texts_with_unknowns": 79,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 101
+    "sequence_p95": 121
    }
   },
   "SentencePiece Unigram 57,925": {
    "all": {
-    "texts": 7935,
-    "tokens": 160916,
-    "whitespace_words": 116314,
-    "tokens_per_word": 1.383462008012793,
-    "characters_per_token": 4.331856372268762,
-    "exact_round_trips": 7935,
+    "texts": 7944,
+    "tokens": 161890,
+    "whitespace_words": 117222,
+    "tokens_per_word": 1.3810547508146935,
+    "characters_per_token": 4.335981221817283,
+    "exact_round_trips": 7944,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": 96,
-    "byte_fallback_token_percent": 0.05965845534316041,
+    "byte_fallback_tokens": 192,
+    "byte_fallback_token_percent": 0.1185990487367966,
     "over_510_token_percent": 0.0,
     "sequence_p95": 67
    },
@@ -636,31 +637,31 @@
    },
    "bangla-reviews": {
     "texts": 1500,
-    "tokens": 28793,
-    "whitespace_words": 20698,
-    "tokens_per_word": 1.3911005894289303,
-    "characters_per_token": 4.266696766575209,
+    "tokens": 29070,
+    "whitespace_words": 20907,
+    "tokens_per_word": 1.3904433921653034,
+    "characters_per_token": 4.260337117303061,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": 4,
-    "byte_fallback_token_percent": 0.013892265481193346,
+    "byte_fallback_tokens": 12,
+    "byte_fallback_token_percent": 0.0412796697626419,
     "over_510_token_percent": 0.0,
     "sequence_p95": 53
    },
    "banglish": {
     "texts": 1500,
-    "tokens": 25226,
-    "whitespace_words": 18738,
-    "tokens_per_word": 1.3462482655566228,
-    "characters_per_token": 4.235550622373742,
+    "tokens": 25121,
+    "whitespace_words": 18714,
+    "tokens_per_word": 1.3423640055573367,
+    "characters_per_token": 4.263683770550536,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": 17,
-    "byte_fallback_token_percent": 0.06739078728296202,
+    "byte_fallback_tokens": 32,
+    "byte_fallback_token_percent": 0.12738346403407508,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 46
+    "sequence_p95": 45
    },
    "code-mixed": {
     "texts": 226,
@@ -678,10 +679,10 @@
    },
    "english": {
     "texts": 1500,
-    "tokens": 12914,
-    "whitespace_words": 9545,
-    "tokens_per_word": 1.3529596647459403,
-    "characters_per_token": 3.708610809973672,
+    "tokens": 12854,
+    "whitespace_words": 9541,
+    "tokens_per_word": 1.3472382349858505,
+    "characters_per_token": 3.7224988330480784,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
@@ -692,45 +693,45 @@
    },
    "latin-reviews": {
     "texts": 1500,
-    "tokens": 23557,
-    "whitespace_words": 16781,
-    "tokens_per_word": 1.403790000595912,
-    "characters_per_token": 4.063887591798616,
+    "tokens": 23537,
+    "whitespace_words": 16910,
+    "tokens_per_word": 1.3918982850384387,
+    "characters_per_token": 4.089603602838085,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": 11,
-    "byte_fallback_token_percent": 0.04669524981958653,
+    "byte_fallback_tokens": 63,
+    "byte_fallback_token_percent": 0.26766367846369543,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 44
+    "sequence_p95": 45
    },
    "mixed-script": {
-    "texts": 209,
-    "tokens": 7797,
-    "whitespace_words": 5335,
-    "tokens_per_word": 1.4614807872539832,
-    "characters_per_token": 3.9991022188021033,
-    "exact_round_trips": 209,
+    "texts": 218,
+    "tokens": 8679,
+    "whitespace_words": 5933,
+    "tokens_per_word": 1.4628349907298164,
+    "characters_per_token": 3.955409609402005,
+    "exact_round_trips": 218,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": 40,
-    "byte_fallback_token_percent": 0.5130178273695011,
+    "byte_fallback_tokens": 61,
+    "byte_fallback_token_percent": 0.702845949994239,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 98
+    "sequence_p95": 120
    }
   },
   "SentencePiece BPE 57,925": {
    "all": {
-    "texts": 7935,
-    "tokens": 160445,
-    "whitespace_words": 116314,
-    "tokens_per_word": 1.379412624447616,
-    "characters_per_token": 4.344572906603509,
-    "exact_round_trips": 7935,
+    "texts": 7944,
+    "tokens": 161464,
+    "whitespace_words": 117222,
+    "tokens_per_word": 1.3774206207025985,
+    "characters_per_token": 4.34742109696279,
+    "exact_round_trips": 7944,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": 96,
-    "byte_fallback_token_percent": 0.05983358783383714,
+    "byte_fallback_tokens": 192,
+    "byte_fallback_token_percent": 0.11891195560620324,
     "over_510_token_percent": 0.0,
     "sequence_p95": 67
    },
@@ -750,31 +751,31 @@
    },
    "bangla-reviews": {
     "texts": 1500,
-    "tokens": 28677,
-    "whitespace_words": 20698,
-    "tokens_per_word": 1.3854961832061068,
-    "characters_per_token": 4.283955783380409,
+    "tokens": 28976,
+    "whitespace_words": 20907,
+    "tokens_per_word": 1.385947290381212,
+    "characters_per_token": 4.274157923799006,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": 4,
-    "byte_fallback_token_percent": 0.01394846043867908,
+    "byte_fallback_tokens": 12,
+    "byte_fallback_token_percent": 0.041413583655438985,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 52
+    "sequence_p95": 54
    },
    "banglish": {
     "texts": 1500,
-    "tokens": 25283,
-    "whitespace_words": 18738,
-    "tokens_per_word": 1.3492902124026043,
-    "characters_per_token": 4.226001661195269,
+    "tokens": 25169,
+    "whitespace_words": 18714,
+    "tokens_per_word": 1.344928930212675,
+    "characters_per_token": 4.25555246533434,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": 17,
-    "byte_fallback_token_percent": 0.06723885614840011,
+    "byte_fallback_tokens": 32,
+    "byte_fallback_token_percent": 0.1271405300170845,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 46
+    "sequence_p95": 44
    },
    "code-mixed": {
     "texts": 226,
@@ -792,10 +793,10 @@
    },
    "english": {
     "texts": 1500,
-    "tokens": 12953,
-    "whitespace_words": 9545,
-    "tokens_per_word": 1.3570455735987428,
-    "characters_per_token": 3.697444607426851,
+    "tokens": 12912,
+    "whitespace_words": 9541,
+    "tokens_per_word": 1.3533172623414735,
+    "characters_per_token": 3.705777571251549,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
@@ -806,46 +807,46 @@
    },
    "latin-reviews": {
     "texts": 1500,
-    "tokens": 23533,
-    "whitespace_words": 16781,
-    "tokens_per_word": 1.4023598116917944,
-    "characters_per_token": 4.068032125100922,
+    "tokens": 23530,
+    "whitespace_words": 16910,
+    "tokens_per_word": 1.3914843287995269,
+    "characters_per_token": 4.090820229494263,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": 11,
-    "byte_fallback_token_percent": 0.04674287171206391,
+    "byte_fallback_tokens": 63,
+    "byte_fallback_token_percent": 0.26774330641733957,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 44
+    "sequence_p95": 45
    },
    "mixed-script": {
-    "texts": 209,
-    "tokens": 7720,
-    "whitespace_words": 5335,
-    "tokens_per_word": 1.4470477975632614,
-    "characters_per_token": 4.0389896373057,
-    "exact_round_trips": 209,
+    "texts": 218,
+    "tokens": 8598,
+    "whitespace_words": 5933,
+    "tokens_per_word": 1.449182538344851,
+    "characters_per_token": 3.992672714584787,
+    "exact_round_trips": 218,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": 40,
-    "byte_fallback_token_percent": 0.5181347150259067,
+    "byte_fallback_tokens": 61,
+    "byte_fallback_token_percent": 0.7094673179809258,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 94
+    "sequence_p95": 117
    }
   },
   "SentencePiece Unigram 27,760": {
    "all": {
-    "texts": 7935,
-    "tokens": 175856,
-    "whitespace_words": 116314,
-    "tokens_per_word": 1.5119074230101277,
-    "characters_per_token": 3.963839732508416,
-    "exact_round_trips": 7935,
+    "texts": 7944,
+    "tokens": 176970,
+    "whitespace_words": 117222,
+    "tokens_per_word": 1.5096995444541128,
+    "characters_per_token": 3.9665027970842517,
+    "exact_round_trips": 7944,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": 96,
-    "byte_fallback_token_percent": 0.05459011918842689,
-    "over_510_token_percent": 0.01260239445494644,
+    "byte_fallback_tokens": 192,
+    "byte_fallback_token_percent": 0.10849296490930667,
+    "over_510_token_percent": 0.012588116817724069,
     "sequence_p95": 73
    },
    "bangla": {
@@ -864,31 +865,31 @@
    },
    "bangla-reviews": {
     "texts": 1500,
-    "tokens": 32447,
-    "whitespace_words": 20698,
-    "tokens_per_word": 1.5676393854478694,
-    "characters_per_token": 3.786205196166055,
+    "tokens": 32704,
+    "whitespace_words": 20907,
+    "tokens_per_word": 1.5642607739034773,
+    "characters_per_token": 3.786937377690802,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": 4,
-    "byte_fallback_token_percent": 0.012327796098252535,
+    "byte_fallback_tokens": 12,
+    "byte_fallback_token_percent": 0.03669275929549902,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 59
+    "sequence_p95": 60
    },
    "banglish": {
     "texts": 1500,
-    "tokens": 27331,
-    "whitespace_words": 18738,
-    "tokens_per_word": 1.4585868289038317,
-    "characters_per_token": 3.909333723610552,
+    "tokens": 27258,
+    "whitespace_words": 18714,
+    "tokens_per_word": 1.4565565886502083,
+    "characters_per_token": 3.929415217550811,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": 17,
-    "byte_fallback_token_percent": 0.062200431744173286,
+    "byte_fallback_tokens": 32,
+    "byte_fallback_token_percent": 0.11739672756621909,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 50
+    "sequence_p95": 47
    },
    "code-mixed": {
     "texts": 226,
@@ -906,10 +907,10 @@
    },
    "english": {
     "texts": 1500,
-    "tokens": 13602,
-    "whitespace_words": 9545,
-    "tokens_per_word": 1.425039287585123,
-    "characters_per_token": 3.5210263196588736,
+    "tokens": 13553,
+    "whitespace_words": 9541,
+    "tokens_per_word": 1.4205009957027566,
+    "characters_per_token": 3.530509850217664,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
@@ -920,47 +921,47 @@
    },
    "latin-reviews": {
     "texts": 1500,
-    "tokens": 26053,
-    "whitespace_words": 16781,
-    "tokens_per_word": 1.5525296466241583,
-    "characters_per_token": 3.6745480366944308,
+    "tokens": 26015,
+    "whitespace_words": 16910,
+    "tokens_per_word": 1.5384387936132466,
+    "characters_per_token": 3.70005765904286,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": 11,
-    "byte_fallback_token_percent": 0.04222162514873527,
+    "byte_fallback_tokens": 63,
+    "byte_fallback_token_percent": 0.2421679800115318,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 49
+    "sequence_p95": 50
    },
    "mixed-script": {
-    "texts": 209,
-    "tokens": 8682,
-    "whitespace_words": 5335,
-    "tokens_per_word": 1.6273664479850047,
-    "characters_per_token": 3.5914535821239344,
-    "exact_round_trips": 209,
+    "texts": 218,
+    "tokens": 9699,
+    "whitespace_words": 5933,
+    "tokens_per_word": 1.6347547615034552,
+    "characters_per_token": 3.5394370553665326,
+    "exact_round_trips": 218,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": 40,
-    "byte_fallback_token_percent": 0.46072333563695,
+    "byte_fallback_tokens": 61,
+    "byte_fallback_token_percent": 0.6289308176100629,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 111
+    "sequence_p95": 129
    }
   },
   "SentencePiece BPE 27,760": {
    "all": {
-    "texts": 7935,
-    "tokens": 177238,
-    "whitespace_words": 116314,
-    "tokens_per_word": 1.523789053768248,
-    "characters_per_token": 3.9329319897538904,
-    "exact_round_trips": 7935,
+    "texts": 7944,
+    "tokens": 178288,
+    "whitespace_words": 117222,
+    "tokens_per_word": 1.5209431676647729,
+    "characters_per_token": 3.9371802925603516,
+    "exact_round_trips": 7944,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": 96,
-    "byte_fallback_token_percent": 0.05416445683205633,
-    "over_510_token_percent": 0.01260239445494644,
-    "sequence_p95": 74
+    "byte_fallback_tokens": 192,
+    "byte_fallback_token_percent": 0.10769092703939694,
+    "over_510_token_percent": 0.012588116817724069,
+    "sequence_p95": 73
    },
    "bangla": {
     "texts": 1500,
@@ -978,31 +979,31 @@
    },
    "bangla-reviews": {
     "texts": 1500,
-    "tokens": 32306,
-    "whitespace_words": 20698,
-    "tokens_per_word": 1.560827133056334,
-    "characters_per_token": 3.8027301430074907,
+    "tokens": 32639,
+    "whitespace_words": 20907,
+    "tokens_per_word": 1.561151767350648,
+    "characters_per_token": 3.7944789975183064,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": 4,
-    "byte_fallback_token_percent": 0.012381600941001672,
+    "byte_fallback_tokens": 12,
+    "byte_fallback_token_percent": 0.03676583228652839,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 58
+    "sequence_p95": 59
    },
    "banglish": {
     "texts": 1500,
-    "tokens": 27804,
-    "whitespace_words": 18738,
-    "tokens_per_word": 1.4838296509766251,
-    "characters_per_token": 3.8428283700187023,
+    "tokens": 27665,
+    "whitespace_words": 18714,
+    "tokens_per_word": 1.478305012290264,
+    "characters_per_token": 3.8716067232965843,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": 17,
-    "byte_fallback_token_percent": 0.06114228168608833,
+    "byte_fallback_tokens": 32,
+    "byte_fallback_token_percent": 0.11566961865172601,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 50
+    "sequence_p95": 49
    },
    "code-mixed": {
     "texts": 226,
@@ -1020,10 +1021,10 @@
    },
    "english": {
     "texts": 1500,
-    "tokens": 13802,
-    "whitespace_words": 9545,
-    "tokens_per_word": 1.4459926663174436,
-    "characters_per_token": 3.4700043471960584,
+    "tokens": 13742,
+    "whitespace_words": 9541,
+    "tokens_per_word": 1.4403102400167698,
+    "characters_per_token": 3.481953136370252,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
@@ -1034,46 +1035,46 @@
    },
    "latin-reviews": {
     "texts": 1500,
-    "tokens": 26333,
-    "whitespace_words": 16781,
-    "tokens_per_word": 1.5692151838388655,
-    "characters_per_token": 3.635476398435423,
+    "tokens": 26294,
+    "whitespace_words": 16910,
+    "tokens_per_word": 1.5549379065641633,
+    "characters_per_token": 3.6607971400319466,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": 11,
-    "byte_fallback_token_percent": 0.041772680666843885,
+    "byte_fallback_tokens": 63,
+    "byte_fallback_token_percent": 0.23959838746482087,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 50
+    "sequence_p95": 51
    },
    "mixed-script": {
-    "texts": 209,
-    "tokens": 8697,
-    "whitespace_words": 5335,
-    "tokens_per_word": 1.630178069353327,
-    "characters_per_token": 3.585259284810854,
-    "exact_round_trips": 209,
+    "texts": 218,
+    "tokens": 9652,
+    "whitespace_words": 5933,
+    "tokens_per_word": 1.6268329681442777,
+    "characters_per_token": 3.556672192291753,
+    "exact_round_trips": 218,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
-    "byte_fallback_tokens": 40,
-    "byte_fallback_token_percent": 0.4599287110497873,
+    "byte_fallback_tokens": 61,
+    "byte_fallback_token_percent": 0.6319933692498964,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 108
+    "sequence_p95": 132
    }
   },
   "tiktoken o200k_base": {
    "all": {
-    "texts": 7935,
-    "tokens": 235503,
-    "whitespace_words": 116314,
-    "tokens_per_word": 2.0247175748405177,
-    "characters_per_token": 2.959898600017834,
-    "exact_round_trips": 7935,
+    "texts": 7944,
+    "tokens": 237201,
+    "whitespace_words": 117222,
+    "tokens_per_word": 2.023519475866305,
+    "characters_per_token": 2.959312987719276,
+    "exact_round_trips": 7944,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
-    "over_510_token_percent": 0.0630119722747322,
+    "over_510_token_percent": 0.06294058408862034,
     "sequence_p95": 108
    },
    "bangla": {
@@ -1092,31 +1093,31 @@
    },
    "bangla-reviews": {
     "texts": 1500,
-    "tokens": 46717,
-    "whitespace_words": 20698,
-    "tokens_per_word": 2.257077978548652,
-    "characters_per_token": 2.629685125329109,
+    "tokens": 47151,
+    "whitespace_words": 20907,
+    "tokens_per_word": 2.255273353422299,
+    "characters_per_token": 2.626625098089118,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 84
+    "sequence_p95": 86
    },
    "banglish": {
     "texts": 1500,
-    "tokens": 34199,
-    "whitespace_words": 18738,
-    "tokens_per_word": 1.825114740100331,
-    "characters_per_token": 3.124243398929793,
+    "tokens": 34261,
+    "whitespace_words": 18714,
+    "tokens_per_word": 1.8307684086779952,
+    "characters_per_token": 3.1262368290476052,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.06666666666666667,
-    "sequence_p95": 62
+    "sequence_p95": 60
    },
    "code-mixed": {
     "texts": 226,
@@ -1134,61 +1135,61 @@
    },
    "english": {
     "texts": 1500,
-    "tokens": 11343,
-    "whitespace_words": 9545,
-    "tokens_per_word": 1.1883708748035622,
-    "characters_per_token": 4.222251608921802,
+    "tokens": 11333,
+    "whitespace_words": 9541,
+    "tokens_per_word": 1.1878209831254585,
+    "characters_per_token": 4.222094767493162,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 12
+    "sequence_p95": 13
    },
    "latin-reviews": {
     "texts": 1500,
-    "tokens": 23716,
-    "whitespace_words": 16781,
-    "tokens_per_word": 1.413265002085692,
-    "characters_per_token": 4.036641929499073,
+    "tokens": 23850,
+    "whitespace_words": 16910,
+    "tokens_per_word": 1.410408042578356,
+    "characters_per_token": 4.035932914046121,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 44
+    "sequence_p95": 46
    },
    "mixed-script": {
-    "texts": 209,
-    "tokens": 11140,
-    "whitespace_words": 5335,
-    "tokens_per_word": 2.0880974695407684,
-    "characters_per_token": 2.7990125673249553,
-    "exact_round_trips": 209,
+    "texts": 218,
+    "tokens": 12218,
+    "whitespace_words": 5933,
+    "tokens_per_word": 2.059329175796393,
+    "characters_per_token": 2.8097069896873466,
+    "exact_round_trips": 218,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 143
+    "sequence_p95": 167
    }
   },
   "tiktoken cl100k_base": {
    "all": {
-    "texts": 7935,
-    "tokens": 605823,
-    "whitespace_words": 116314,
-    "tokens_per_word": 5.208513162645941,
-    "characters_per_token": 1.1506083460020502,
-    "exact_round_trips": 7935,
+    "texts": 7944,
+    "tokens": 610792,
+    "whitespace_words": 117222,
+    "tokens_per_word": 5.210557745133166,
+    "characters_per_token": 1.1492488441236952,
+    "exact_round_trips": 7944,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
-    "over_510_token_percent": 2.58349086326402,
-    "sequence_p95": 338
+    "over_510_token_percent": 2.6812688821752264,
+    "sequence_p95": 339
    },
    "bangla": {
     "texts": 1500,
@@ -1206,31 +1207,31 @@
    },
    "bangla-reviews": {
     "texts": 1500,
-    "tokens": 150758,
-    "whitespace_words": 20698,
-    "tokens_per_word": 7.2836989081070636,
-    "characters_per_token": 0.8148887621220764,
+    "tokens": 152395,
+    "whitespace_words": 20907,
+    "tokens_per_word": 7.289185440283159,
+    "characters_per_token": 0.8126775812854753,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
-    "over_510_token_percent": 1.0,
-    "sequence_p95": 271
+    "over_510_token_percent": 1.1333333333333333,
+    "sequence_p95": 264
    },
    "banglish": {
     "texts": 1500,
-    "tokens": 37773,
-    "whitespace_words": 18738,
-    "tokens_per_word": 2.015850144092219,
-    "characters_per_token": 2.8286342096206285,
+    "tokens": 37956,
+    "whitespace_words": 18714,
+    "tokens_per_word": 2.0282141712087207,
+    "characters_per_token": 2.821899040994836,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.06666666666666667,
-    "sequence_p95": 69
+    "sequence_p95": 66
    },
    "code-mixed": {
     "texts": 226,
@@ -1248,10 +1249,10 @@
    },
    "english": {
     "texts": 1500,
-    "tokens": 11883,
-    "whitespace_words": 9545,
-    "tokens_per_word": 1.2449449973808278,
-    "characters_per_token": 4.030379533787764,
+    "tokens": 11849,
+    "whitespace_words": 9541,
+    "tokens_per_word": 1.2419033644272088,
+    "characters_per_token": 4.038231074352266,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
@@ -1262,47 +1263,47 @@
    },
    "latin-reviews": {
     "texts": 1500,
-    "tokens": 25327,
-    "whitespace_words": 16781,
-    "tokens_per_word": 1.5092664322745963,
-    "characters_per_token": 3.7798791803213962,
+    "tokens": 25434,
+    "whitespace_words": 16910,
+    "tokens_per_word": 1.50408042578356,
+    "characters_per_token": 3.7845796964692933,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 48
+    "sequence_p95": 49
    },
    "mixed-script": {
-    "texts": 209,
-    "tokens": 32960,
-    "whitespace_words": 5335,
-    "tokens_per_word": 6.178069353327086,
-    "characters_per_token": 0.9460254854368932,
-    "exact_round_trips": 209,
+    "texts": 218,
+    "tokens": 36036,
+    "whitespace_words": 5933,
+    "tokens_per_word": 6.073824372155739,
+    "characters_per_token": 0.9526307026307026,
+    "exact_round_trips": 218,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
-    "over_510_token_percent": 2.3923444976076556,
-    "sequence_p95": 432
+    "over_510_token_percent": 5.045871559633028,
+    "sequence_p95": 519
    }
   },
   "BanglaBERT (csebuetnlp)": {
    "all": {
-    "texts": 7935,
-    "tokens": 198464,
-    "whitespace_words": 116314,
-    "tokens_per_word": 1.7062778341386247,
-    "characters_per_token": 3.512299459851661,
-    "exact_round_trips": 3863,
-    "round_trip_percent": 48.683049779458095,
-    "texts_with_unknowns": 834,
+    "texts": 7944,
+    "tokens": 199605,
+    "whitespace_words": 117222,
+    "tokens_per_word": 1.7027946972411323,
+    "characters_per_token": 3.516705493349365,
+    "exact_round_trips": 3899,
+    "round_trip_percent": 49.081067472306145,
+    "texts_with_unknowns": 856,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
-    "over_510_token_percent": 0.01260239445494644,
-    "sequence_p95": 80
+    "over_510_token_percent": 0.012588116817724069,
+    "sequence_p95": 79
    },
    "bangla": {
     "texts": 1500,
@@ -1320,31 +1321,31 @@
    },
    "bangla-reviews": {
     "texts": 1500,
-    "tokens": 27867,
-    "whitespace_words": 20698,
-    "tokens_per_word": 1.3463619673398397,
-    "characters_per_token": 4.408475975167761,
-    "exact_round_trips": 516,
-    "round_trip_percent": 34.4,
-    "texts_with_unknowns": 106,
+    "tokens": 28002,
+    "whitespace_words": 20907,
+    "tokens_per_word": 1.3393600229588176,
+    "characters_per_token": 4.422826940932791,
+    "exact_round_trips": 505,
+    "round_trip_percent": 33.666666666666664,
+    "texts_with_unknowns": 123,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 53
+    "sequence_p95": 52
    },
    "banglish": {
     "texts": 1500,
-    "tokens": 43595,
-    "whitespace_words": 18738,
-    "tokens_per_word": 2.3265556622905326,
-    "characters_per_token": 2.4508773941965822,
-    "exact_round_trips": 883,
-    "round_trip_percent": 58.86666666666667,
-    "texts_with_unknowns": 272,
+    "tokens": 43599,
+    "whitespace_words": 18714,
+    "tokens_per_word": 2.3297531260019237,
+    "characters_per_token": 2.456661850042432,
+    "exact_round_trips": 902,
+    "round_trip_percent": 60.13333333333333,
+    "texts_with_unknowns": 278,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.06666666666666667,
-    "sequence_p95": 79
+    "sequence_p95": 76
    },
    "code-mixed": {
     "texts": 226,
@@ -1362,12 +1363,12 @@
    },
    "english": {
     "texts": 1500,
-    "tokens": 16792,
-    "whitespace_words": 9545,
-    "tokens_per_word": 1.7592456783656365,
-    "characters_per_token": 2.8521319676036208,
-    "exact_round_trips": 985,
-    "round_trip_percent": 65.66666666666667,
+    "tokens": 16703,
+    "whitespace_words": 9541,
+    "tokens_per_word": 1.7506550676029766,
+    "characters_per_token": 2.8646949649763513,
+    "exact_round_trips": 998,
+    "round_trip_percent": 66.53333333333333,
     "texts_with_unknowns": 0,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
@@ -1376,43 +1377,43 @@
    },
    "latin-reviews": {
     "texts": 1500,
-    "tokens": 35268,
-    "whitespace_words": 16781,
-    "tokens_per_word": 2.101662594601037,
-    "characters_per_token": 2.714443688329364,
-    "exact_round_trips": 959,
-    "round_trip_percent": 63.93333333333333,
-    "texts_with_unknowns": 163,
+    "tokens": 35440,
+    "whitespace_words": 16910,
+    "tokens_per_word": 2.0958013010053222,
+    "characters_per_token": 2.716055304740406,
+    "exact_round_trips": 980,
+    "round_trip_percent": 65.33333333333333,
+    "texts_with_unknowns": 161,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 66
+    "sequence_p95": 67
    },
    "mixed-script": {
-    "texts": 209,
-    "tokens": 8198,
-    "whitespace_words": 5335,
-    "tokens_per_word": 1.5366447985004685,
-    "characters_per_token": 3.8034886557697,
-    "exact_round_trips": 44,
-    "round_trip_percent": 21.05263157894737,
-    "texts_with_unknowns": 39,
+    "texts": 218,
+    "tokens": 9117,
+    "whitespace_words": 5933,
+    "tokens_per_word": 1.5366593628855554,
+    "characters_per_token": 3.7653833497861138,
+    "exact_round_trips": 38,
+    "round_trip_percent": 17.431192660550458,
+    "texts_with_unknowns": 40,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 99
+    "sequence_p95": 120
    }
   },
   "Bangla-BERT (sagorsarker)": {
    "all": {
-    "texts": 7935,
-    "tokens": 193525,
-    "whitespace_words": 116314,
-    "tokens_per_word": 1.6638151899169489,
-    "characters_per_token": 3.6019377341428758,
-    "exact_round_trips": 53,
-    "round_trip_percent": 0.6679269061121613,
-    "texts_with_unknowns": 5843,
+    "texts": 7944,
+    "tokens": 194495,
+    "whitespace_words": 117222,
+    "tokens_per_word": 1.6592021975397109,
+    "characters_per_token": 3.609100491015193,
+    "exact_round_trips": 50,
+    "round_trip_percent": 0.6294058408862034,
+    "texts_with_unknowns": 5866,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
@@ -1434,31 +1435,31 @@
    },
    "bangla-reviews": {
     "texts": 1500,
-    "tokens": 38586,
-    "whitespace_words": 20698,
-    "tokens_per_word": 1.8642380906367766,
-    "characters_per_token": 3.183823148292127,
-    "exact_round_trips": 18,
-    "round_trip_percent": 1.2,
-    "texts_with_unknowns": 323,
+    "tokens": 38861,
+    "whitespace_words": 20907,
+    "tokens_per_word": 1.8587554407614675,
+    "characters_per_token": 3.186948354391292,
+    "exact_round_trips": 15,
+    "round_trip_percent": 1.0,
+    "texts_with_unknowns": 339,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 71
+    "sequence_p95": 70
    },
    "banglish": {
     "texts": 1500,
-    "tokens": 22649,
-    "whitespace_words": 18738,
-    "tokens_per_word": 1.2087202476251468,
-    "characters_per_token": 4.717470970020751,
+    "tokens": 22603,
+    "whitespace_words": 18714,
+    "tokens_per_word": 1.2078123330127177,
+    "characters_per_token": 4.738663009335044,
     "exact_round_trips": 1,
     "round_trip_percent": 0.06666666666666667,
-    "texts_with_unknowns": 1499,
+    "texts_with_unknowns": 1498,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 41
+    "sequence_p95": 40
    },
    "code-mixed": {
     "texts": 226,
@@ -1476,10 +1477,10 @@
    },
    "english": {
     "texts": 1500,
-    "tokens": 12326,
-    "whitespace_words": 9545,
-    "tokens_per_word": 1.2913567312729177,
-    "characters_per_token": 3.8855265292876844,
+    "tokens": 12275,
+    "whitespace_words": 9541,
+    "tokens_per_word": 1.2865527722460959,
+    "characters_per_token": 3.8980855397148675,
     "exact_round_trips": 0,
     "round_trip_percent": 0.0,
     "texts_with_unknowns": 1500,
@@ -1490,46 +1491,46 @@
    },
    "latin-reviews": {
     "texts": 1500,
-    "tokens": 20755,
-    "whitespace_words": 16781,
-    "tokens_per_word": 1.2368154460401646,
-    "characters_per_token": 4.612527101903156,
+    "tokens": 20802,
+    "whitespace_words": 16910,
+    "tokens_per_word": 1.230159668835009,
+    "characters_per_token": 4.62729545236035,
     "exact_round_trips": 0,
     "round_trip_percent": 0.0,
     "texts_with_unknowns": 1500,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 39
+    "sequence_p95": 40
    },
    "mixed-script": {
-    "texts": 209,
-    "tokens": 9261,
-    "whitespace_words": 5335,
-    "tokens_per_word": 1.7358950328022493,
-    "characters_per_token": 3.3669150199762443,
+    "texts": 218,
+    "tokens": 10006,
+    "whitespace_words": 5933,
+    "tokens_per_word": 1.686499241530423,
+    "characters_per_token": 3.4308414951029382,
     "exact_round_trips": 0,
     "round_trip_percent": 0.0,
-    "texts_with_unknowns": 208,
+    "texts_with_unknowns": 216,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 116
+    "sequence_p95": 148
    }
   },
   "MuRIL (Google)": {
    "all": {
-    "texts": 7935,
-    "tokens": 180864,
-    "whitespace_words": 116314,
-    "tokens_per_word": 1.554963289027976,
-    "characters_per_token": 3.8540837314225054,
-    "exact_round_trips": 3778,
-    "round_trip_percent": 47.61184625078765,
-    "texts_with_unknowns": 581,
+    "texts": 7944,
+    "tokens": 182094,
+    "whitespace_words": 117222,
+    "tokens_per_word": 1.5534114756615653,
+    "characters_per_token": 3.8548881346996606,
+    "exact_round_trips": 3805,
+    "round_trip_percent": 47.89778449144008,
+    "texts_with_unknowns": 614,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
-    "over_510_token_percent": 0.01260239445494644,
+    "over_510_token_percent": 0.012588116817724069,
     "sequence_p95": 75
    },
    "bangla": {
@@ -1548,31 +1549,31 @@
    },
    "bangla-reviews": {
     "texts": 1500,
-    "tokens": 31099,
-    "whitespace_words": 20698,
-    "tokens_per_word": 1.502512320030921,
-    "characters_per_token": 3.95031994597897,
-    "exact_round_trips": 483,
-    "round_trip_percent": 32.2,
-    "texts_with_unknowns": 179,
+    "tokens": 31338,
+    "whitespace_words": 20907,
+    "tokens_per_word": 1.4989238054240206,
+    "characters_per_token": 3.9520071478715937,
+    "exact_round_trips": 481,
+    "round_trip_percent": 32.06666666666667,
+    "texts_with_unknowns": 194,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 57
+    "sequence_p95": 58
    },
    "banglish": {
     "texts": 1500,
-    "tokens": 36023,
-    "whitespace_words": 18738,
-    "tokens_per_word": 1.9224570391717366,
-    "characters_per_token": 2.966049468395192,
-    "exact_round_trips": 877,
-    "round_trip_percent": 58.46666666666667,
-    "texts_with_unknowns": 53,
+    "tokens": 36101,
+    "whitespace_words": 18714,
+    "tokens_per_word": 1.9290905204659614,
+    "characters_per_token": 2.966898423866375,
+    "exact_round_trips": 888,
+    "round_trip_percent": 59.2,
+    "texts_with_unknowns": 59,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.06666666666666667,
-    "sequence_p95": 67
+    "sequence_p95": 65
    },
    "code-mixed": {
     "texts": 226,
@@ -1590,12 +1591,12 @@
    },
    "english": {
     "texts": 1500,
-    "tokens": 12571,
-    "whitespace_words": 9545,
-    "tokens_per_word": 1.3170246202200104,
-    "characters_per_token": 3.809800334102299,
-    "exact_round_trips": 985,
-    "round_trip_percent": 65.66666666666667,
+    "tokens": 12515,
+    "whitespace_words": 9541,
+    "tokens_per_word": 1.3117073682003983,
+    "characters_per_token": 3.8233320015980823,
+    "exact_round_trips": 998,
+    "round_trip_percent": 66.53333333333333,
     "texts_with_unknowns": 0,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
@@ -1604,47 +1605,47 @@
    },
    "latin-reviews": {
     "texts": 1500,
-    "tokens": 25021,
-    "whitespace_words": 16781,
-    "tokens_per_word": 1.491031523747095,
-    "characters_per_token": 3.8261060709004435,
-    "exact_round_trips": 888,
-    "round_trip_percent": 59.2,
-    "texts_with_unknowns": 244,
+    "tokens": 25173,
+    "whitespace_words": 16910,
+    "tokens_per_word": 1.4886457717327026,
+    "characters_per_token": 3.823819171334366,
+    "exact_round_trips": 903,
+    "round_trip_percent": 60.2,
+    "texts_with_unknowns": 253,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 46
+    "sequence_p95": 49
    },
    "mixed-script": {
-    "texts": 209,
-    "tokens": 8019,
-    "whitespace_words": 5335,
-    "tokens_per_word": 1.5030927835051546,
-    "characters_per_token": 3.8883900735752586,
-    "exact_round_trips": 41,
-    "round_trip_percent": 19.617224880382775,
-    "texts_with_unknowns": 61,
+    "texts": 218,
+    "tokens": 8836,
+    "whitespace_words": 5933,
+    "tokens_per_word": 1.4892971515253666,
+    "characters_per_token": 3.8851290176550477,
+    "exact_round_trips": 31,
+    "round_trip_percent": 14.220183486238533,
+    "texts_with_unknowns": 64,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 99
+    "sequence_p95": 127
    }
   },
   "mBERT cased": {
    "all": {
-    "texts": 7935,
-    "tokens": 278305,
-    "whitespace_words": 116314,
-    "tokens_per_word": 2.3927042316488127,
-    "characters_per_token": 2.504680117137673,
-    "exact_round_trips": 3748,
-    "round_trip_percent": 47.23377441713926,
-    "texts_with_unknowns": 1032,
+    "texts": 7944,
+    "tokens": 279889,
+    "whitespace_words": 117222,
+    "tokens_per_word": 2.3876831993994303,
+    "characters_per_token": 2.507965657814348,
+    "exact_round_trips": 3775,
+    "round_trip_percent": 47.52014098690836,
+    "texts_with_unknowns": 1089,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
-    "over_510_token_percent": 0.1638311279143037,
-    "sequence_p95": 126
+    "over_510_token_percent": 0.16364551863041288,
+    "sequence_p95": 128
    },
    "bangla": {
     "texts": 1500,
@@ -1662,31 +1663,31 @@
    },
    "bangla-reviews": {
     "texts": 1500,
-    "tokens": 58234,
-    "whitespace_words": 20698,
-    "tokens_per_word": 2.8135085515508744,
-    "characters_per_token": 2.1096095064738813,
-    "exact_round_trips": 484,
-    "round_trip_percent": 32.266666666666666,
-    "texts_with_unknowns": 178,
+    "tokens": 58530,
+    "whitespace_words": 20907,
+    "tokens_per_word": 2.799540823647582,
+    "characters_per_token": 2.1159747138219718,
+    "exact_round_trips": 482,
+    "round_trip_percent": 32.13333333333333,
+    "texts_with_unknowns": 193,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 105
+    "sequence_p95": 104
    },
    "banglish": {
     "texts": 1500,
-    "tokens": 37722,
-    "whitespace_words": 18738,
-    "tokens_per_word": 2.0131284021773936,
-    "characters_per_token": 2.8324585122740045,
-    "exact_round_trips": 872,
-    "round_trip_percent": 58.13333333333333,
-    "texts_with_unknowns": 284,
+    "tokens": 37720,
+    "whitespace_words": 18714,
+    "tokens_per_word": 2.0156032916533078,
+    "characters_per_token": 2.839554612937434,
+    "exact_round_trips": 883,
+    "round_trip_percent": 58.86666666666667,
+    "texts_with_unknowns": 305,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.06666666666666667,
-    "sequence_p95": 71
+    "sequence_p95": 67
    },
    "code-mixed": {
     "texts": 226,
@@ -1704,61 +1705,61 @@
    },
    "english": {
     "texts": 1500,
-    "tokens": 13202,
-    "whitespace_words": 9545,
-    "tokens_per_word": 1.383132530120482,
-    "characters_per_token": 3.6277079230419633,
-    "exact_round_trips": 985,
-    "round_trip_percent": 65.66666666666667,
+    "tokens": 13144,
+    "whitespace_words": 9541,
+    "tokens_per_word": 1.377633371763966,
+    "characters_per_token": 3.640368228849665,
+    "exact_round_trips": 998,
+    "round_trip_percent": 66.53333333333333,
     "texts_with_unknowns": 0,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 15
+    "sequence_p95": 14
    },
    "latin-reviews": {
     "texts": 1500,
-    "tokens": 26793,
-    "whitespace_words": 16781,
-    "tokens_per_word": 1.5966271378344556,
-    "characters_per_token": 3.5730601276452805,
-    "exact_round_trips": 889,
-    "round_trip_percent": 59.266666666666666,
-    "texts_with_unknowns": 268,
+    "tokens": 26969,
+    "whitespace_words": 16910,
+    "tokens_per_word": 1.5948551153163808,
+    "characters_per_token": 3.5691720123104305,
+    "exact_round_trips": 904,
+    "round_trip_percent": 60.266666666666666,
+    "texts_with_unknowns": 284,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 49
+    "sequence_p95": 52
    },
    "mixed-script": {
-    "texts": 209,
-    "tokens": 13664,
-    "whitespace_words": 5335,
-    "tokens_per_word": 2.5611996251171507,
-    "characters_per_token": 2.281981850117096,
-    "exact_round_trips": 41,
-    "round_trip_percent": 19.617224880382775,
-    "texts_with_unknowns": 61,
+    "texts": 218,
+    "tokens": 14836,
+    "whitespace_words": 5933,
+    "tokens_per_word": 2.5005899207820663,
+    "characters_per_token": 2.3138986249662983,
+    "exact_round_trips": 31,
+    "round_trip_percent": 14.220183486238533,
+    "texts_with_unknowns": 66,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 173
+    "sequence_p95": 198
    }
   },
   "XLM-R / mE5 / BGE-M3": {
    "all": {
-    "texts": 7935,
-    "tokens": 224397,
-    "whitespace_words": 116314,
-    "tokens_per_word": 1.9292346579087642,
-    "characters_per_token": 3.106391796681774,
-    "exact_round_trips": 7449,
-    "round_trip_percent": 93.87523629489603,
-    "texts_with_unknowns": 30,
+    "texts": 7944,
+    "tokens": 225881,
+    "whitespace_words": 117222,
+    "tokens_per_word": 1.9269505724181468,
+    "characters_per_token": 3.107618613340653,
+    "exact_round_trips": 7429,
+    "round_trip_percent": 93.5171198388721,
+    "texts_with_unknowns": 50,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
-    "over_510_token_percent": 0.05040957781978576,
-    "sequence_p95": 100
+    "over_510_token_percent": 0.050352467270896276,
+    "sequence_p95": 101
    },
    "bangla": {
     "texts": 1500,
@@ -1776,31 +1777,31 @@
    },
    "bangla-reviews": {
     "texts": 1500,
-    "tokens": 41889,
-    "whitespace_words": 20698,
-    "tokens_per_word": 2.023818726447,
-    "characters_per_token": 2.9327747141254266,
-    "exact_round_trips": 1463,
-    "round_trip_percent": 97.53333333333333,
-    "texts_with_unknowns": 9,
+    "tokens": 42238,
+    "whitespace_words": 20907,
+    "tokens_per_word": 2.020280288898455,
+    "characters_per_token": 2.9321464084473696,
+    "exact_round_trips": 1453,
+    "round_trip_percent": 96.86666666666666,
+    "texts_with_unknowns": 19,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 75
+    "sequence_p95": 77
    },
    "banglish": {
     "texts": 1500,
-    "tokens": 34625,
-    "whitespace_words": 18738,
-    "tokens_per_word": 1.8478492902124026,
-    "characters_per_token": 3.0858050541516246,
-    "exact_round_trips": 1266,
-    "round_trip_percent": 84.4,
-    "texts_with_unknowns": 0,
+    "tokens": 34679,
+    "whitespace_words": 18714,
+    "tokens_per_word": 1.8531046275515657,
+    "characters_per_token": 3.0885550333054588,
+    "exact_round_trips": 1254,
+    "round_trip_percent": 83.6,
+    "texts_with_unknowns": 3,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.06666666666666667,
-    "sequence_p95": 66
+    "sequence_p95": 62
    },
    "code-mixed": {
     "texts": 226,
@@ -1818,10 +1819,10 @@
    },
    "english": {
     "texts": 1500,
-    "tokens": 13186,
-    "whitespace_words": 9545,
-    "tokens_per_word": 1.3814562598218962,
-    "characters_per_token": 3.6321098134384955,
+    "tokens": 13144,
+    "whitespace_words": 9541,
+    "tokens_per_word": 1.377633371763966,
+    "characters_per_token": 3.640368228849665,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
@@ -1832,47 +1833,47 @@
    },
    "latin-reviews": {
     "texts": 1500,
-    "tokens": 25392,
-    "whitespace_words": 16781,
-    "tokens_per_word": 1.5131398605565818,
-    "characters_per_token": 3.770203213610586,
-    "exact_round_trips": 1477,
-    "round_trip_percent": 98.46666666666667,
-    "texts_with_unknowns": 15,
+    "tokens": 25506,
+    "whitespace_words": 16910,
+    "tokens_per_word": 1.5083382613837966,
+    "characters_per_token": 3.7738963381165216,
+    "exact_round_trips": 1474,
+    "round_trip_percent": 98.26666666666667,
+    "texts_with_unknowns": 18,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 47
+    "sequence_p95": 49
    },
    "mixed-script": {
-    "texts": 209,
-    "tokens": 10385,
-    "whitespace_words": 5335,
-    "tokens_per_word": 1.9465791940018744,
-    "characters_per_token": 3.0025036109773713,
-    "exact_round_trips": 201,
-    "round_trip_percent": 96.17224880382776,
-    "texts_with_unknowns": 1,
+    "texts": 218,
+    "tokens": 11394,
+    "whitespace_words": 5933,
+    "tokens_per_word": 1.920444968818473,
+    "characters_per_token": 3.0129015271195367,
+    "exact_round_trips": 206,
+    "round_trip_percent": 94.4954128440367,
+    "texts_with_unknowns": 5,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 130
+    "sequence_p95": 157
    }
   },
   "Qwen3": {
    "all": {
-    "texts": 7935,
-    "tokens": 537634,
-    "whitespace_words": 116314,
-    "tokens_per_word": 4.622263871932871,
-    "characters_per_token": 1.296541885371833,
-    "exact_round_trips": 7935,
+    "texts": 7944,
+    "tokens": 541675,
+    "whitespace_words": 117222,
+    "tokens_per_word": 4.620932930678541,
+    "characters_per_token": 1.2958914478238797,
+    "exact_round_trips": 7944,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
-    "over_510_token_percent": 1.9407687460617518,
-    "sequence_p95": 296
+    "over_510_token_percent": 1.9889224572004027,
+    "sequence_p95": 298
    },
    "bangla": {
     "texts": 1500,
@@ -1890,31 +1891,31 @@
    },
    "bangla-reviews": {
     "texts": 1500,
-    "tokens": 130167,
-    "whitespace_words": 20698,
-    "tokens_per_word": 6.2888684897091505,
-    "characters_per_token": 0.9437952783731668,
+    "tokens": 131275,
+    "whitespace_words": 20907,
+    "tokens_per_word": 6.278997464963887,
+    "characters_per_token": 0.9434241096933917,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
-    "over_510_token_percent": 0.6,
-    "sequence_p95": 239
+    "over_510_token_percent": 0.7333333333333333,
+    "sequence_p95": 232
    },
    "banglish": {
     "texts": 1500,
-    "tokens": 38100,
-    "whitespace_words": 18738,
-    "tokens_per_word": 2.0333013128402175,
-    "characters_per_token": 2.8043569553805776,
+    "tokens": 38177,
+    "whitespace_words": 18714,
+    "tokens_per_word": 2.0400235118093404,
+    "characters_per_token": 2.8055635592110435,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.06666666666666667,
-    "sequence_p95": 70
+    "sequence_p95": 67
    },
    "code-mixed": {
     "texts": 226,
@@ -1932,10 +1933,10 @@
    },
    "english": {
     "texts": 1500,
-    "tokens": 11898,
-    "whitespace_words": 9545,
-    "tokens_per_word": 1.2465165007857517,
-    "characters_per_token": 4.0252983694738615,
+    "tokens": 11864,
+    "whitespace_words": 9541,
+    "tokens_per_word": 1.2434755266743527,
+    "characters_per_token": 4.033125421443021,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
@@ -1946,139 +1947,139 @@
    },
    "latin-reviews": {
     "texts": 1500,
-    "tokens": 25140,
-    "whitespace_words": 16781,
-    "tokens_per_word": 1.4981228770633455,
-    "characters_per_token": 3.80799522673031,
+    "tokens": 25247,
+    "whitespace_words": 16910,
+    "tokens_per_word": 1.4930218805440567,
+    "characters_per_token": 3.812611399374183,
     "exact_round_trips": 1500,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
     "over_510_token_percent": 0.0,
-    "sequence_p95": 47
+    "sequence_p95": 48
    },
    "mixed-script": {
-    "texts": 209,
-    "tokens": 28717,
-    "whitespace_words": 5335,
-    "tokens_per_word": 5.382755388940956,
-    "characters_per_token": 1.0858028345579274,
-    "exact_round_trips": 209,
+    "texts": 218,
+    "tokens": 31500,
+    "whitespace_words": 5933,
+    "tokens_per_word": 5.309287038597674,
+    "characters_per_token": 1.0898095238095238,
+    "exact_round_trips": 218,
     "round_trip_percent": 100.0,
     "texts_with_unknowns": 0,
     "byte_fallback_tokens": null,
     "byte_fallback_token_percent": null,
-    "over_510_token_percent": 1.9138755980861244,
-    "sequence_p95": 369
+    "over_510_token_percent": 2.7522935779816513,
+    "sequence_p95": 451
    }
   }
  },
  "memory": {
   "banglatok bn-bpe-58k": {
-   "baseline_rss_mib": 31.52,
-   "after_load_rss_mib": 59.12,
-   "peak_rss_mib": 60.06,
-   "load_delta_mib": 27.61,
+   "baseline_rss_mib": 29.91,
+   "after_load_rss_mib": 46.44,
+   "peak_rss_mib": 47.38,
+   "load_delta_mib": 16.53,
    "peak_growth_during_encode_mib": 0.94
   },
   "banglatok bn-bpe-28k": {
-   "baseline_rss_mib": 31.52,
-   "after_load_rss_mib": 52.12,
-   "peak_rss_mib": 52.83,
-   "load_delta_mib": 20.61,
-   "peak_growth_during_encode_mib": 0.7
+   "baseline_rss_mib": 30.19,
+   "after_load_rss_mib": 44.08,
+   "peak_rss_mib": 44.72,
+   "load_delta_mib": 13.89,
+   "peak_growth_during_encode_mib": 0.64
   },
   "BNLP bn_spm (SentencePiece)": {
-   "baseline_rss_mib": 31.39,
-   "after_load_rss_mib": 55.89,
-   "peak_rss_mib": 56.8,
-   "load_delta_mib": 24.5,
-   "peak_growth_during_encode_mib": 0.91
+   "baseline_rss_mib": 31.2,
+   "after_load_rss_mib": 53.22,
+   "peak_rss_mib": 53.95,
+   "load_delta_mib": 22.02,
+   "peak_growth_during_encode_mib": 0.73
   },
   "SentencePiece Unigram 57,925": {
-   "baseline_rss_mib": 31.44,
-   "after_load_rss_mib": 53.48,
-   "peak_rss_mib": 54.23,
-   "load_delta_mib": 22.05,
-   "peak_growth_during_encode_mib": 0.75
+   "baseline_rss_mib": 31.0,
+   "after_load_rss_mib": 51.56,
+   "peak_rss_mib": 52.75,
+   "load_delta_mib": 20.56,
+   "peak_growth_during_encode_mib": 1.19
   },
   "SentencePiece BPE 57,925": {
-   "baseline_rss_mib": 31.48,
-   "after_load_rss_mib": 46.64,
-   "peak_rss_mib": 47.27,
-   "load_delta_mib": 15.16,
-   "peak_growth_during_encode_mib": 0.62
+   "baseline_rss_mib": 31.25,
+   "after_load_rss_mib": 43.95,
+   "peak_rss_mib": 44.84,
+   "load_delta_mib": 12.7,
+   "peak_growth_during_encode_mib": 0.89
   },
   "SentencePiece Unigram 27,760": {
-   "baseline_rss_mib": 31.48,
-   "after_load_rss_mib": 42.44,
-   "peak_rss_mib": 43.36,
-   "load_delta_mib": 10.95,
-   "peak_growth_during_encode_mib": 0.92
+   "baseline_rss_mib": 31.19,
+   "after_load_rss_mib": 39.94,
+   "peak_rss_mib": 40.94,
+   "load_delta_mib": 8.75,
+   "peak_growth_during_encode_mib": 1.0
   },
   "SentencePiece BPE 27,760": {
-   "baseline_rss_mib": 31.48,
-   "after_load_rss_mib": 38.56,
-   "peak_rss_mib": 39.27,
-   "load_delta_mib": 7.08,
-   "peak_growth_during_encode_mib": 0.7
+   "baseline_rss_mib": 31.03,
+   "after_load_rss_mib": 35.73,
+   "peak_rss_mib": 36.88,
+   "load_delta_mib": 4.7,
+   "peak_growth_during_encode_mib": 1.14
   },
   "tiktoken o200k_base": {
-   "baseline_rss_mib": 31.53,
-   "after_load_rss_mib": 109.22,
-   "peak_rss_mib": 113.72,
-   "load_delta_mib": 77.69,
-   "peak_growth_during_encode_mib": 4.5
+   "baseline_rss_mib": 31.58,
+   "after_load_rss_mib": 107.28,
+   "peak_rss_mib": 112.03,
+   "load_delta_mib": 75.7,
+   "peak_growth_during_encode_mib": 4.75
   },
   "tiktoken cl100k_base": {
-   "baseline_rss_mib": 31.25,
-   "after_load_rss_mib": 71.8,
-   "peak_rss_mib": 74.25,
-   "load_delta_mib": 40.55,
+   "baseline_rss_mib": 31.58,
+   "after_load_rss_mib": 70.94,
+   "peak_rss_mib": 73.39,
+   "load_delta_mib": 39.36,
    "peak_growth_during_encode_mib": 2.45
   },
   "BanglaBERT (csebuetnlp)": {
-   "baseline_rss_mib": 31.48,
-   "after_load_rss_mib": 46.94,
-   "peak_rss_mib": 48.48,
-   "load_delta_mib": 15.45,
-   "peak_growth_during_encode_mib": 1.55
+   "baseline_rss_mib": 31.97,
+   "after_load_rss_mib": 45.23,
+   "peak_rss_mib": 47.25,
+   "load_delta_mib": 13.27,
+   "peak_growth_during_encode_mib": 2.02
   },
   "Bangla-BERT (sagorsarker)": {
-   "baseline_rss_mib": 31.52,
-   "after_load_rss_mib": 67.66,
-   "peak_rss_mib": 69.72,
-   "load_delta_mib": 36.14,
-   "peak_growth_during_encode_mib": 2.06
+   "baseline_rss_mib": 31.92,
+   "after_load_rss_mib": 66.08,
+   "peak_rss_mib": 68.28,
+   "load_delta_mib": 34.16,
+   "peak_growth_during_encode_mib": 2.2
   },
   "MuRIL (Google)": {
-   "baseline_rss_mib": 31.53,
-   "after_load_rss_mib": 91.92,
-   "peak_rss_mib": 91.92,
-   "load_delta_mib": 60.39,
+   "baseline_rss_mib": 31.55,
+   "after_load_rss_mib": 89.77,
+   "peak_rss_mib": 89.77,
+   "load_delta_mib": 58.22,
    "peak_growth_during_encode_mib": 0.0
   },
   "mBERT cased": {
-   "baseline_rss_mib": 31.44,
-   "after_load_rss_mib": 86.25,
-   "peak_rss_mib": 88.16,
-   "load_delta_mib": 54.81,
-   "peak_growth_during_encode_mib": 1.91
+   "baseline_rss_mib": 31.94,
+   "after_load_rss_mib": 84.09,
+   "peak_rss_mib": 86.36,
+   "load_delta_mib": 52.16,
+   "peak_growth_during_encode_mib": 2.27
   },
   "XLM-R / mE5 / BGE-M3": {
-   "baseline_rss_mib": 31.28,
-   "after_load_rss_mib": 410.53,
-   "peak_rss_mib": 413.06,
-   "load_delta_mib": 379.25,
-   "peak_growth_during_encode_mib": 2.53
+   "baseline_rss_mib": 31.97,
+   "after_load_rss_mib": 409.11,
+   "peak_rss_mib": 412.14,
+   "load_delta_mib": 377.14,
+   "peak_growth_during_encode_mib": 3.03
   },
   "Qwen3": {
-   "baseline_rss_mib": 31.48,
-   "after_load_rss_mib": 157.31,
-   "peak_rss_mib": 160.94,
-   "load_delta_mib": 125.83,
-   "peak_growth_during_encode_mib": 3.62
+   "baseline_rss_mib": 31.91,
+   "after_load_rss_mib": 155.69,
+   "peak_rss_mib": 159.73,
+   "load_delta_mib": 123.78,
+   "peak_growth_during_encode_mib": 4.05
   }
  },
  "retrieval": {
@@ -2091,13 +2092,57 @@
    },
    "bangla-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.8869,
-    "recall_at_1": 0.8417,
-    "recall_at_10": 0.9667
+    "mrr_at_10": 0.9429,
+    "recall_at_1": 0.9083,
+    "recall_at_10": 1.0
    },
    "banglish": {
     "queries": 120,
-    "mrr_at_10": 0.9903,
+    "mrr_at_10": 0.9958,
+    "recall_at_1": 0.9917,
+    "recall_at_10": 1.0
+   },
+   "code-mixed": {
+    "queries": 120,
+    "mrr_at_10": 0.9875,
+    "recall_at_1": 0.975,
+    "recall_at_10": 1.0
+   },
+   "english": {
+    "queries": 120,
+    "mrr_at_10": 0.9938,
+    "recall_at_1": 0.9875,
+    "recall_at_10": 1.0
+   },
+   "latin-reviews": {
+    "queries": 120,
+    "mrr_at_10": 0.9667,
+    "recall_at_1": 0.9417,
+    "recall_at_10": 1.0
+   },
+   "mixed-script": {
+    "queries": 120,
+    "mrr_at_10": 0.9799,
+    "recall_at_1": 0.9667,
+    "recall_at_10": 1.0
+   }
+  },
+  "banglatok bn-bpe-28k": {
+   "bangla": {
+    "queries": 120,
+    "mrr_at_10": 0.9812,
+    "recall_at_1": 0.9667,
+    "recall_at_10": 1.0
+   },
+   "bangla-reviews": {
+    "queries": 120,
+    "mrr_at_10": 0.9361,
+    "recall_at_1": 0.9,
+    "recall_at_10": 1.0
+   },
+   "banglish": {
+    "queries": 120,
+    "mrr_at_10": 0.9917,
     "recall_at_1": 0.9833,
     "recall_at_10": 1.0
    },
@@ -2115,58 +2160,14 @@
    },
    "latin-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.9572,
+    "mrr_at_10": 0.964,
     "recall_at_1": 0.9333,
     "recall_at_10": 1.0
    },
    "mixed-script": {
     "queries": 120,
-    "mrr_at_10": 0.9771,
-    "recall_at_1": 0.9583,
-    "recall_at_10": 1.0
-   }
-  },
-  "banglatok bn-bpe-28k": {
-   "bangla": {
-    "queries": 120,
-    "mrr_at_10": 0.9812,
+    "mrr_at_10": 0.9785,
     "recall_at_1": 0.9667,
-    "recall_at_10": 1.0
-   },
-   "bangla-reviews": {
-    "queries": 120,
-    "mrr_at_10": 0.8784,
-    "recall_at_1": 0.8333,
-    "recall_at_10": 0.9833
-   },
-   "banglish": {
-    "queries": 120,
-    "mrr_at_10": 0.984,
-    "recall_at_1": 0.9708,
-    "recall_at_10": 1.0
-   },
-   "code-mixed": {
-    "queries": 120,
-    "mrr_at_10": 0.9833,
-    "recall_at_1": 0.9667,
-    "recall_at_10": 1.0
-   },
-   "english": {
-    "queries": 120,
-    "mrr_at_10": 1.0,
-    "recall_at_1": 1.0,
-    "recall_at_10": 1.0
-   },
-   "latin-reviews": {
-    "queries": 120,
-    "mrr_at_10": 0.9542,
-    "recall_at_1": 0.925,
-    "recall_at_10": 1.0
-   },
-   "mixed-script": {
-    "queries": 120,
-    "mrr_at_10": 0.9729,
-    "recall_at_1": 0.95,
     "recall_at_10": 1.0
    }
   },
@@ -2179,14 +2180,14 @@
    },
    "bangla-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.8622,
-    "recall_at_1": 0.8167,
-    "recall_at_10": 0.9639
+    "mrr_at_10": 0.9255,
+    "recall_at_1": 0.8917,
+    "recall_at_10": 1.0
    },
    "banglish": {
     "queries": 120,
-    "mrr_at_10": 0.9764,
-    "recall_at_1": 0.9583,
+    "mrr_at_10": 0.984,
+    "recall_at_1": 0.975,
     "recall_at_10": 1.0
    },
    "code-mixed": {
@@ -2203,14 +2204,14 @@
    },
    "latin-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.9142,
-    "recall_at_1": 0.8833,
-    "recall_at_10": 0.9917
+    "mrr_at_10": 0.959,
+    "recall_at_1": 0.925,
+    "recall_at_10": 1.0
    },
    "mixed-script": {
     "queries": 120,
-    "mrr_at_10": 0.9688,
-    "recall_at_1": 0.95,
+    "mrr_at_10": 0.9625,
+    "recall_at_1": 0.9417,
     "recall_at_10": 1.0
    }
   },
@@ -2223,14 +2224,14 @@
    },
    "bangla-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.8675,
-    "recall_at_1": 0.8208,
-    "recall_at_10": 0.9667
+    "mrr_at_10": 0.9433,
+    "recall_at_1": 0.9167,
+    "recall_at_10": 1.0
    },
    "banglish": {
     "queries": 120,
-    "mrr_at_10": 0.9833,
-    "recall_at_1": 0.9667,
+    "mrr_at_10": 0.9958,
+    "recall_at_1": 0.9917,
     "recall_at_10": 1.0
    },
    "code-mixed": {
@@ -2247,14 +2248,14 @@
    },
    "latin-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.951,
-    "recall_at_1": 0.9208,
+    "mrr_at_10": 0.975,
+    "recall_at_1": 0.95,
     "recall_at_10": 1.0
    },
    "mixed-script": {
     "queries": 120,
-    "mrr_at_10": 0.9757,
-    "recall_at_1": 0.9583,
+    "mrr_at_10": 0.9697,
+    "recall_at_1": 0.95,
     "recall_at_10": 1.0
    }
   },
@@ -2267,14 +2268,14 @@
    },
    "bangla-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.8668,
-    "recall_at_1": 0.8167,
-    "recall_at_10": 0.9583
+    "mrr_at_10": 0.9528,
+    "recall_at_1": 0.925,
+    "recall_at_10": 1.0
    },
    "banglish": {
     "queries": 120,
-    "mrr_at_10": 0.9875,
-    "recall_at_1": 0.975,
+    "mrr_at_10": 1.0,
+    "recall_at_1": 1.0,
     "recall_at_10": 1.0
    },
    "code-mixed": {
@@ -2291,14 +2292,14 @@
    },
    "latin-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.96,
-    "recall_at_1": 0.9375,
+    "mrr_at_10": 0.9792,
+    "recall_at_1": 0.9583,
     "recall_at_10": 1.0
    },
    "mixed-script": {
     "queries": 120,
-    "mrr_at_10": 0.9861,
-    "recall_at_1": 0.975,
+    "mrr_at_10": 0.9676,
+    "recall_at_1": 0.95,
     "recall_at_10": 1.0
    }
   },
@@ -2311,14 +2312,14 @@
    },
    "bangla-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.8571,
-    "recall_at_1": 0.8,
-    "recall_at_10": 0.9583
+    "mrr_at_10": 0.9376,
+    "recall_at_1": 0.9,
+    "recall_at_10": 1.0
    },
    "banglish": {
     "queries": 120,
-    "mrr_at_10": 0.9833,
-    "recall_at_1": 0.9667,
+    "mrr_at_10": 0.9958,
+    "recall_at_1": 0.9917,
     "recall_at_10": 1.0
    },
    "code-mixed": {
@@ -2335,14 +2336,14 @@
    },
    "latin-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.9358,
-    "recall_at_1": 0.8958,
+    "mrr_at_10": 0.975,
+    "recall_at_1": 0.95,
     "recall_at_10": 1.0
    },
    "mixed-script": {
     "queries": 120,
-    "mrr_at_10": 0.9694,
-    "recall_at_1": 0.95,
+    "mrr_at_10": 0.9639,
+    "recall_at_1": 0.9417,
     "recall_at_10": 1.0
    }
   },
@@ -2355,14 +2356,14 @@
    },
    "bangla-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.8661,
-    "recall_at_1": 0.8167,
-    "recall_at_10": 0.9583
+    "mrr_at_10": 0.9342,
+    "recall_at_1": 0.9,
+    "recall_at_10": 1.0
    },
    "banglish": {
     "queries": 120,
-    "mrr_at_10": 0.9875,
-    "recall_at_1": 0.975,
+    "mrr_at_10": 1.0,
+    "recall_at_1": 1.0,
     "recall_at_10": 1.0
    },
    "code-mixed": {
@@ -2379,14 +2380,14 @@
    },
    "latin-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.9484,
-    "recall_at_1": 0.9167,
+    "mrr_at_10": 0.975,
+    "recall_at_1": 0.95,
     "recall_at_10": 1.0
    },
    "mixed-script": {
     "queries": 120,
-    "mrr_at_10": 0.9785,
-    "recall_at_1": 0.9583,
+    "mrr_at_10": 0.9649,
+    "recall_at_1": 0.9417,
     "recall_at_10": 1.0
    }
   },
@@ -2399,14 +2400,14 @@
    },
    "bangla-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.8575,
-    "recall_at_1": 0.8083,
-    "recall_at_10": 0.9583
+    "mrr_at_10": 0.9326,
+    "recall_at_1": 0.9083,
+    "recall_at_10": 0.9833
    },
    "banglish": {
     "queries": 120,
-    "mrr_at_10": 0.985,
-    "recall_at_1": 0.975,
+    "mrr_at_10": 1.0,
+    "recall_at_1": 1.0,
     "recall_at_10": 1.0
    },
    "code-mixed": {
@@ -2417,20 +2418,20 @@
    },
    "english": {
     "queries": 120,
-    "mrr_at_10": 0.9958,
-    "recall_at_1": 0.9917,
+    "mrr_at_10": 0.9875,
+    "recall_at_1": 0.975,
     "recall_at_10": 1.0
    },
    "latin-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.9371,
-    "recall_at_1": 0.9,
+    "mrr_at_10": 0.9875,
+    "recall_at_1": 0.975,
     "recall_at_10": 1.0
    },
    "mixed-script": {
     "queries": 120,
-    "mrr_at_10": 0.9711,
-    "recall_at_1": 0.9583,
+    "mrr_at_10": 0.9668,
+    "recall_at_1": 0.95,
     "recall_at_10": 1.0
    }
   },
@@ -2443,20 +2444,20 @@
    },
    "bangla-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.38,
-    "recall_at_1": 0.25,
-    "recall_at_10": 0.6333
+    "mrr_at_10": 0.4463,
+    "recall_at_1": 0.35,
+    "recall_at_10": 0.6833
    },
    "banglish": {
     "queries": 120,
-    "mrr_at_10": 0.985,
-    "recall_at_1": 0.975,
+    "mrr_at_10": 0.9958,
+    "recall_at_1": 0.9917,
     "recall_at_10": 1.0
    },
    "code-mixed": {
     "queries": 120,
-    "mrr_at_10": 0.8854,
-    "recall_at_1": 0.8417,
+    "mrr_at_10": 0.8813,
+    "recall_at_1": 0.8333,
     "recall_at_10": 0.9833
    },
    "english": {
@@ -2467,15 +2468,15 @@
    },
    "latin-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.9501,
-    "recall_at_1": 0.925,
-    "recall_at_10": 1.0
+    "mrr_at_10": 0.9792,
+    "recall_at_1": 0.9667,
+    "recall_at_10": 0.9917
    },
    "mixed-script": {
     "queries": 120,
-    "mrr_at_10": 0.7242,
-    "recall_at_1": 0.65,
-    "recall_at_10": 0.8833
+    "mrr_at_10": 0.6858,
+    "recall_at_1": 0.6083,
+    "recall_at_10": 0.875
    }
   },
   "BanglaBERT (csebuetnlp)": {
@@ -2487,13 +2488,13 @@
    },
    "bangla-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.8808,
-    "recall_at_1": 0.825,
-    "recall_at_10": 0.975
+    "mrr_at_10": 0.9489,
+    "recall_at_1": 0.9333,
+    "recall_at_10": 0.9917
    },
    "banglish": {
     "queries": 120,
-    "mrr_at_10": 0.9843,
+    "mrr_at_10": 0.9861,
     "recall_at_1": 0.975,
     "recall_at_10": 1.0
    },
@@ -2511,14 +2512,14 @@
    },
    "latin-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.9316,
-    "recall_at_1": 0.9083,
-    "recall_at_10": 0.9833
+    "mrr_at_10": 0.9611,
+    "recall_at_1": 0.925,
+    "recall_at_10": 1.0
    },
    "mixed-script": {
     "queries": 120,
-    "mrr_at_10": 0.9667,
-    "recall_at_1": 0.9417,
+    "mrr_at_10": 0.9679,
+    "recall_at_1": 0.95,
     "recall_at_10": 1.0
    }
   },
@@ -2531,39 +2532,39 @@
    },
    "bangla-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.8688,
-    "recall_at_1": 0.8167,
-    "recall_at_10": 0.9833
+    "mrr_at_10": 0.929,
+    "recall_at_1": 0.8917,
+    "recall_at_10": 0.9917
    },
    "banglish": {
     "queries": 120,
-    "mrr_at_10": 0.0498,
-    "recall_at_1": 0.025,
-    "recall_at_10": 0.1167
+    "mrr_at_10": 0.0291,
+    "recall_at_1": 0.0167,
+    "recall_at_10": 0.0667
    },
    "code-mixed": {
     "queries": 120,
-    "mrr_at_10": 0.6842,
-    "recall_at_1": 0.6417,
-    "recall_at_10": 0.7833
+    "mrr_at_10": 0.692,
+    "recall_at_1": 0.65,
+    "recall_at_10": 0.7917
    },
    "english": {
     "queries": 120,
-    "mrr_at_10": 0.0789,
-    "recall_at_1": 0.0417,
-    "recall_at_10": 0.1708
+    "mrr_at_10": 0.0638,
+    "recall_at_1": 0.0333,
+    "recall_at_10": 0.1667
    },
    "latin-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.1041,
-    "recall_at_1": 0.0667,
-    "recall_at_10": 0.1833
+    "mrr_at_10": 0.0267,
+    "recall_at_1": 0.0083,
+    "recall_at_10": 0.0833
    },
    "mixed-script": {
     "queries": 120,
-    "mrr_at_10": 0.7973,
-    "recall_at_1": 0.7583,
-    "recall_at_10": 0.8917
+    "mrr_at_10": 0.7904,
+    "recall_at_1": 0.7333,
+    "recall_at_10": 0.9333
    }
   },
   "MuRIL (Google)": {
@@ -2575,14 +2576,14 @@
    },
    "bangla-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.8674,
-    "recall_at_1": 0.8083,
-    "recall_at_10": 0.975
+    "mrr_at_10": 0.9376,
+    "recall_at_1": 0.9083,
+    "recall_at_10": 0.9917
    },
    "banglish": {
     "queries": 120,
-    "mrr_at_10": 0.9778,
-    "recall_at_1": 0.9583,
+    "mrr_at_10": 0.9903,
+    "recall_at_1": 0.9833,
     "recall_at_10": 1.0
    },
    "code-mixed": {
@@ -2599,13 +2600,13 @@
    },
    "latin-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.9319,
-    "recall_at_1": 0.9,
+    "mrr_at_10": 0.9528,
+    "recall_at_1": 0.9167,
     "recall_at_10": 1.0
    },
    "mixed-script": {
     "queries": 120,
-    "mrr_at_10": 0.9646,
+    "mrr_at_10": 0.9639,
     "recall_at_1": 0.9417,
     "recall_at_10": 1.0
    }
@@ -2619,14 +2620,14 @@
    },
    "bangla-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.8453,
-    "recall_at_1": 0.8,
-    "recall_at_10": 0.975
+    "mrr_at_10": 0.8975,
+    "recall_at_1": 0.85,
+    "recall_at_10": 0.9833
    },
    "banglish": {
     "queries": 120,
-    "mrr_at_10": 0.9792,
-    "recall_at_1": 0.9583,
+    "mrr_at_10": 0.9875,
+    "recall_at_1": 0.975,
     "recall_at_10": 1.0
    },
    "code-mixed": {
@@ -2643,15 +2644,15 @@
    },
    "latin-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.9175,
-    "recall_at_1": 0.875,
-    "recall_at_10": 0.9917
+    "mrr_at_10": 0.9604,
+    "recall_at_1": 0.925,
+    "recall_at_10": 1.0
    },
    "mixed-script": {
     "queries": 120,
-    "mrr_at_10": 0.954,
-    "recall_at_1": 0.925,
-    "recall_at_10": 1.0
+    "mrr_at_10": 0.9318,
+    "recall_at_1": 0.9,
+    "recall_at_10": 0.9917
    }
   },
   "XLM-R / mE5 / BGE-M3": {
@@ -2663,14 +2664,14 @@
    },
    "bangla-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.8642,
-    "recall_at_1": 0.825,
-    "recall_at_10": 0.9667
+    "mrr_at_10": 0.9271,
+    "recall_at_1": 0.9,
+    "recall_at_10": 0.9833
    },
    "banglish": {
     "queries": 120,
-    "mrr_at_10": 0.9778,
-    "recall_at_1": 0.9583,
+    "mrr_at_10": 0.9917,
+    "recall_at_1": 0.9833,
     "recall_at_10": 1.0
    },
    "code-mixed": {
@@ -2687,14 +2688,14 @@
    },
    "latin-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.9395,
-    "recall_at_1": 0.9083,
-    "recall_at_10": 1.0
+    "mrr_at_10": 0.9667,
+    "recall_at_1": 0.9417,
+    "recall_at_10": 0.9917
    },
    "mixed-script": {
     "queries": 120,
-    "mrr_at_10": 0.9697,
-    "recall_at_1": 0.95,
+    "mrr_at_10": 0.9628,
+    "recall_at_1": 0.9417,
     "recall_at_10": 1.0
    }
   },
@@ -2707,14 +2708,14 @@
    },
    "bangla-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.6021,
-    "recall_at_1": 0.4833,
-    "recall_at_10": 0.8667
+    "mrr_at_10": 0.6316,
+    "recall_at_1": 0.5333,
+    "recall_at_10": 0.8167
    },
    "banglish": {
     "queries": 120,
-    "mrr_at_10": 0.9854,
-    "recall_at_1": 0.975,
+    "mrr_at_10": 0.9958,
+    "recall_at_1": 0.9917,
     "recall_at_10": 1.0
    },
    "code-mixed": {
@@ -2731,15 +2732,15 @@
    },
    "latin-reviews": {
     "queries": 120,
-    "mrr_at_10": 0.9458,
-    "recall_at_1": 0.9167,
-    "recall_at_10": 1.0
+    "mrr_at_10": 0.975,
+    "recall_at_1": 0.9583,
+    "recall_at_10": 0.9917
    },
    "mixed-script": {
     "queries": 120,
-    "mrr_at_10": 0.8109,
-    "recall_at_1": 0.75,
-    "recall_at_10": 0.95
+    "mrr_at_10": 0.7893,
+    "recall_at_1": 0.7167,
+    "recall_at_10": 0.9583
    }
   }
  },
@@ -2747,7 +2748,7 @@
   "banglatok bn-bpe-58k": {
    "status": "passed",
    "exportable": true,
-   "checked": 7951,
+   "checked": 7960,
    "mismatches": 0,
    "first_mismatch": null,
    "error": null
@@ -2755,7 +2756,7 @@
   "banglatok bn-bpe-28k": {
    "status": "passed",
    "exportable": true,
-   "checked": 7951,
+   "checked": 7960,
    "mismatches": 0,
    "first_mismatch": null,
    "error": null
@@ -2777,60 +2778,69 @@
   "XLM-R / mE5 / BGE-M3",
   "Qwen3"
  ],
+ "skipped": [],
  "external_wins": [
   {
    "axis": "compression (all (incl. lossy))",
    "metric": "banglish tokens/word",
    "winner": "Bangla-BERT (sagorsarker)",
-   "winner_value": 1.2087,
-   "baseline_value": 1.3245,
+   "winner_value": 1.2078,
+   "baseline_value": 1.3272,
    "winner_round_trip_pct": 0.07
   },
   {
    "axis": "compression (all (incl. lossy))",
    "metric": "latin-reviews tokens/word",
    "winner": "Bangla-BERT (sagorsarker)",
-   "winner_value": 1.2368,
-   "baseline_value": 1.326,
+   "winner_value": 1.2302,
+   "baseline_value": 1.3266,
    "winner_round_trip_pct": 0.0
   },
   {
    "axis": "memory",
    "metric": "load_delta_mib",
    "winner": "SentencePiece BPE 27,760",
-   "winner_value": 7.08,
-   "baseline_value": 27.61
+   "winner_value": 4.7,
+   "baseline_value": 16.53
   },
   {
    "axis": "memory",
    "metric": "peak_rss_mib",
    "winner": "SentencePiece BPE 27,760",
-   "winner_value": 39.27,
-   "baseline_value": 60.06
+   "winner_value": 36.88,
+   "baseline_value": 47.38
   },
   {
    "axis": "retrieval (subword BM25)",
-   "metric": "english MRR@10",
-   "winner": "SentencePiece Unigram 57,925",
+   "metric": "bangla-reviews MRR@10",
+   "winner": "SentencePiece BPE 57,925",
+   "winner_value": 0.9528,
+   "baseline_value": 0.9429,
+   "winner_vocab": 57925
+  },
+  {
+   "axis": "retrieval (subword BM25)",
+   "metric": "banglish MRR@10",
+   "winner": "SentencePiece BPE 57,925",
    "winner_value": 1.0,
    "baseline_value": 0.9958,
    "winner_vocab": 57925
   },
   {
    "axis": "retrieval (subword BM25)",
-   "metric": "latin-reviews MRR@10",
-   "winner": "SentencePiece BPE 57,925",
-   "winner_value": 0.96,
-   "baseline_value": 0.9572,
+   "metric": "english MRR@10",
+   "winner": "SentencePiece Unigram 57,925",
+   "winner_value": 1.0,
+   "baseline_value": 0.9938,
    "winner_vocab": 57925
   },
   {
    "axis": "retrieval (subword BM25)",
-   "metric": "mixed-script MRR@10",
-   "winner": "SentencePiece BPE 57,925",
-   "winner_value": 0.9861,
-   "baseline_value": 0.9771,
-   "winner_vocab": 57925
+   "metric": "latin-reviews MRR@10",
+   "winner": "tiktoken o200k_base",
+   "winner_value": 0.9875,
+   "baseline_value": 0.9667,
+   "winner_vocab": 200019
   }
  ]
 }

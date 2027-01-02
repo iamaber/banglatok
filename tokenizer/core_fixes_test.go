@@ -2,8 +2,10 @@ package tokenizer
 
 import (
 	"container/heap"
+	"encoding/json"
 	"errors"
 	"math/rand/v2"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -60,7 +62,8 @@ func TestPartialRestartMatchesFullNormalize(t *testing.T) {
 			if tok.model.Version == 3 {
 				return tok.appendV3(dst, Normalize(text), limit)
 			}
-			return tok.appendNormalized(dst, len(dst), Normalize(text), new([]viterbiState), limit)
+			ids, _ := tok.appendNormalized(dst, len(dst), Normalize(text), new([]viterbiState), limit)
+			return ids
 		}
 		for _, text := range restartTexts() {
 			if tok.model.Version == 3 {
@@ -265,5 +268,76 @@ func TestPairHeapMatchesContainerHeap(t *testing.T) {
 		if got, want := typed.pop(), heap.Pop(boxed).(pairItem); got != want {
 			t.Fatalf("step %d: pop %v, want %v", step, got, want)
 		}
+	}
+}
+
+func TestLoadDuplicateMultiIDCacheWords(t *testing.T) {
+	bpeV1 := Model{
+		Version:       1,
+		Algorithm:     "bpe",
+		Normalization: Normalization,
+		Pieces:        []Piece{{Text: "a"}, {Text: "b"}},
+		CacheWords:    []string{"ab", "ab"},
+	}
+	bpeV2 := Model{
+		Version:       2,
+		Algorithm:     "bpe",
+		Normalization: Normalization,
+		Pieces:        []Piece{{Text: "a"}, {Text: "b"}},
+		SpaceFusion:   []int{PieceOffset},
+		CacheWords:    []string{"ab", "ab"},
+	}
+	unigram := Model{
+		Version:       1,
+		Algorithm:     "unigram",
+		Normalization: Normalization,
+		Pieces:        []Piece{{Text: "a", Score: -1}, {Text: "b", Score: -1}},
+		CacheWords:    []string{"ab", "ab"},
+	}
+	for name, m := range map[string]Model{"bpe-v1": bpeV1, "bpe-v2": bpeV2, "unigram": unigram} {
+		t.Run(name, func(t *testing.T) {
+			uncached := m
+			uncached.CacheWords = nil
+			refRaw, err := json.Marshal(uncached)
+			if err != nil {
+				t.Fatal(err)
+			}
+			refTok, _, _, err := loadJSON(refRaw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := json.Marshal(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			jsonPath := filepath.Join(t.TempDir(), "model.json")
+			if err := os.WriteFile(jsonPath, raw, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			tok, err := Load(jsonPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			savedPath := filepath.Join(t.TempDir(), "saved.json")
+			if err := m.Save(savedPath); err != nil {
+				t.Fatal(err)
+			}
+			reloaded, err := Load(savedPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, text := range []string{"ab", "ab ab", "ba ab"} {
+				want := refTok.Encode(text)
+				if len(refTok.Encode("ab")) != 2 {
+					t.Fatalf("expected multi-ID encoding for 'ab', got %v", refTok.Encode("ab"))
+				}
+				if got := tok.Encode(text); !slices.Equal(got, want) {
+					t.Fatalf("Load(%q) = %v, want %v", text, got, want)
+				}
+				if got := reloaded.Encode(text); !slices.Equal(got, want) {
+					t.Fatalf("Save->Load(%q) = %v, want %v", text, got, want)
+				}
+			}
+		})
 	}
 }

@@ -60,8 +60,9 @@ enum {
 #define BNTOK_STACK_ITEMS 256
 #define BNTOK_STACK_PAYLOAD 8192
 #define BNTOK_INT_CACHE_SIZE 65536
-/* Single calls this small keep the GIL. Releasing it costs more than the call,
- * and beside a CPU-bound thread taking it back waits a whole switch interval. */
+/* Calls this small keep the GIL. Releasing it costs more than the call,
+ * and beside a CPU-bound thread taking it back waits a whole switch interval.
+ * A batch also counts the 4 bytes of each row length, as empty rows take time. */
 #define BNTOK_GIL_BYTES 2048
 #define BNTOK_GIL_IDS 512
 
@@ -92,6 +93,9 @@ static fn_count_batch g_count_batch = NULL;
 static fn_decode_batch g_decode_batch = NULL;
 static fn_normalize g_normalize = NULL;
 static fn_free g_free = NULL;
+/* Calls above the limit now running without the GIL, which guards this count.
+ * _native.py adds the ones it makes through ctypes. */
+static long g_large_calls = 0;
 static PyObject *g_int_cache[BNTOK_INT_CACHE_SIZE];
 
 static PyObject *raise_encode_error(long long status) {
@@ -131,13 +135,21 @@ static PyObject *raise_decode_error(long long status) {
     return NULL;
 }
 
-static PyThreadState *release_gil_above(Py_ssize_t size, Py_ssize_t keep) {
-    return size > keep ? PyEval_SaveThread() : NULL;
+static PyThreadState *release_gil(int large) {
+    g_large_calls += large;
+    return PyEval_SaveThread();
 }
 
-static void reacquire_gil(PyThreadState *state) {
+/* A small batch call beside a large call releases the GIL as well: Go can make it
+ * wait until the large call gives up a processor, and that must not stop Python. */
+static PyThreadState *release_gil_for_batch(int large) {
+    return large || g_large_calls > 0 ? release_gil(large) : NULL;
+}
+
+static void reacquire_gil(PyThreadState *state, int large) {
     if (state) {
         PyEval_RestoreThread(state);
+        g_large_calls -= large;
     }
 }
 
@@ -273,10 +285,11 @@ static PyObject *fast_encode_one(PyObject *Py_UNUSED(self), PyObject *args) {
 
     uint32_t stack_buf[BNTOK_STACK_IDS];
     uint32_t *allocated = NULL;
-    PyThreadState *state = release_gil_above(text_len, BNTOK_GIL_BYTES);
+    int large = text_len > BNTOK_GIL_BYTES;
+    PyThreadState *state = release_gil_for_batch(large);
     long long count = g_encode_one(
         handle, text_ptr, (int)text_len, stack_buf, BNTOK_STACK_IDS, &allocated);
-    reacquire_gil(state);
+    reacquire_gil(state, large);
 
     if (count < 0) {
         return raise_encode_error(count);
@@ -298,9 +311,10 @@ static PyObject *fast_count_one(PyObject *Py_UNUSED(self), PyObject *args) {
     if (parse_handle_text(args, &handle, &text_ptr, &text_len) < 0) {
         return NULL;
     }
-    PyThreadState *state = release_gil_above(text_len, BNTOK_GIL_BYTES);
+    int large = text_len > BNTOK_GIL_BYTES;
+    PyThreadState *state = release_gil_for_batch(large);
     long long count = g_encode_into(handle, text_ptr, (int)text_len, NULL, 0);
-    reacquire_gil(state);
+    reacquire_gil(state, large);
     if (count < 0) {
         return raise_encode_error(count);
     }
@@ -469,6 +483,10 @@ static int pack_text_sequence(
     return 0;
 }
 
+static int is_large_batch(const packed_utf8_t *p) {
+    return p->total_bytes + (size_t)p->count * sizeof(uint32_t) > BNTOK_GIL_BYTES;
+}
+
 static void free_packed_utf8(packed_utf8_t *p) {
     if (p->heap_data) {
         free(p->data);
@@ -528,12 +546,12 @@ static PyObject *fast_encode_batch(PyObject *Py_UNUSED(self), PyObject *args) {
 
     uint32_t stack_out[BNTOK_STACK_IDS];
     uint32_t *allocated = NULL;
-    long long total_ids = 0;
-    Py_BEGIN_ALLOW_THREADS
-    total_ids = g_encode_batch(
+    int large = is_large_batch(&packed);
+    PyThreadState *state = release_gil_for_batch(large);
+    long long total_ids = g_encode_batch(
         handle, packed.data, (int)packed.total_bytes, packed.lengths, (int)packed.count, threads,
         0, 0, 0, stack_out, BNTOK_STACK_IDS, &allocated);
-    Py_END_ALLOW_THREADS
+    reacquire_gil(state, large);
 
     if (total_ids < 0) {
         free_packed_utf8(&packed);
@@ -582,11 +600,11 @@ static PyObject *fast_count_batch(PyObject *Py_UNUSED(self), PyObject *args) {
         return PyList_New(0);
     }
 
-    long long status = 0;
-    Py_BEGIN_ALLOW_THREADS
-    status = g_count_batch(
+    int large = is_large_batch(&packed);
+    PyThreadState *state = release_gil_for_batch(large);
+    long long status = g_count_batch(
         handle, packed.data, (int)packed.total_bytes, packed.lengths, (int)packed.count, threads);
-    Py_END_ALLOW_THREADS
+    reacquire_gil(state, large);
 
     if (status < 0) {
         free_packed_utf8(&packed);
@@ -782,12 +800,12 @@ static PyObject *decode_rows(
         goto cleanup;
     }
 
-    PyThreadState *state = batch ? PyEval_SaveThread()
-                                 : release_gil_above((Py_ssize_t)total_ids, BNTOK_GIL_IDS);
+    int large = total_ids + (batch ? (size_t)nrows : 0) > BNTOK_GIL_IDS;
+    PyThreadState *state = release_gil_for_batch(large);
     long long out_size = g_decode_batch(
         handle, total_ids ? flat : NULL, (int)total_ids, lengths, (int)nrows, skip_special,
         threads, stack_out, BNTOK_STACK_BYTES, &allocated);
-    reacquire_gil(state);
+    reacquire_gil(state, large);
 
     if (out_size < 0) {
         raise_decode_error(out_size);
@@ -885,9 +903,10 @@ static PyObject *fast_normalize(PyObject *Py_UNUSED(self), PyObject *text_obj) {
     }
     char stack_out[BNTOK_STACK_BYTES];
     char *allocated = NULL;
-    PyThreadState *state = release_gil_above(len, BNTOK_GIL_BYTES);
+    int large = len > BNTOK_GIL_BYTES;
+    PyThreadState *state = release_gil_for_batch(large);
     long long size = g_normalize(ptr, (long long)len, stack_out, BNTOK_STACK_BYTES, &allocated);
-    reacquire_gil(state);
+    reacquire_gil(state, large);
     if (size < 0) {
         PyErr_SetString(PyExc_MemoryError, "normalized text is too large");
         return NULL;
@@ -897,6 +916,34 @@ static PyObject *fast_normalize(PyObject *Py_UNUSED(self), PyObject *text_obj) {
     if (allocated) {
         g_free(allocated);
     }
+    return result;
+}
+
+static PyObject *fast_large_calls(PyObject *Py_UNUSED(self), PyObject *delta_obj) {
+    long delta = PyLong_AsLong(delta_obj);
+    if (delta == -1 && PyErr_Occurred()) {
+        return NULL;
+    }
+    g_large_calls += delta;
+    return PyLong_FromLong(g_large_calls);
+}
+
+/* Increment, call, and decrement entirely in C so Ctrl-C cannot leave the count raised. */
+static PyObject *fast_call_large(PyObject *Py_UNUSED(self), PyObject *args) {
+    Py_ssize_t n = PyTuple_Size(args);
+    if (n < 1) {
+        PyErr_SetString(PyExc_TypeError, "call_large requires a callable");
+        return NULL;
+    }
+    PyObject *fn = PyTuple_GetItem(args, 0);
+    PyObject *call_args = PyTuple_GetSlice(args, 1, n);
+    if (!call_args) {
+        return NULL;
+    }
+    g_large_calls++;
+    PyObject *result = PyObject_CallObject(fn, call_args);
+    g_large_calls--;
+    Py_DECREF(call_args);
     return result;
 }
 
@@ -963,6 +1010,10 @@ static PyMethodDef fast_methods[] = {
     {"decode_batch", fast_decode_batch, METH_VARARGS, "Decode a batch of token ID lists."},
     {"pack_utf8", fast_pack_utf8, METH_O, "Pack texts into UTF-8 payload bytes and uint32 lengths."},
     {"normalize", fast_normalize, METH_O, "Normalize one text as the model does."},
+    {"large_calls", fast_large_calls, METH_O,
+     "Add to the number of large native calls running without the GIL and return it."},
+    {"call_large", fast_call_large, METH_VARARGS,
+     "Call a function while counting it as a large native call without the GIL."},
     {"build_offset_lists", fast_build_offset_lists, METH_VARARGS,
      "Build lists of (start, end) tuples from native offset pairs."},
     {NULL, NULL, 0, NULL},

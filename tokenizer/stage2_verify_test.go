@@ -497,7 +497,7 @@ func TestVerifyStage2BarriersEndToEndV3Paths(t *testing.T) {
 					if !slices.Equal(got, want) {
 						t.Fatalf("Encode(%q) mismatch:\ngot =%v\nwant=%v", text, got, want)
 					}
-					for _, variant := range []string{text, text + " ", text + "  x", text + "\tx", text + "\nx", text + "\rx", text + " e\u0301"} {
+					for _, variant := range []string{text, text + " ", text + "  x", text + "\tx", text + "\nx", text + "\rx", text + " e\u0301", "\u00a0" + text, text + "\u00a0 " + text} {
 						wantVar := refV3GlobalEncode(tok, m, variant)
 						if gotVar := tok.Encode(variant); !slices.Equal(gotVar, wantVar) {
 							t.Fatalf("Encode(%q) mismatch:\ngot =%v\nwant=%v", variant, gotVar, wantVar)
@@ -555,5 +555,125 @@ func TestVerifyStage2Barriers64BitMergeTable(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestVerifyStage2BarriersIncrementalNormalizeLoop(t *testing.T) {
+	// Direct resumeV3 contract: spaced failures keep an open island; unspaced failures roll back
+	// to the last run that started with no open island.
+	if ids, pending, resume, done := resumeV3([]int{99, 10, 11, 12}, 2, 7, true, v3Run{start: 3, ids: 2}); done || resume != 7 || pending != 2 || !slices.Equal(ids, []int{99, 10, 11, 12}) {
+		t.Fatalf("resumeV3 spaced mismatch: ids=%v pending=%d resume=%d done=%v", ids, pending, resume, done)
+	}
+	if ids, pending, resume, done := resumeV3([]int{99, 10, 11, 12}, 2, 7, false, v3Run{start: 3, ids: 2}); done || resume != 3 || pending != 2 || !slices.Equal(ids, []int{99, 10}) {
+		t.Fatalf("resumeV3 rollback mismatch: ids=%v pending=%d resume=%d done=%v", ids, pending, resume, done)
+	}
+
+	baseModels := makeAdversarialStage2Models(t)
+	prefix := []int{999, 888}
+	refV3GlobalEncode := func(tok *Tokenizer, m Model, text string) []int {
+		norm := Normalize(text)
+		if len(norm) == 0 {
+			return nil
+		}
+		var stage1 []int
+		PreTokenize(tok.model.PreTokenizer, norm, func(hasSpace bool, chunk string) {
+			if hasSpace {
+				stage1 = tok.appendBPESpaced(stage1, chunk)
+			} else {
+				stage1 = tok.appendBPE(stage1, chunk)
+			}
+		})
+		return refGlobalStage2BPE(buildRefStage2Map(m), stage1)
+	}
+
+	// Sequences exercise: leaving fast path with an open island (both spaced and unspaced via
+	// resumeV3 rollback), staying on slow path across consecutive normalized runs, re-entering fast
+	// path after an island closes, leaving again, ending on the slow path with an open island, and
+	// advancing > minFastBytes between failures so window resets.
+	cases := []string{
+		// Leave with open island (spaced), end on slow path.
+		"a  b",
+		"a  b  c",
+		"a  b  c  d",
+		"a é b",
+		"a	b c",
+		"a	 b c",
+		// Leave with open island (unspaced -> resumeV3 rollback across open island).
+		"a bé",
+		"a bé c",
+		"a b cé d",
+		"a b!bé c",
+		"aa bé c",
+		"a b c",
+		"a b cé d",
+		// Leave, close island, re-enter fast path, leave again.
+		"a  b d c  b",
+		"a  b x c  b x a  b",
+		"a bé x c  b x",
+		"a  b x d d d d d d d d d  a bé c",
+		// Dense bad runs alternating with open-island boundaries.
+		"é a b é c d é",
+		"a b é é c d",
+		" a  b  c  d ",
+		"a b ",
+		"a b  c d",
+		"a b   c d",
+		// Multi-byte combining mark / NFC trigger right after island tokens.
+		"a ́ b c",
+		"á b c",
+		"a b́ c",
+		"a b ć",
+		"a b ć d",
+		"a b!á c d",
+		"x a b!á c d x  a b c",
+	}
+
+	// Exhaustive 3-token combinations with an injected mid-run or spaced break at every boundary.
+	atoms := []string{"a", "b", "c", "d", "aa", "x"}
+	breaks := []string{" ", "  ", " ", "	", " é ", "é "}
+	for _, a0 := range atoms[:4] {
+		for _, a1 := range atoms[:4] {
+			for _, a2 := range atoms[:4] {
+				for _, br := range breaks {
+					cases = append(cases, a0+br+a1+" "+a2)
+					cases = append(cases, a0+" "+a1+br+a2)
+				}
+			}
+		}
+	}
+
+	for _, mode := range []string{PreTokenizerUnicodeV1, PreTokenizerLeadSpace} {
+		for _, base := range baseModels {
+			t.Run(fmt.Sprintf("%s/%s", mode, base.name), func(t *testing.T) {
+				m := base.m
+				m.PreTokenizer = mode
+				m.CacheWords = []string{" aa", "aa", " a", " b", " c", " d", "a", "b", "c", "d"}
+				raw, err := json.Marshal(m)
+				if err != nil {
+					t.Fatal(err)
+				}
+				tok, _, _, err := loadJSON(raw)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, text := range cases {
+					want := refV3GlobalEncode(tok, m, text)
+					got := tok.AppendEncodeLimit(append([]int(nil), prefix...), text, 0)
+					if !slices.Equal(got[:len(prefix)], prefix) || !slices.Equal(got[len(prefix):], want) {
+						t.Fatalf("full mismatch %+q:\ngot =%v\nwant=%v+%v", text, got, prefix, want)
+					}
+					for lim := 1; lim <= len(want)+1; lim++ {
+						wantLim := want
+						if len(wantLim) > lim {
+							wantLim = wantLim[:lim]
+						}
+						gotLim := tok.AppendEncodeLimit(append([]int(nil), prefix...), text, lim)
+						if !slices.Equal(gotLim[:len(prefix)], prefix) || !slices.Equal(gotLim[len(prefix):], wantLim) {
+							t.Fatalf("limit=%d mismatch %+q:\ngot =%v\nwant=%v+%v", lim, text, gotLim, prefix, wantLim)
+						}
+					}
+				}
+			})
+		}
 	}
 }

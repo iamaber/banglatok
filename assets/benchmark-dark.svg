@@ -15,38 +15,38 @@ text { font: 15px -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill:
 <text x="278" y="292" text-anchor="end">XLM-R / mE5 / BGE-M3</text>
 <text x="278" y="326" text-anchor="end">Qwen3</text>
 <text class="title" x="290" y="48">Tokens per word (↓ lower is better)</text>
-<rect class="ours" x="290" y="72" width="79.8" height="22" rx="4"/>
-<text class="value" x="377.8" y="88">1.32</text>
+<rect class="ours" x="290" y="72" width="79.9" height="22" rx="4"/>
+<text class="value" x="377.9" y="88">1.32</text>
 <rect class="ours" x="290" y="106" width="89.5" height="22" rx="4"/>
 <text class="value" x="387.5" y="122">1.48</text>
-<rect class="other" x="290" y="140" width="83.8" height="22" rx="4"/>
-<text class="value" x="381.8" y="156">1.38</text>
-<rect class="other" x="290" y="174" width="122.7" height="22" rx="4"/>
-<text class="value" x="420.7" y="190">2.02</text>
-<rect class="other" x="290" y="208" width="94.2" height="22" rx="4"/>
-<text class="value" x="392.2" y="224">1.55</text>
-<rect class="other" x="290" y="242" width="103.4" height="22" rx="4"/>
-<text class="value" x="401.4" y="258">1.71</text>
-<rect class="other" x="290" y="276" width="116.9" height="22" rx="4"/>
-<text class="value" x="414.9" y="292">1.93</text>
+<rect class="other" x="290" y="140" width="83.7" height="22" rx="4"/>
+<text class="value" x="381.7" y="156">1.38</text>
+<rect class="other" x="290" y="174" width="122.6" height="22" rx="4"/>
+<text class="value" x="420.6" y="190">2.02</text>
+<rect class="other" x="290" y="208" width="94.1" height="22" rx="4"/>
+<text class="value" x="392.1" y="224">1.55</text>
+<rect class="other" x="290" y="242" width="103.2" height="22" rx="4"/>
+<text class="value" x="401.2" y="258">1.70</text>
+<rect class="other" x="290" y="276" width="116.8" height="22" rx="4"/>
+<text class="value" x="414.8" y="292">1.93</text>
 <rect class="other" x="290" y="310" width="280.0" height="22" rx="4"/>
 <text class="value" x="578.0" y="326">4.62</text>
 <text class="title" x="660" y="48">MB/s on one thread (↑ higher is better)</text>
-<rect class="ours" x="660" y="72" width="269.3" height="22" rx="4"/>
-<text class="value" x="937.3" y="88">139.4</text>
+<rect class="ours" x="660" y="72" width="270.9" height="22" rx="4"/>
+<text class="value" x="938.9" y="88">166.4</text>
 <rect class="ours" x="660" y="106" width="280.0" height="22" rx="4"/>
-<text class="value" x="948.0" y="122">144.9</text>
-<rect class="other" x="660" y="140" width="91.5" height="22" rx="4"/>
-<text class="value" x="759.5" y="156">47.4</text>
-<rect class="other" x="660" y="174" width="60.9" height="22" rx="4"/>
-<text class="value" x="728.9" y="190">31.5</text>
-<rect class="other" x="660" y="208" width="18.2" height="22" rx="4"/>
-<text class="value" x="686.2" y="224">9.4</text>
-<rect class="other" x="660" y="242" width="19.2" height="22" rx="4"/>
-<text class="value" x="687.2" y="258">9.9</text>
-<rect class="other" x="660" y="276" width="13.6" height="22" rx="4"/>
-<text class="value" x="681.6" y="292">7.0</text>
-<rect class="other" x="660" y="310" width="11.7" height="22" rx="4"/>
-<text class="value" x="679.7" y="326">6.0</text>
-<text class="note" x="24" y="370">7,935 held-out texts (Bangla, Banglish, English, mixed), Apple M5, Python 3.12.13. Source: benchmarks/results/multi-axis-evaluation.json</text>
+<text class="value" x="948.0" y="122">172.0</text>
+<rect class="other" x="660" y="140" width="79.0" height="22" rx="4"/>
+<text class="value" x="747.0" y="156">48.5</text>
+<rect class="other" x="660" y="174" width="52.8" height="22" rx="4"/>
+<text class="value" x="720.8" y="190">32.4</text>
+<rect class="other" x="660" y="208" width="16.2" height="22" rx="4"/>
+<text class="value" x="684.2" y="224">10.0</text>
+<rect class="other" x="660" y="242" width="17.1" height="22" rx="4"/>
+<text class="value" x="685.1" y="258">10.5</text>
+<rect class="other" x="660" y="276" width="12.8" height="22" rx="4"/>
+<text class="value" x="680.8" y="292">7.9</text>
+<rect class="other" x="660" y="310" width="10.5" height="22" rx="4"/>
+<text class="value" x="678.5" y="326">6.5</text>
+<text class="note" x="24" y="370">7,944 held-out texts (Bangla, Banglish, English, mixed), Apple M5, Python 3.12.13. Source: benchmarks/results/multi-axis-evaluation.json</text>
 </svg>

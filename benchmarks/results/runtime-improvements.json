@@ -1,0 +1,288 @@
+{
+  "description": "Targeted runtime and training speedups on Apple M5 (main b383bb6 vs baseline aaab768, 5 alternating repeats)",
+  "source_report": "benchmarks/POPULAR_COMPARISON.md",
+  "pr44_small_batch_gil": {
+    "encode_batch_9rows_1.5kb_p50_us": {
+      "base": {
+        "median": 7535.667,
+        "min": 7529.833,
+        "max": 7537.166
+      },
+      "merged": {
+        "median": 6.458,
+        "min": 6.333,
+        "max": 6.583
+      }
+    },
+    "encode_batch_9rows_1.5kb_p99_us": {
+      "base": {
+        "median": 7580.792,
+        "min": 7568.875,
+        "max": 7587.917
+      },
+      "merged": {
+        "median": 31.458,
+        "min": 28.791,
+        "max": 32.791
+      }
+    },
+    "tok_np_9rows_1.5kb_max128_p50_us": {
+      "base": {
+        "median": 7557.875,
+        "min": 7537.375,
+        "max": 7565.833
+      },
+      "merged": {
+        "median": 14.083,
+        "min": 13.708,
+        "max": 14.291
+      }
+    },
+    "tok_np_9rows_1.5kb_max128_p99_us": {
+      "base": {
+        "median": 15122.625,
+        "min": 15113.042,
+        "max": 15132.917
+      },
+      "merged": {
+        "median": 45.292,
+        "min": 42.5,
+        "max": 71.708
+      }
+    }
+  },
+  "pr46_incremental_normalize": {
+    "1mb_u09df_max128_ms": {
+      "base": {
+        "median": 13.6609,
+        "min": 13.6258,
+        "max": 13.8231
+      },
+      "merged": {
+        "median": 0.233,
+        "min": 0.2305,
+        "max": 0.2405
+      }
+    },
+    "1mb_nbsp_max128_ms": {
+      "base": {
+        "median": 13.7225,
+        "min": 13.6515,
+        "max": 13.7715
+      },
+      "merged": {
+        "median": 1.5119,
+        "min": 1.4871,
+        "max": 1.5823
+      }
+    },
+    "c4_400docs_max128_1t_fresh_ms": {
+      "base": {
+        "median": 36.69,
+        "min": 36.43,
+        "max": 37.03
+      },
+      "merged": {
+        "median": 4.45,
+        "min": 4.4,
+        "max": 4.58
+      },
+      "speedup": 8.2,
+      "note": "Re-measured with fresh string copies (empty UTF-8 cache)"
+    }
+  },
+  "pr48_stream_decode": {
+    "naive_2000_ms": {
+      "base": {
+        "median": 27.9276,
+        "min": 27.3545,
+        "max": 30.2408
+      }
+    },
+    "window_2000_ms": {
+      "base": {
+        "median": 1.361,
+        "min": 1.3305,
+        "max": 1.3612
+      }
+    },
+    "stream_2000_ms": {
+      "merged": {
+        "median": 0.0908,
+        "min": 0.0892,
+        "max": 0.0956
+      }
+    },
+    "naive_8000_ms": {
+      "base": {
+        "median": 438.6307,
+        "min": 429.5027,
+        "max": 465.2161
+      }
+    },
+    "window_8000_ms": {
+      "base": {
+        "median": 5.3058,
+        "min": 5.228,
+        "max": 5.9952
+      }
+    },
+    "stream_8000_ms": {
+      "merged": {
+        "median": 0.3375,
+        "min": 0.33,
+        "max": 0.3577
+      }
+    }
+  },
+  "pr49_stop_inside_run": {
+    "1mb_base64_max128_cold_ms": {
+      "base": {
+        "median": 13.66,
+        "min": 13.65,
+        "max": 13.78
+      },
+      "merged": {
+        "median": 0.043,
+        "min": 0.036,
+        "max": 0.047
+      },
+      "speedup": 316.0,
+      "note": "Re-measured with cold fresh 1 MB strings (32 MiB cache flush)"
+    },
+    "1mb_minjson_max128_ms": {
+      "base": {
+        "median": 6.3824,
+        "min": 6.2028,
+        "max": 6.6067
+      },
+      "merged": {
+        "median": 0.0221,
+        "min": 0.0197,
+        "max": 0.0242
+      }
+    },
+    "1mb_cjk_max128_ms": {
+      "base": {
+        "median": 12.6576,
+        "min": 12.451,
+        "max": 13.67
+      },
+      "merged": {
+        "median": 0.2228,
+        "min": 0.2143,
+        "max": 0.2419
+      }
+    }
+  },
+  "pr50_parallel_starvation": {
+    "short_encode_p50_us": {
+      "base": {
+        "median": 0.75,
+        "min": 0.75,
+        "max": 0.75
+      },
+      "merged": {
+        "median": 24.25,
+        "min": 23.417,
+        "max": 25.292
+      }
+    },
+    "short_encode_p99_us": {
+      "base": {
+        "median": 4953.917,
+        "min": 4668.917,
+        "max": 4996.458
+      },
+      "merged": {
+        "median": 101.959,
+        "min": 97.833,
+        "max": 103.583
+      }
+    },
+    "short_encode_max_us": {
+      "base": {
+        "median": 5348.25,
+        "min": 5176.25,
+        "max": 5450.417
+      },
+      "merged": {
+        "median": 131.666,
+        "min": 119.958,
+        "max": 140.584
+      }
+    },
+    "bg_batches_per_s": {
+      "base": {
+        "median": 144.447,
+        "min": 143.9167,
+        "max": 146.9418
+      },
+      "merged": {
+        "median": 182.8908,
+        "min": 181.9557,
+        "max": 184.3647
+      }
+    }
+  },
+  "pr53_stage2_train": {
+    "GOMAXPROCS_2": {
+      "s2_zipf_1000x500_m500": {
+        "base": {
+          "median": 1529.054,
+          "min": 1518.556,
+          "max": 1612.827
+        },
+        "merged": {
+          "median": 40.707,
+          "min": 38.788,
+          "max": 42.278
+        },
+        "speedup": 37.562,
+        "hash_match": true
+      },
+      "s2_frac_1000x500_m500": {
+        "base": {
+          "median": 1547.013,
+          "min": 1540.26,
+          "max": 1636.174
+        },
+        "merged": {
+          "median": 56.155,
+          "min": 54.747,
+          "max": 57.409
+        },
+        "speedup": 27.549,
+        "hash_match": true
+      },
+      "real_bn_w500_avg370_m500": {
+        "base": {
+          "median": 491.629,
+          "min": 490.209,
+          "max": 521.549
+        },
+        "merged": {
+          "median": 19.703,
+          "min": 19.451,
+          "max": 20.671
+        },
+        "speedup": 24.952,
+        "hash_match": true
+      },
+      "real_bn_frac_w500_m500": {
+        "base": {
+          "median": 441.047,
+          "min": 439.065,
+          "max": 464.858
+        },
+        "merged": {
+          "median": 22.138,
+          "min": 21.983,
+          "max": 23.65
+        },
+        "speedup": 19.923,
+        "hash_match": true
+      }
+    }
+  }
+}

@@ -229,6 +229,18 @@ def tokenizer_json(
             _check_leadspace_stage1_merges(pieces, merges[:stage1_merges])
         pre_tok = _v3_pre_tokenizer(pre_tokenizer, stage1_merges, trailing_punct)
     else:
+        for piece in pieces:
+            if " " in piece:
+                raise ValueError(
+                    f"v{version} BPE piece {piece!r} contains a space and has no exact "
+                    "Hugging Face equivalent"
+                )
+        for left, right in merges:
+            if " " in pieces[left] + pieces[right]:
+                raise ValueError(
+                    f"v{version} BPE merge {pieces[left]!r} + {pieces[right]!r} contains a "
+                    "space and has no exact Hugging Face equivalent"
+                )
         pre_tok = {
             "type": "Split",
             "pattern": {"String": " "},
