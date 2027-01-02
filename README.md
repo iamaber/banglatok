@@ -35,9 +35,6 @@
 
 ---
 
-> **Use banglatok for:** training Bangla/Banglish LLMs and retrieval embeddings, dataset preprocessing, fast offline token counting, and Go/Python serving workloads.
-> **Don't use it for:** GPT/Claude API billing counts (different vocabulary), drop-in replacement on frozen BanglaBERT/XLM-R weights, or code/Markdown where newlines must round-trip verbatim (whitespace preservation & Apache-2.0 models are tracked in [v4 / issue #35](https://github.com/iamaber/banglatok/issues/35)).
-
 ## Why banglatok?
 
 General-purpose tokenizers shatter Bengali script and romanized Banglish into short fragments — inflating sequence length, training compute, and inference latency. **banglatok cuts subword fragmentation across Bangla and Banglish while remaining 100% lossless after NFC and whitespace normalization.**
