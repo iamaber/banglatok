@@ -50,7 +50,7 @@
     <header class="masthead">
       <div class="masthead-inner">
         <a class="wordmark" href="/banglatok/" aria-label="banglatok home"><span class="wordmark-glyph" lang="bn" aria-hidden="true">ব</span><span class="wordmark-name">banglatok</span></a>
-        <p class="running-head">Documentation &amp; API · <span class="nowrap">v0.7.0</span></p>
+        <p class="running-head">Documentation &amp; API · <span class="nowrap">v0.8.0</span></p>
         <nav class="masthead-nav" aria-label="Primary navigation">
           <a href="/banglatok/guides/tokenize-bangla-in-python/">Guide</a>
           <a href="/banglatok/compare/bangla-tokenizers/">Compare</a>
@@ -74,7 +74,7 @@
         <h1>Documentation &amp; API reference</h1>
         <p class="deck">Install, Python and Go APIs, CLI flags, normalization rules, special token IDs, Hugging Face interoperability and licensing for banglatok.</p>
         <ul class="byline" aria-label="Documentation details">
-          <li>Release: <code>v0.7.0</code></li>
+          <li>Release: <code>v0.8.0</code></li>
           <li>Updated <time datetime="2027-01-02">2 Jan 2027</time></li>
           <li><a href="https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md">Source USAGE.md <span aria-hidden="true">↗</span></a></li>
         </ul>
@@ -102,7 +102,7 @@ uvx banglatok "আমি বাংলা বলি"</code></pre>
           <p class="chapter-lede">All symbols are importable directly from <code>banglatok</code>.</p>
           <div class="table-scroll" role="region" aria-labelledby="api-caption" tabindex="0">
             <table class="data">
-              <caption id="api-caption">Core Python API surface for <code>banglatok 0.7.0</code>.</caption>
+              <caption id="api-caption">Core Python API surface for <code>banglatok 0.8.0</code>.</caption>
               <thead>
                 <tr><th scope="col">Member</th><th scope="col">Behavior</th></tr>
               </thead>
@@ -121,7 +121,7 @@ uvx banglatok "আমি বাংলা বলি"</code></pre>
                 <tr><th scope="row"><code>close()</code> / <code>with ... as tok:</code></th><td>Release native Go model memory</td></tr>
                 <tr><th scope="row"><code>normalize(text)</code></th><td>Unicode NFC plus whitespace collapse and trim</td></tr>
                 <tr><th scope="row"><code>available_models()</code>, <code>DEFAULT_MODEL</code></th><td>Bundled model registry (<code>['bn-bpe-28k', 'bn-bpe-58k']</code>)</td></tr>
-                <tr><th scope="row"><code>decode_stream()</code> / <code>DecodeStream</code></th><td><em>Unreleased on <code>main</code> (not in <code>0.7.0</code>):</em> O(1)-per-token incremental streaming decoder</td></tr>
+                <tr><th scope="row"><code>decode_stream()</code> / <code>DecodeStream</code></th><td>O(1)-per-token incremental streaming decoder with UTF-8 byte-fallback buffering (added in <code>v0.8.0</code>)</td></tr>
               </tbody>
             </table>
           </div>

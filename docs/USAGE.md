@@ -135,7 +135,7 @@ tok.decode([BOS_ID, 4536, EOS_ID], skip_special_tokens=True)   # 'ami'
 
 For token-by-token streaming generation, use `decode_stream` (or `DecodeStream(tok, skip_special_tokens=...)`) instead of calling `decode` on the growing prefix. It decodes in O(1) time per token, buffers incomplete multi-byte UTF-8 byte-fallback tokens, and matches `decode()` text output. Invalid-ID and invalid-UTF-8 errors are raised on the failing `step()` or `flush()` call rather than on a full sequence, and a stream created before `tok.close()` continues decoding from its cached vocabulary (whereas `decode()` raises `RuntimeError` after `close()`):
 
-> **Note:** `decode_stream` / `DecodeStream` is currently on `main` and will ship in `v0.8.0` (not included in PyPI `0.7.0`).
+> **Note:** `decode_stream` / `DecodeStream` was added in `v0.8.0`.
 
 ```python
 stream = tok.decode_stream(skip_special_tokens=True)

@@ -6,8 +6,10 @@ All notable changes to **banglatok** are documented in this file. The format fol
 
 ## [Unreleased]
 
+## [0.8.0] - 2027-01-02
+
 ### Added
-- `decode_stream` / `DecodeStream` for O(1)-per-token incremental decoding with UTF-8 byte-fallback buffering (PR #48; targeted for `v0.8.0`, not in PyPI `0.7.0`).
+- `decode_stream` / `DecodeStream` for O(1)-per-token incremental decoding with UTF-8 byte-fallback buffering (PR #48).
 - `ROADMAP.md`, `CHANGELOG.md`, Go `pkg.go.dev` doc comments and `tokenizer/example_test.go`.
 - Shareable examples: `examples/bangla_token_tax.py`, `examples/langchain_splitter.py`, and `examples/banglish_retrieval_demo.ipynb`.
 
@@ -132,7 +134,8 @@ All notable changes to **banglatok** are documented in this file. The format fol
 ## [0.2.0] - 2026-11-13
 - Initial public tagged release of banglatok.
 
-[Unreleased]: https://github.com/iamaber/banglatok/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/iamaber/banglatok/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/iamaber/banglatok/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/iamaber/banglatok/compare/v0.6.3...v0.7.0
 [0.6.3]: https://github.com/iamaber/banglatok/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/iamaber/banglatok/compare/v0.6.1...v0.6.2

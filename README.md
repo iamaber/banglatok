@@ -54,7 +54,7 @@ General-purpose tokenizers shatter Bengali script and romanized Banglish into sh
 |---|---|
 | **Intact Bangla & Banglish words** | **25% fewer tokens** than GPT-4o `o200k_base` on 10,000 unseen BanglishRev reviews, and **34.8% fewer** (`1.319` vs `2.024` tokens/word) on 7,944 held-out texts (**4.3%** fewer than same-size SentencePiece BPE) |
 | **Proven downstream retrieval win** | Powers [`iamaber/banglatok-embed-base`](https://huggingface.co/iamaber/banglatok-embed-base) (**107M params, 5.3× smaller than BGE-M3**), scoring **0.774 vs 0.387 nDCG@10** on zero-shot romanized Bengali (`belebele-bn-latn`, 488 docs) |
-| **Native Go speed, zero Python deps** | **`166.4 MB/s`** single-thread (`178.6 MB/s` batch-64, **`437.0 MB/s`** batch-1024) on Apple M5 (`main`, 31 Dec 2026) — compiled Go + `cp310-abi3` C extension with zero Python runtime dependencies |
+| **Native Go speed, zero Python deps** | **`166.4 MB/s`** single-thread (`178.6 MB/s` batch-64, **`437.0 MB/s`** batch-1024) on Apple M5 (`v0.8.0`) — compiled Go + `cp310-abi3` C extension with zero Python runtime dependencies |
 | **Lossless normalized round-trip + HF parity** | `decode(encode(text)) == normalize(text)`, **`0` `<unk>`** via UTF-8 byte fallback, and **`7,960/7,960`** exact ID match against Hugging Face `tokenizers` |
 
 ---
@@ -103,20 +103,12 @@ tok.count_tokens("অনেক লম্বা লেখা…")                
 # Model-ready tensors with <s> ... </s>, max_length early-stop, and <pad>:
 batch = tok(["আমি ভালো আছি", "hi"], max_length=128, padding=True, return_tensors="np")  # or "pt"
 batch["input_ids"], batch["attention_mask"]
-```
 
-<details>
-<summary><b>Streaming decode (unreleased on <code>main</code>, shipping in <code>v0.8.0</code>)</b></summary>
-
-If you install from `main` (not yet in PyPI `0.7.0`), `decode_stream` provides O(1)-per-token incremental decoding that buffers split UTF-8 byte-fallback tokens:
-
-```python
+# O(1)-per-token streaming decode (buffers split UTF-8 byte-fallback tokens):
 stream = tok.decode_stream(skip_special_tokens=True)
 chunks = [stream.step(token_id) for token_id in ids]
 stream.flush()
 ```
-
-</details>
 
 ### Command line
 
@@ -166,7 +158,7 @@ See the [user guide](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.m
 
 ## Models & downstream
 
-| Model | Vocab size | Held-out tokens/word (↓) | Single-thread M5 `main` (↑) | Load RAM delta (↓) | Best for |
+| Model | Vocab size | Held-out tokens/word (↓) | Single-thread M5 `v0.8.0` (↑) | Load RAM delta (↓) | Best for |
 |---|---:|---:|---:|---:|---|
 | **`bn-bpe-58k`** *(default)* | 57,925 | **1.319** | 166.4 MB/s | 16.5 MiB | Shortest lossless sequences |
 | `bn-bpe-28k` | 27,760 | 1.477 | **172.0 MB/s** | **13.9 MiB** | Compact embedding tables |
@@ -191,7 +183,7 @@ All raw measurements live in `benchmarks/results/` and [POPULAR_COMPARISON.md](h
 
 ### 1. Cross-tokenizer comparison (`7,944` held-out texts, Apple M5, 1 thread)
 
-Measured on **31 December 2026** on unreleased `main` (`9b86a73`, shipping in `v0.8.0`) across 4,726 frozen test records plus 3,218 fresh BanglishRev reviews (`1,425,488` UTF-8 bytes, mean `179` bytes/text, 7 buckets). On the separate **10,000-review unseen-source BanglishRev** split, `bn-bpe-58k` uses **25% fewer tokens** than GPT-4o `o200k_base`. Speeds are medians of 5 passes ([multi-axis-evaluation.json](https://github.com/iamaber/banglatok/blob/main/benchmarks/results/multi-axis-evaluation.json)).
+Measured on **31 December 2026** (`v0.8.0` / `9b86a73`) across 4,726 frozen test records plus 3,218 fresh BanglishRev reviews (`1,425,488` UTF-8 bytes, mean `179` bytes/text, 7 buckets). On the separate **10,000-review unseen-source BanglishRev** split, `bn-bpe-58k` uses **25% fewer tokens** than GPT-4o `o200k_base`. Speeds are medians of 5 passes ([multi-axis-evaluation.json](https://github.com/iamaber/banglatok/blob/main/benchmarks/results/multi-axis-evaluation.json)).
 
 <p align="center">
   <picture>
