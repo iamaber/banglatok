@@ -23,7 +23,7 @@ SAMPLE_DOC = (
 
 
 def _split_oversized(text: str, tok: Tokenizer, max_tokens: int) -> list[str]:
-    """Slice a single span into valid UTF-8 chunks bounded by `max_tokens`."""
+    """Slice a single span into valid UTF-8 chunks that re-encode within `max_tokens`."""
     ids = tok.encode(text)
     chunks: list[str] = []
     start = 0
@@ -31,10 +31,14 @@ def _split_oversized(text: str, tok: Tokenizer, max_tokens: int) -> list[str]:
         end = min(start + max_tokens, len(ids))
         while end > start:
             try:
-                chunks.append(tok.decode(ids[start:end]))
-                break
+                piece = tok.decode(ids[start:end])
             except ValueError:
                 end -= 1
+                continue
+            if tok.count_tokens(piece) <= max_tokens:
+                chunks.append(piece)
+                break
+            end -= 1
         else:  # pragma: no cover - defensive guard for tiny max_tokens (<4 bytes)
             raise ValueError(f"max_tokens={max_tokens} is too small for a single UTF-8 character")
         start = end
@@ -48,7 +52,12 @@ def chunk_by_tokens(
     chunk_overlap: int = 4,
     separators: Sequence[str] = DEFAULT_SEPARATORS,
 ) -> list[str]:
-    """Split text into chunks of at most `chunk_size` banglatok tokens."""
+    """Split text into chunks of at most `chunk_size` banglatok tokens.
+
+    `chunk_overlap` specifies the maximum number of trailing whitespace words carried
+    into the next chunk (trimmed automatically so the combined chunk stays within
+    `chunk_size` tokens).
+    """
     if chunk_size <= 0:
         raise ValueError("chunk_size must be positive")
     if chunk_overlap < 0 or chunk_overlap >= chunk_size:

@@ -98,13 +98,19 @@ def render_markdown(text: str, rows: Sequence[Row]) -> str:
         f"Input ({_count_words(text)} words, {len(text.encode('utf-8'))} UTF-8 bytes):",
         f"> {text}",
         "",
-        "| Tokenizer | Tokens | Tokens/word | vs `bn-bpe-58k` | Exact round-trip |",
+        "| Tokenizer | Tokens | Tokens/word | vs `bn-bpe-58k` | Exact original RT |",
         "|---|---:|---:|---:|:---:|",
     ]
     for row in rows:
         ratio = f"{row.tokens / baseline:.2f}x" if baseline else "n/a"
         rt = "yes" if row.round_trip else "no"
         lines.append(f"| {row.name} | {row.tokens} | {row.tokens_per_word:.2f} | {ratio} | {rt} |")
+    lines.append(
+        "\n*Note: `Exact original RT` compares `decode(encode(text)) == text` directly. "
+        "banglatok applies NFC and whitespace normalization (collapsing repeated spaces "
+        "and newlines into single spaces), so inputs with newlines or unnormalized Unicode "
+        "will show `no` here even though normalized round-trip is 100%.*"
+    )
     return "\n".join(lines)
 
 

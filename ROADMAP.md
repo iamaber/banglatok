@@ -2,12 +2,12 @@
 
 This roadmap tracks planned milestones for **banglatok**. Priorities and timelines may shift based on community feedback and benchmark evidence; discuss proposals in [GitHub Issues](https://github.com/iamaber/banglatok/issues).
 
-## Near term: `v0.8.0`
+## Recently shipped: `v0.8.0`
 
-- **Ship `decode_stream` / `DecodeStream` to PyPI:** Include the O(1)-per-token incremental streaming decoder (currently on `main`) with full UTF-8 byte-fallback buffering and `step()` / `flush()` / `reset()` APIs.
-- **Ship post-`0.7.0` runtime & training optimizations:** Bundle the verified serving speedups already on `main` (small-batch GIL retention, incremental single-pass NFC normalization, early-stop inside unspaced runs, cooperative batch-worker yielding, and doubly-linked Stage-2 BPE training updates — all keeping `v3` token IDs byte-for-byte identical).
-- **Updated PyPI & Hugging Face cards:** Refresh package READMEs, model cards, and release benchmarks to match the `v0.8.0` measurements.
-- **README snippet CI verification:** Execute Python and CLI snippets from `README.md` and `docs/USAGE.md` in CI against the built wheel so docs cannot drift from the API.
+- [x] **Ship `decode_stream` / `DecodeStream` to PyPI:** O(1)-per-token incremental streaming decoder with UTF-8 byte-fallback buffering and `step()` / `flush()` / `reset()` APIs.
+- [x] **Ship post-`0.7.0` runtime & training optimizations:** Small-batch GIL retention, incremental single-pass NFC normalization, early-stop inside unspaced runs, cooperative batch-worker yielding, and doubly-linked Stage-2 BPE training updates (preserving `v3` token IDs byte-for-byte).
+- [x] **Updated PyPI & Hugging Face cards:** Refreshed package README, model cards, and website guides for `v0.8.0`.
+- [ ] **README snippet CI verification ([#63](https://github.com/iamaber/banglatok/issues/63)):** Execute runnable Python and CLI snippets from `README.md` in CI against the built wheel so docs never drift from the API.
 
 ## Next major model generation: `v4` ([issue #35](https://github.com/iamaber/banglatok/issues/35))
 

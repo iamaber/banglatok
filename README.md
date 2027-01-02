@@ -40,7 +40,7 @@
 
 ## Why banglatok?
 
-General-purpose tokenizers shatter Bengali script and romanized Banglish into short fragments — inflating sequence length, training compute, and inference latency. **banglatok keeps Bangla and Banglish words intact across scripts while remaining 100% lossless after NFC and whitespace normalization.**
+General-purpose tokenizers shatter Bengali script and romanized Banglish into short fragments — inflating sequence length, training compute, and inference latency. **banglatok cuts subword fragmentation across Bangla and Banglish while remaining 100% lossless after NFC and whitespace normalization.**
 
 <p align="center">
   <picture>
@@ -52,9 +52,9 @@ General-purpose tokenizers shatter Bengali script and romanized Banglish into sh
 
 | What you get | Proof on held-out & unseen text |
 |---|---|
-| **Intact Bangla & Banglish words** | **25% fewer tokens** than GPT-4o `o200k_base` on 10,000 unseen BanglishRev reviews, and **34.8% fewer** (`1.319` vs `2.024` tokens/word) on 7,944 held-out texts (**4.3%** fewer than same-size SentencePiece BPE) |
+| **Lower Bangla & Banglish fragmentation** | **25% fewer tokens** than GPT-4o `o200k_base` on 10,000 unseen BanglishRev reviews, and **34.8% fewer** (`1.319` vs `2.024` tokens/word) on 7,944 held-out texts (**4.3%** fewer than same-size SentencePiece BPE) |
 | **Proven downstream retrieval win** | Powers [`iamaber/banglatok-embed-base`](https://huggingface.co/iamaber/banglatok-embed-base) (**107M params, 5.3× smaller than BGE-M3**), scoring **0.774 vs 0.387 nDCG@10** on zero-shot romanized Bengali (`belebele-bn-latn`, 488 docs) |
-| **Native Go speed, zero Python deps** | **`166.4 MB/s`** single-thread (`178.6 MB/s` batch-64, **`437.0 MB/s`** batch-1024) on Apple M5 (`v0.8.0`) — compiled Go + `cp310-abi3` C extension with zero Python runtime dependencies |
+| **Native Go speed, zero Python deps** | **`166.4 MB/s`** single-thread (`178.6 MB/s` batch-64, **`437.0 MB/s`** batch-1024) on Apple M5 (pre-release `0.8.0` commit `9b86a73`, 31 Dec 2026) — compiled Go + `cp310-abi3` C extension with zero Python runtime dependencies |
 | **Lossless normalized round-trip + HF parity** | `decode(encode(text)) == normalize(text)`, **`0` `<unk>`** via UTF-8 byte fallback, and **`7,960/7,960`** exact ID match against Hugging Face `tokenizers` |
 
 ---
@@ -100,8 +100,8 @@ tok.decode(ids)                                      # 'আমি বাংল�
 tok.encode_batch(["আমি ভালো আছি", "kemon acho?"])     # one native call across the batch
 tok.count_tokens("অনেক লম্বা লেখা…")                  # count without allocating an ID list
 
-# Model-ready tensors with <s> ... </s>, max_length early-stop, and <pad>:
-batch = tok(["আমি ভালো আছি", "hi"], max_length=128, padding=True, return_tensors="np")  # or "pt"
+# Padded model-ready batches with <s> ... </s>, max_length early-stop, and <pad>:
+batch = tok(["আমি ভালো আছি", "hi"], max_length=128, padding=True)  # optional: return_tensors="np" or "pt"
 batch["input_ids"], batch["attention_mask"]
 
 # O(1)-per-token streaming decode (buffers split UTF-8 byte-fallback tokens):
@@ -128,6 +128,7 @@ Use the pure Go engine directly via [`pkg.go.dev/github.com/iamaber/banglatok/to
 
 ```sh
 go get github.com/iamaber/banglatok/tokenizer
+curl -fsSL https://raw.githubusercontent.com/iamaber/banglatok/v0.8.0/src/banglatok/pretrained/bn-bpe-58k.bntok -o bn-bpe-58k.bntok
 ```
 
 ```go
@@ -141,14 +142,17 @@ import (
 )
 
 func main() {
-	// Load any compiled .bntok or JSON model (e.g., src/banglatok/pretrained/bn-bpe-58k.bntok)
-	tok, err := tokenizer.Load("src/banglatok/pretrained/bn-bpe-58k.bntok")
+	tok, err := tokenizer.Load("bn-bpe-58k.bntok")
 	if err != nil {
 		log.Fatal(err)
 	}
 	ids := tok.Encode("আমি বাংলা বলি। ami bangla boli")
+	text, err := tok.Decode(ids)
+	if err != nil {
+		log.Fatal(err)
+	}
 	fmt.Println(ids)
-	fmt.Println(tok.Decode(ids))
+	fmt.Println(text)
 }
 ```
 
@@ -183,7 +187,7 @@ All raw measurements live in `benchmarks/results/` and [POPULAR_COMPARISON.md](h
 
 ### 1. Cross-tokenizer comparison (`7,944` held-out texts, Apple M5, 1 thread)
 
-Measured on **31 December 2026** (`v0.8.0` / `9b86a73`) across 4,726 frozen test records plus 3,218 fresh BanglishRev reviews (`1,425,488` UTF-8 bytes, mean `179` bytes/text, 7 buckets). On the separate **10,000-review unseen-source BanglishRev** split, `bn-bpe-58k` uses **25% fewer tokens** than GPT-4o `o200k_base`. Speeds are medians of 5 passes ([multi-axis-evaluation.json](https://github.com/iamaber/banglatok/blob/main/benchmarks/results/multi-axis-evaluation.json)).
+Measured on **31 December 2026** (pre-release `0.8.0` commit `9b86a73`; same runtime and model artifacts shipped in `v0.8.0`) across 4,726 frozen test records plus 3,218 fresh BanglishRev reviews (`1,425,488` UTF-8 bytes, mean `179` bytes/text, 7 buckets). On the separate **10,000-review unseen-source BanglishRev** split, `bn-bpe-58k` uses **25% fewer tokens** than GPT-4o `o200k_base`. Speeds are medians of 5 passes ([multi-axis-evaluation.json](https://github.com/iamaber/banglatok/blob/main/benchmarks/results/multi-axis-evaluation.json)).
 
 <p align="center">
   <picture>
@@ -272,7 +276,7 @@ Measured on `10,000` BanglishRev reviews (`1.30 MB`, mean `130` bytes/text, medi
 
 - **Measure your own Bangla Token Tax:** [`examples/bangla_token_tax.py`](https://github.com/iamaber/banglatok/blob/main/examples/bangla_token_tax.py) compares token counts on your text against installed tokenizers (`tiktoken`, `transformers`) as a Markdown table.
 - **RAG / LangChain token-aware chunker:** [`examples/langchain_splitter.py`](https://github.com/iamaber/banglatok/blob/main/examples/langchain_splitter.py) splits Bangla & Banglish documents accurately by token budget.
-- **Banglish semantic search notebook:** [`examples/banglish_retrieval_demo.ipynb`](https://github.com/iamaber/banglatok/blob/main/examples/banglish_retrieval_demo.ipynb) demonstrates `banglatok` + `iamaber/banglatok-embed-base` vs `BGE-M3`.
+- **Banglish semantic search notebook:** [`examples/banglish_retrieval_demo.ipynb`](https://github.com/iamaber/banglatok/blob/main/examples/banglish_retrieval_demo.ipynb) demonstrates `banglatok` tokenization and zero-shot Banglish search with `iamaber/banglatok-embed-base`.
 - **Load with `transformers`** ([guide](https://github.com/iamaber/banglatok/blob/main/docs/USAGE.md#hugging-face)):
   ```python
   from transformers import AutoTokenizer
@@ -313,12 +317,12 @@ banglatok -m models/toy-v3.json --json 'আমি বাংলা বলি। a
 | [Models](https://github.com/iamaber/banglatok/blob/main/docs/MODELS.md) | Bundled model provenance, checksums, downstream model, and limitations |
 | [Full benchmark report](https://github.com/iamaber/banglatok/blob/main/benchmarks/POPULAR_COMPARISON.md) | All 15 tokenizers, BanglishRev splits, arm64 vs x86_64 + L4, and caveats |
 | [Training guide](https://github.com/iamaber/banglatok/blob/main/docs/TRAINING_AND_RESEARCH.md) | Training custom BPE/Unigram models, corpus format, and model contract |
-| [Roadmap](https://github.com/iamaber/banglatok/blob/main/ROADMAP.md) & [Changelog](https://github.com/iamaber/banglatok/blob/main/CHANGELOG.md) | Upcoming `v0.8.0`, Apache-2.0 `v4`, and release history |
+| [Roadmap](https://github.com/iamaber/banglatok/blob/main/ROADMAP.md) & [Changelog](https://github.com/iamaber/banglatok/blob/main/CHANGELOG.md) | Shipped `v0.8.0`, planned Apache-2.0 `v4`, and release history |
 | [Training dataset](https://huggingface.co/datasets/iamaber/banglatok-training-corpus) | Downloadable base splits, sources, attribution, and licenses |
 
 ## Contributing and citation
 
-Contributions are welcome — from Go/Python performance work to **no-code Bangla dialect test cases** and **independent hardware benchmarks**. See [CONTRIBUTING.md](https://github.com/iamaber/banglatok/blob/main/CONTRIBUTING.md), [ROADMAP.md](https://github.com/iamaber/banglatok/blob/main/ROADMAP.md), [CODE_OF_CONDUCT.md](https://github.com/iamaber/banglatok/blob/main/CODE_OF_CONDUCT.md), [SECURITY.md](https://github.com/iamaber/banglatok/blob/main/SECURITY.md), and [GitHub Discussions](https://github.com/iamaber/banglatok/discussions).
+Contributions are welcome — from Go/Python performance work to **no-code Bangla dialect test cases** ([#62](https://github.com/iamaber/banglatok/issues/62)) and **independent Linux `x86_64` hardware benchmarks** ([#65](https://github.com/iamaber/banglatok/issues/65)). See [CONTRIBUTING.md](https://github.com/iamaber/banglatok/blob/main/CONTRIBUTING.md), [ROADMAP.md](https://github.com/iamaber/banglatok/blob/main/ROADMAP.md), [CODE_OF_CONDUCT.md](https://github.com/iamaber/banglatok/blob/main/CODE_OF_CONDUCT.md), [SECURITY.md](https://github.com/iamaber/banglatok/blob/main/SECURITY.md), and [GitHub Discussions](https://github.com/iamaber/banglatok/discussions).
 
 If banglatok saves you tokens or compute, **consider starring the repository** to follow the upcoming Apache-2.0 `v4` release. If you use banglatok or its models in research, please cite [CITATION.cff](https://github.com/iamaber/banglatok/blob/main/CITATION.cff).
 
